@@ -24,10 +24,11 @@ async function rpc(nome, corpo) {
   return t ? JSON.parse(t) : null;
 }
 
-// Edge instalado no Windows, com janela fora da tela (não atrapalha quem usa o computador)
+// Google Chrome instalado no Windows (até 28/11/2026 era o Edge; o dono pediu para tirar o Edge do computador),
+// com janela fora da tela (não atrapalha quem usa o computador)
 const { chromium: pw } = await import(pathToFileURL(join(PASTA, "node_modules", "playwright-core", "index.mjs")).href);
 const chromium = {
-  launch: (o = {}) => pw.launch({ ...o, channel: "msedge", headless: false, args: ["--window-position=-2400,0", "--window-size=1366,900"] }),
+  launch: (o = {}) => pw.launch({ ...o, channel: "chrome", headless: false, args: ["--window-position=-2400,0", "--window-size=1366,900"] }),
 };
 
 try {
