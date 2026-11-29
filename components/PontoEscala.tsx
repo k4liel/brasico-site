@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { tipoPorEntrada, type TipoTurno } from "@/lib/markdown";
 import { TEXTOS } from "@/lib/idioma";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
-import { CODIGOS, minutos, partesSplit, type Aviso, type DiaPlano } from "@/lib/escala/regras";
+import { CODIGOS, localDoCodigo, minutos, partesSplit, type Aviso, type DiaPlano } from "@/lib/escala/regras";
 
 export type BatidaEscala = { hora: string; tipo?: string; origem?: string; classificacao?: string; justificada?: boolean };
 export type DiaEscala = {
@@ -40,7 +40,8 @@ export type ColunaExtra = { titulo: string; dica: string; valor: (p: PessoaEscal
 // Linha a mais no balão (ex.: de qual feriado é a compensa)
 export type Detalhe = { rotulo: string; texto: string };
 
-type Turno = { tipo: TipoTurno; linhas: string[]; horario: string; intervalo: string; trabalha: boolean; codigo?: string; vazio?: boolean; posto?: string; split?: boolean };
+// vem: sigla da casa de onde a pessoa veio (dia emprestado nesta casa); codigo "fora" = dia na escala da casa de origem
+type Turno = { tipo: TipoTurno; linhas: string[]; horario: string; intervalo: string; trabalha: boolean; codigo?: string; vazio?: boolean; posto?: string; split?: boolean; vem?: string };
 type Dica = {
   x: number; y: number; acima: boolean; quem: string; dia: string; previsto: string; intervalo: string; turno: string; rotulo: string;
   batidas: BatidaEscala[]; situacao: string; classe: string; alerta: string; futuro: boolean; avisos: Aviso[]; obs: string;
@@ -87,7 +88,21 @@ function lerHorario(d: DiaEscala | undefined): Turno {
 // Um dia da escala planejada como turno da grade
 function lerPlano(pd: DiaPlano | undefined): Turno {
   const vazio = { horario: "", intervalo: "", trabalha: false };
+  // Quem vem de outra casa (29/11/2026): nos dias de lá a linha fica apagada; nos daqui, o horário que esta casa põe
+  const emp = pd?.emprestimo;
+  if (emp?.tipo === "fora") return { tipo: "descanso", linhas: [emp.sigla], ...vazio, horario: `Na escala de ${emp.casa} (só lá se muda)`, codigo: "fora" };
+  if (emp?.tipo === "aqui") {
+    if (!pd!.entrada || !pd!.saida) return { tipo: "descanso", linhas: ["+ horário"], ...vazio, horario: `Vem de ${emp.casa} · falta pôr o horário`, codigo: "vem", vem: emp.sigla };
+    const t = lerPlano({ ...pd!, codigo: "T", emprestimo: undefined, posto: null });
+    return { ...t, vem: emp.sigla, horario: `${t.horario} · vem de ${emp.casa}` };
+  }
   if (!pd || !pd.codigo) return { tipo: "descanso", linhas: ["+"], ...vazio, horario: "Sem escala", vazio: true };
+  // Dia em outra casa que a casa de destino já pôs o horário: a sigla e o horário
+  if (localDoCodigo(pd.codigo) && pd.entrada && pd.saida) {
+    const c = CODIGOS.find((x) => x.codigo === pd.codigo);
+    return { tipo: "descanso", linhas: [c?.curto ?? pd.codigo, `${pd.entrada}–${pd.saida}`], ...vazio, horario: `${c?.nome ?? pd.codigo} · ${pd.entrada}–${pd.saida} (horário posto lá)`,
+      intervalo: pd.intervalo?.replace("-", "–") ?? "", codigo: pd.codigo };
+  }
   const sp = partesSplit(pd);
   if (sp) {
     const a = minutos(pd.entrada) ?? 0, b = minutos(pd.saida) ?? 0;
@@ -633,6 +648,10 @@ export default function PontoEscala({
         {CODIGOS.filter((c) => codigosUsados.has(c.codigo)).map((c) => (
           <span key={c.codigo}><i className={`pe-chip c-${c.codigo}`} /><b>{c.nome}</b></span>
         ))}
+        {[...new Set([...turnosDe.values()].flat().map((t) => t.vem).filter((x): x is string => !!x))].sort().map((x) => (
+          <span key={`vem-${x}`}><i className="pe-vem pe-vem-legenda">{x}</i><b>Vem de outra casa ({x})</b></span>
+        ))}
+        {codigosUsados.has("fora") && <span><i className="pe-chip c-fora" /><b>Dia na escala da outra casa</b></span>}
         <span className="pe-legenda-sep" aria-hidden="true" />
         {modo === "real" && <>
           <span><i className="pe-marca m-ok" /><b>Trabalhou</b></span>
@@ -771,7 +790,7 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, agora, visao, turnosD
               const av = avisoDia.get(`${p.chave}|${d}`);
               const avNivel = av && av.nivel !== "info" ? av.nivel : "";
               // Semana: horário numa linha e, embaixo, o que foi batido (ou o nome do turno, se ainda não chegou)
-              const linhas = !t.trabalha ? t.linhas
+              const linhas = !t.trabalha ? (visao === "mes" ? t.linhas.slice(0, 1) : t.linhas)
                 : t.split ? (visao === "mes" ? ["Split"] : t.linhas)
                 : visao === "mes" ? [t.linhas[0].replace(/^0?(\d{1,2}):00$/, "$1h").replace(/^0?(\d{1,2}):(\d{2})$/, "$1h$2")]
                 : visao === "semana" ? [t.posto ? `${t.linhas[0]}–${t.linhas[1]}` : t.horario, modo !== "planejada" && d <= agora && dd?.batidas.length ? dd.batidas.map((b) => b.hora).join(" · ")
@@ -787,6 +806,7 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, agora, visao, turnosD
                   {linhas.map((x, k) => <span key={k} className={k ? "pe-sub" : ""}>{x}</span>)}
                   {t.posto && <i className="pe-posto" aria-hidden="true">{t.posto[0]}</i>}
                   {t.split && visao !== "mes" && <i className="pe-split" aria-hidden="true">S</i>}
+                  {t.vem && t.trabalha && <i className="pe-vem" aria-hidden="true">{t.vem}</i>}
                   {m.classe && <i className={`pe-marca ${m.classe}`} aria-hidden="true" />}
                   {avNivel && <i className={`pe-alerta ${avNivel}`} aria-hidden="true" />}
                 </td>

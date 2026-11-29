@@ -11,7 +11,20 @@
 
 export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX";
 // posto: onde a pessoa fica no dia, nos grupos que revezam (ex.: Cozinha ou Produção na Cozinha do Sempre Vivo)
-export type DiaPlano = { codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; obs?: string; posto?: string | null };
+// emprestimo: só na tela, na linha de quem vem de outra casa (29/11/2026): "aqui" = dia que a pessoa trabalha nesta
+// casa (a casa de destino põe o horário); "fora" = dia na escala da casa de origem (só se vê, não se muda)
+export type DiaPlano = { codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; obs?: string; posto?: string | null;
+  emprestimo?: { tipo: "aqui" | "fora"; sigla: string; casa: string } };
+
+// Trabalha em outra casa (29/11/2026): o código diz o local de destino (escala_grupos.local), onde a pessoa aparece
+// nesses dias para o líder de lá pôr o horário (supabase/escala_emprestimo.sql, escala_local_do_codigo)
+export const OUTRA_CASA: Record<string, string> = { CC: "Cicchetti Pipa", FL: "Filha da Lua", SV: "Sempre Vivo" };
+export const localDoCodigo = (c?: string | null) => (c ? OUTRA_CASA[c] : undefined);
+// Sigla curta de um local (para marcar de onde a pessoa veio)
+export const siglaDoLocal = (local: string) =>
+  Object.entries(OUTRA_CASA).find(([, l]) => l === local)?.[0] ?? local.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+// Dia em outra casa que já tem horário: conta como jornada (horas e regras)
+const comHorario = (d: DiaPlano) => d.codigo === "T" || (!!localDoCodigo(d.codigo) && !!d.entrada && !!d.saida);
 export type Nivel = "erro" | "aviso" | "info";
 
 // Split (14/11/2026, pedido do dono; só no Cicchetti Centro): duas jornadas no mesmo dia, guardadas como um dia de
@@ -69,7 +82,7 @@ const relogio = (min: number) => `${String(Math.floor((min % 1440) / 60)).padSta
 
 // Entrada e saída em minutos desde o começo do dia (saída depois da meia-noite passa de 1440), intervalo e jornada
 export function jornada(d: DiaPlano | undefined) {
-  if (!d || d.codigo !== "T") return null;
+  if (!d || !comHorario(d)) return null;
   const a = minutos(d.entrada), b0 = minutos(d.saida);
   if (a == null || b0 == null) return null;
   const b = b0 <= a ? b0 + 1440 : b0;

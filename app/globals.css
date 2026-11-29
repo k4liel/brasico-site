@@ -4989,6 +4989,15 @@ a.cp-menu-item:hover { color: var(--strong); background: var(--hover-bg); border
 .ep-ed-codigo.c-FX b { background: var(--c-fx); color: var(--c-fx-ink); }
 .ep-ed-flex { width: 100%; margin-top: 8px; }
 .ep-ed-nota { margin: 0; font-size: 12px; color: var(--muted); }
+/* Empréstimo entre as casas (29/11/2026): quem vem de outra casa. Dia de lá = apagado e trancado; dia daqui sem
+   horário = contorno dourado pedindo o horário; com horário = turno normal com a sigla da casa de origem no canto */
+.pe-grade td.c-fora { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--muted) 12%, transparent) 5px 6px); color: var(--muted); font-weight: 600; opacity: .7; cursor: not-allowed; }
+.pe-grade td.c-vem { background-color: color-mix(in srgb, var(--gold) 10%, transparent); color: var(--gold); font-weight: 800; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 70%, transparent); }
+.pe-chip.c-fora { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 35%, transparent) 3px 4px); }
+.pe-vem { position: absolute; top: 2px; left: 3px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 4px; font-style: normal; font-size: 8.5px; font-weight: 800; line-height: 13px; text-align: center;
+  background: var(--gold); color: #fff; pointer-events: none; }
+.pe-vem.pe-vem-legenda { position: static; display: inline-block; margin-right: 4px; vertical-align: middle; }
+.ep-ed-vem { margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; font-size: 12.5px; line-height: 1.4; background: color-mix(in srgb, var(--gold) 12%, transparent); }
 @media (max-width: 420px) { .ep-ed-linha { grid-template-columns: 80px minmax(0, 1fr) auto minmax(0, 1fr); } .ep-ed-linha small { display: none; } .ep-ed-cartao.split { grid-column: auto; grid-template-columns: 1fr; } }
 
 /* Escala: cada local numa aba (14/11/2026) */
