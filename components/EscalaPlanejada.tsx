@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
-import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, localDoCodigo, partesSplit, rotuloSplit, siglaDoLocal, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
+import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
 import { casaDoLocal, casaPorId } from "@/lib/escala/casas";
 import EscalaHistorico from "./EscalaHistorico";
@@ -36,7 +36,6 @@ type PlanoDia = DiaPlano & { cliente_id: number; pessoa_id: number; dia: string 
 type Emprestado = { cliente_id: number; pessoa_id: number; destino: string; origem_local: string; origem_setor: string };
 type Dados = { socio: boolean; grupos: Grupo[]; pessoas: PessoaDado[]; real: RealDia[]; planejada: PlanoDia[]; feriados: string[]; emprestados?: Emprestado[] };
 // Linha de quem vem de outra casa: chave "<cliente>:<pessoa>@<casa de destino>"; a pessoa de verdade é a parte antes do @
-const VINDOS = "Vindos de outras casas";
 const chaveReal = (k: string) => k.split("@")[0];
 const eVindo = (k: string) => k.includes("@");
 // Para o PDF e para as horas: na linha de quem vem, só os dias daqui (com horário, como trabalho normal)
@@ -301,9 +300,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       return periodo.some((d) => localDoCodigo(dias?.get(d)?.codigo) === e.destino);
     }).map((e) => ({
       ...e, chave: `${e.cliente_id}:${e.pessoa_id}@${e.destino}`, real: chaveDe(e.cliente_id, e.pessoa_id),
-      setor: e.origem_setor && setores.has(`${e.destino}|${e.origem_setor}`) ? e.origem_setor : VINDOS,
+      setor: setorNoDestino(e.origem_setor, pessoaDe.get(chaveDe(e.cliente_id, e.pessoa_id))?.cargo ?? "",
+        [...setores].filter((s) => s.startsWith(`${e.destino}|`)).map((s) => s.slice(e.destino.length + 1))),
     }));
-  }, [dados?.emprestados, grupos, casa, grupo, plano, periodo]);
+  }, [dados?.emprestados, grupos, casa, grupo, plano, periodo, pessoaDe]);
   const linhasVindos: PessoaEscala[] = vindos.flatMap((v) => {
     const p = pessoaDe.get(v.real);
     if (!p) return [];

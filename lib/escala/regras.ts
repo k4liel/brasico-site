@@ -23,6 +23,24 @@ export const localDoCodigo = (c?: string | null) => (c ? OUTRA_CASA[c] : undefin
 // Sigla curta de um local (para marcar de onde a pessoa veio)
 export const siglaDoLocal = (local: string) =>
   Object.entries(OUTRA_CASA).find(([, l]) => l === local)?.[0] ?? local.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+// Em que setor da casa de destino a pessoa emprestada aparece (29/11/2026, pedido do dono: "a Alice do bar tem que
+// aparecer no bar do Cicchetti"): o de mesmo nome; senão o que tem uma palavra em comum ("Bar" ↔ "Salão/Bar"); no
+// empate (Salão/Bar → Salão ou Bar), o que o cargo diz (Bartender → Bar); sem nada em comum, "Vindos de outras casas"
+export const VINDOS = "Vindos de outras casas";
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const palavras = (s: string) => semAcento(s).split(/[^a-z0-9]+/).filter((p) => p.length > 2);
+export function setorNoDestino(origem: string, cargo: string, destino: string[]): string {
+  if (!origem) return VINDOS;
+  const igual = destino.find((s) => semAcento(s) === semAcento(origem));
+  if (igual) return igual;
+  const minhas = palavras(origem);
+  const candidatos = destino.filter((s) => s !== "Afastados" && palavras(s).some((p) => minhas.includes(p)));
+  if (candidatos.length <= 1) return candidatos[0] ?? VINDOS;
+  const c = semAcento(cargo);
+  // Sem pista no cargo: a primeira palavra do setor de origem ("Salão/Bar" → Salão)
+  return candidatos.find((s) => palavras(s).some((p) => c.includes(p)))
+    ?? minhas.map((p) => candidatos.find((s) => palavras(s).includes(p))).find(Boolean) ?? candidatos[0];
+}
 // Dia em outra casa que já tem horário: conta como jornada (horas e regras)
 const comHorario = (d: DiaPlano) => d.codigo === "T" || (!!localDoCodigo(d.codigo) && !!d.entrada && !!d.saida);
 export type Nivel = "erro" | "aviso" | "info";
