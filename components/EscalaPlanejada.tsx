@@ -47,6 +47,7 @@ const HORARIOS_FIXOS: { codigo: "T"; entrada: string; saida: string; intervalo: 
   // Plantões de 12 horas (pedido do dono, 10/11/2026)
   { codigo: "T", entrada: "07:00", saida: "19:00", intervalo: "12:00-13:00", rotulo: "07:00–19:00" },
   { codigo: "T", entrada: "08:00", saida: "20:00", intervalo: "12:00-13:00", rotulo: "08:00–20:00" }, // pedido do dono, 30/11/2026
+  { codigo: "T", entrada: "10:00", saida: "18:20", intervalo: "13:00-14:00", rotulo: "10:00–18:20" }, // pedido do dono, 30/11/2026
   { codigo: "T", entrada: "17:00", saida: "05:00", intervalo: "22:00-23:00", rotulo: "17:00–05:00" },
 ];
 // O pincel escolhido na paleta
