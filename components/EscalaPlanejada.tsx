@@ -364,8 +364,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       }
     }
     // Horários fixos que sempre aparecem (pedido do dono), além dos mais usados
-    const fixos = HORARIOS_FIXOS.filter((f) => ![...conta.values()].some((x) => x.p.entrada === f.entrada && x.p.saida === f.saida && x.p.intervalo === f.intervalo));
-    return [...[...conta.values()].sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.p), ...fixos].sort((a, b) => (a.entrada ?? "").localeCompare(b.entrada ?? ""));
+    // (30/11/2026: compara só com os 8 que aparecem; antes, um fixo usado por poucos sumia da lista — caso do Filha da Lua)
+    const usados = [...conta.values()].sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.p);
+    const fixos = HORARIOS_FIXOS.filter((f) => !usados.some((x) => x.entrada === f.entrada && x.saida === f.saida && x.intervalo === f.intervalo));
+    return [...usados, ...fixos].sort((a, b) => (a.entrada ?? "").localeCompare(b.entrada ?? ""));
   }, [pessoas, plano]);
 
   // ---------- Avisos na tela ----------
