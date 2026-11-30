@@ -397,15 +397,20 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
   const compDe = useMemo(() => new Map((comp?.pessoas ?? []).map((x) => [chaveDe(x.cliente_id, x.id), x] as [string, PessoaComp])), [comp]);
   // FC só com compensa em aberto: quantas FC novas cada pessoa ganharia × quantas compensas ela tem
+  // Conta só as compensas que valem nos dias escolhidos (feriado até 30 dias depois do primeiro dia)
   function fcSemSaldo(celulas: Celula[]) {
-    const novas = new Map<string, number>();
-    for (const c of celulas) if (plano.get(c.chave)?.get(c.dia)?.codigo !== "FC") novas.set(c.chave, (novas.get(c.chave) ?? 0) + 1);
-    const faltam = [...novas].filter(([k, n]) => n > (compDe.get(k)?.compensas.filter((x) => x.situacao === "aberta").length ?? 0));
+    const novas = new Map<string, { n: number; dia: string }>();
+    for (const c of celulas) if (plano.get(c.chave)?.get(c.dia)?.codigo !== "FC") {
+      const x = novas.get(c.chave);
+      novas.set(c.chave, { n: (x?.n ?? 0) + 1, dia: !x || c.dia < x.dia ? c.dia : x.dia });
+    }
+    const faltam = [...novas].filter(([k, x]) => x.n > abertasNoDia(k, x.dia).length);
     return faltam.map(([k]) => pessoas.find((p) => p.chave === k)?.nome.split(" ")[0] ?? "");
   }
-  // Compensa que a FC deste dia usa, e as que a pessoa pode usar no dia (em aberto, de feriado até o dia)
+  // Compensa que a FC deste dia usa, e as que a pessoa pode usar no dia: em aberto, de feriado até 30 dias depois do
+  // dia (a folga pode vir até 30 dias antes do feriado; 30/11/2026, caso da Camila) ou saldo lançado
   const usadaNoDia = (chave: string, dia: string) => compDe.get(chave)?.compensas.find((x) => x.situacao === "usada" && x.usada_dia === dia) ?? null;
-  const abertasNoDia = (chave: string, dia: string) => compDe.get(chave)?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || x.feriado <= dia)) ?? [];
+  const abertasNoDia = (chave: string, dia: string) => compDe.get(chave)?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || x.feriado <= somarDias(dia, 30))) ?? [];
   // Feriados entre os dias escolhidos: o que já se disse (trabalhou → compensa) de cada um
   function feriadosDe(celulas: Celula[]) {
     return celulas.filter((c) => feriados.has(c.dia)).map((c) => {
@@ -1100,7 +1105,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
                 <button key={c.codigo} className={`ep-ed-codigo c-${c.codigo}${atual?.codigo === c.codigo ? " on" : ""}`}
                   onClick={() => (c.codigo === "FC" && compensas?.length ? setEscolherFC(true) : onEscolher({ codigo: c.codigo, rotulo: c.nome }))}
                   disabled={bloqueado}
-                  title={c.codigo === "FC" && fcSemSaldo.length ? `Sem compensa em aberto: ${fcSemSaldo.join(", ")}. Marque antes o feriado trabalhado.`
+                  title={c.codigo === "FC" && fcSemSaldo.length ? `Sem compensa que valha neste dia: ${fcSemSaldo.join(", ")}. A folga vale de até 30 dias antes do feriado a 60 dias depois; marque antes o feriado trabalhado.`
                     : c.codigo === "DM" && !soDomingos ? "Domingo do mês só num domingo" : c.nome}>
                   <b>{c.curto}</b><span>{c.nome.replace(" (feriado)", "")}</span>
                   {bloqueado && <small>{c.codigo === "DM" ? "só em domingo" : "sem compensa"}</small>}
