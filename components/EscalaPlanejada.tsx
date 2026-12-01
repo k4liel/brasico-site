@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
-import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
+import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, casaDoDia, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
 import { casaDoLocal, casaPorId } from "@/lib/escala/casas";
 import EscalaHistorico from "./EscalaHistorico";
@@ -39,8 +39,13 @@ type Dados = { socio: boolean; grupos: Grupo[]; pessoas: PessoaDado[]; real: Rea
 const chaveReal = (k: string) => k.split("@")[0];
 const eVindo = (k: string) => k.includes("@");
 // Para o PDF e para as horas: na linha de quem vem, só os dias daqui (com horário, como trabalho normal)
-const paraEstaCasa = (d?: DiaPlano): DiaPlano | undefined =>
-  !d?.emprestimo ? d : d.emprestimo.tipo === "aqui" && d.entrada && d.saida ? { codigo: "T", entrada: d.entrada, saida: d.saida, intervalo: d.intervalo } : undefined;
+// Desde 01/12/2026 o dia daqui pode ser também folga, falta, FC… (o que esta casa marcou): vale como está
+const paraEstaCasa = (d?: DiaPlano): DiaPlano | undefined => {
+  if (!d?.emprestimo) return d;
+  if (d.emprestimo.tipo !== "aqui") return undefined;
+  if (!localDoCodigo(d.codigo)) return { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo };
+  return d.entrada && d.saida ? { codigo: "T", entrada: d.entrada, saida: d.saida, intervalo: d.intervalo } : undefined;
+};
 // Horários que sempre aparecem na janelinha do bloquinho (09/11/2026, pedido do dono)
 const HORARIOS_FIXOS: { codigo: "T"; entrada: string; saida: string; intervalo: string; rotulo: string }[] = [
   { codigo: "T", entrada: "14:00", saida: "22:20", intervalo: "17:00-18:00", rotulo: "14:00–22:20" },
@@ -265,7 +270,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const d of dados?.planejada ?? []) {
       const k = chaveDe(d.cliente_id, d.pessoa_id);
       if (!m.has(k)) m.set(k, new Map());
-      m.get(k)!.set(d.dia, { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo, obs: d.obs, posto: d.posto });
+      m.get(k)!.set(d.dia, { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo, obs: d.obs, posto: d.posto, emprestado_para: d.emprestado_para ?? null });
     }
     return m;
   }, [dados?.planejada]);
@@ -299,7 +304,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       if (grupo && e.destino !== grupo) return false;
       if (!grupos.some((g) => g.local === e.destino)) return false;
       const dias = plano.get(chaveDe(e.cliente_id, e.pessoa_id));
-      return periodo.some((d) => localDoCodigo(dias?.get(d)?.codigo) === e.destino);
+      return periodo.some((d) => casaDoDia(dias?.get(d)) === e.destino);
     }).map((e) => ({
       ...e, chave: `${e.cliente_id}:${e.pessoa_id}@${e.destino}`, real: chaveDe(e.cliente_id, e.pessoa_id),
       setor: setorNoDestino(e.origem_setor, pessoaDe.get(chaveDe(e.cliente_id, e.pessoa_id))?.cargo ?? "",
@@ -322,7 +327,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const v of vindos) {
       const emp = { sigla: siglaDoLocal(v.origem_local), casa: v.origem_local };
       const n = new Map<string, DiaPlano>();
-      for (const [d, x] of plano.get(v.real) ?? []) n.set(d, { ...x, emprestimo: { ...emp, tipo: localDoCodigo(x.codigo) === v.destino ? "aqui" : "fora" } });
+      for (const [d, x] of plano.get(v.real) ?? []) n.set(d, { ...x, emprestimo: { ...emp, tipo: casaDoDia(x) === v.destino ? "aqui" : "fora" } });
       for (const d of periodo) if (!n.has(d)) n.set(d, { codigo: "", emprestimo: { ...emp, tipo: "fora" } });
       m.set(v.chave, n);
     }
@@ -379,7 +384,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }
 
   // ---------- Gravar ----------
-  async function gravar(itens: { cliente_id: number; pessoa_id: number; dia: string; codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; posto?: string | null; compensa_id?: number | null }[]) {
+  async function gravar(itens: { cliente_id: number; pessoa_id: number; dia: string; codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; posto?: string | null; compensa_id?: number | null; emprestado_para?: string | null }[]) {
     // Na tela na hora; no banco em seguida
     setDados((v) => v && {
       ...v,
@@ -404,17 +409,17 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Conta só as compensas que valem nos dias escolhidos (feriado até 30 dias depois do primeiro dia)
   function fcSemSaldo(celulas: Celula[]) {
     const novas = new Map<string, { n: number; dia: string }>();
-    for (const c of celulas) if (plano.get(c.chave)?.get(c.dia)?.codigo !== "FC") {
-      const x = novas.get(c.chave);
-      novas.set(c.chave, { n: (x?.n ?? 0) + 1, dia: !x || c.dia < x.dia ? c.dia : x.dia });
+    for (const c of celulas) if (plano.get(chaveReal(c.chave))?.get(c.dia)?.codigo !== "FC") {
+      const x = novas.get(chaveReal(c.chave));
+      novas.set(chaveReal(c.chave), { n: (x?.n ?? 0) + 1, dia: !x || c.dia < x.dia ? c.dia : x.dia });
     }
     const faltam = [...novas].filter(([k, x]) => x.n > abertasNoDia(k, x.dia).length);
-    return faltam.map(([k]) => pessoas.find((p) => p.chave === k)?.nome.split(" ")[0] ?? "");
+    return faltam.map(([k]) => pessoas.find((p) => chaveReal(p.chave) === k)?.nome.split(" ")[0] ?? "");
   }
   // Compensa que a FC deste dia usa, e as que a pessoa pode usar no dia: em aberto, de feriado até 30 dias depois do
   // dia (a folga pode vir até 30 dias antes do feriado; 30/11/2026, caso da Camila) ou saldo lançado
-  const usadaNoDia = (chave: string, dia: string) => compDe.get(chave)?.compensas.find((x) => x.situacao === "usada" && x.usada_dia === dia) ?? null;
-  const abertasNoDia = (chave: string, dia: string) => compDe.get(chave)?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || x.feriado <= somarDias(dia, 30))) ?? [];
+  const usadaNoDia = (chave: string, dia: string) => compDe.get(chaveReal(chave))?.compensas.find((x) => x.situacao === "usada" && x.usada_dia === dia) ?? null;
+  const abertasNoDia = (chave: string, dia: string) => compDe.get(chaveReal(chave))?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || x.feriado <= somarDias(dia, 30))) ?? [];
   // Feriados entre os dias escolhidos: o que já se disse (trabalhou → compensa) de cada um
   function feriadosDe(celulas: Celula[]) {
     return celulas.filter((c) => feriados.has(c.dia)).map((c) => {
@@ -438,7 +443,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Split só no Cicchetti Centro (pedido do dono): todos os escolhidos precisam ser de lá
   function splitDe(celulas: Celula[]) {
     const ks = [...new Set(celulas.map((c) => c.chave))];
-    return ks.length > 0 && ks.every((k) => casaDoLocal(grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "") === "cicchetti-centro");
+    // Quem vem de outra casa: vale a casa onde trabalha no dia (a parte depois do @)
+    return ks.length > 0 && ks.every((k) => casaDoLocal(eVindo(k) ? k.split("@")[1] : grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "") === "cicchetti-centro");
   }
   function postosDe(celulas: Celula[]) {
     const listas = [...new Set(celulas.map((c) => c.chave))].map((k) => grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.postos ?? []);
@@ -449,7 +455,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   function pintar(celulas: Celula[]) {
     if (!celulas.length) return;
     const { x, y } = ponteiro.current;
-    // Quem vem de outra casa: aqui só se põe o horário dos dias emprestados; o resto é da escala de origem
+    // Quem vem de outra casa: aqui se edita tudo nos dias emprestados (01/12/2026); os outros são da escala de origem
     const vindas = celulas.filter((c) => eVindo(c.chave));
     if (vindas.length) {
       const aqui = vindas.filter((c) => planoTela.get(c.chave)?.get(c.dia)?.emprestimo?.tipo === "aqui");
@@ -467,12 +473,16 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const c of celulas) if (!antes.has(c.chave)) antes.set(c.chave, avisos.get(c.chave) ?? []);
     const itens = celulas.map((c) => {
       const p = pessoaDe.get(chaveReal(c.chave))!;
-      // Dia de quem vem de outra casa: o código fica o da escala de origem (FL, SV, CC); muda só o horário
+      // Dia de quem vem de outra casa (01/12/2026): esta casa escolhe tudo e o dia continua dela (emprestado_para).
+      // "Trabalha" vira o código desta casa com o horário (FL 08:00–16:20); "Deixar sem escala" volta a "falta pôr
+      // o horário" (o código da casa, sem horário): só a escala de origem devolve a pessoa.
       const vem = eVindo(c.chave);
+      const destino = vem ? c.chave.split("@")[1] : null;
       const hora = pincel.codigo === "T";
       return {
         cliente_id: p.cliente_id, pessoa_id: p.id, dia: c.dia,
-        codigo: vem ? ((plano.get(chaveReal(c.chave))?.get(c.dia)?.codigo ?? "") as Codigo) : pincel.codigo,
+        codigo: destino ? (hora || !pincel.codigo ? siglaDoLocal(destino) as Codigo : pincel.codigo) : pincel.codigo,
+        emprestado_para: destino,
         entrada: hora ? pincel.entrada ?? null : null, saida: hora ? pincel.saida ?? null : null,
         intervalo: hora ? pincel.intervalo ?? null : null,
         posto: hora && !vem ? pincel.posto ?? "" : "",
@@ -484,12 +494,13 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       const d = plano.get(chaveDe(i.cliente_id, i.pessoa_id))?.get(i.dia);
       const trocaCompensa = i.codigo === "FC" && i.compensa_id != null && usadaNoDia(chaveDe(i.cliente_id, i.pessoa_id), i.dia)?.id !== i.compensa_id;
       const comHora = i.codigo === "T" || !!localDoCodigo(i.codigo);
-      return (d?.codigo ?? "") !== i.codigo || trocaCompensa || (comHora && ((d?.entrada ?? null) !== i.entrada || (d?.saida ?? null) !== i.saida || (d?.intervalo ?? null) !== i.intervalo || (d?.posto ?? "") !== i.posto));
+      return (d?.codigo ?? "") !== i.codigo || trocaCompensa || (casaDoDia(d) ?? null) !== (casaDoDia(i) ?? null) || (comHora && ((d?.entrada ?? null) !== i.entrada || (d?.saida ?? null) !== i.saida || (d?.intervalo ?? null) !== i.intervalo || (d?.posto ?? "") !== i.posto));
     });
     if (!itens.length) return;
     const desfazer = itens.map((i) => {
       const d = plano.get(chaveDe(i.cliente_id, i.pessoa_id))?.get(i.dia);
       return { cliente_id: i.cliente_id, pessoa_id: i.pessoa_id, dia: i.dia, codigo: (d?.codigo ?? "") as Codigo, entrada: d?.entrada ?? null, saida: d?.saida ?? null, intervalo: d?.intervalo ?? null, posto: d?.posto ?? "",
+        emprestado_para: d?.emprestado_para ?? null,
         compensa_id: d?.codigo === "FC" ? usadaNoDia(chaveDe(i.cliente_id, i.pessoa_id), i.dia)?.id ?? null : null };
     });
     const ok = await gravar(itens);
@@ -500,7 +511,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const i of itens) {
       const k = chaveDe(i.cliente_id, i.pessoa_id);
       const m = new Map(novoPlano.get(k) ?? []);
-      m.set(i.dia, { codigo: i.codigo, entrada: i.entrada, saida: i.saida, intervalo: i.intervalo });
+      m.set(i.dia, { codigo: i.codigo, entrada: i.entrada, saida: i.saida, intervalo: i.intervalo, emprestado_para: i.emprestado_para });
       novoPlano.set(k, m);
     }
     const novos: Aviso[] = [];
@@ -573,9 +584,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     // Empréstimo entre as casas: de onde a pessoa vem, ou para onde vai
     const pd = planoTela.get(k)?.get(dia);
     const destino = localDoCodigo(pd?.codigo);
-    if (pd?.emprestimo?.tipo === "aqui") out.push({ rotulo: "Vem de", texto: `${pd.emprestimo.casa} · o horário é daqui; para devolver, a escala de lá muda o dia` });
+    if (pd?.emprestimo?.tipo === "aqui") out.push({ rotulo: "Vem de", texto: `${pd.emprestimo.casa} · este dia é da escala daqui; para devolver, a escala de lá muda o dia` });
     else if (pd?.emprestimo?.tipo === "fora") out.push({ rotulo: "Neste dia", texto: `na escala de ${pd.emprestimo.casa}` });
     else if (destino) out.push({ rotulo: "Outra casa", texto: pd?.entrada ? `trabalha em ${destino}; horário posto pela escala de lá` : `trabalha em ${destino}; a escala de lá põe o horário` });
+    // Dia emprestado que a casa de destino marcou como folga, falta, FC… (mexer aqui traz o dia de volta)
+    else if (pd?.emprestado_para) out.push({ rotulo: "Outra casa", texto: `marcado pela escala de ${pd.emprestado_para}; mudar aqui traz o dia de volta` });
     const c = compDe.get(k);
     if (feriados.has(dia)) {
       const doFeriado = c?.compensas.find((x) => x.origem === "feriado" && x.feriado === dia);
@@ -769,7 +782,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
       {editor && (
         <EditorDia celulas={editor.celulas} x={editor.x} y={editor.y} horarios={pinceisHorario} outro={outro} setOutro={setOutro} emprestimo={editor.emprestimo}
-          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={!editor.emprestimo && splitDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={editor.emprestimo ? [] : feriadosDe(editor.celulas)}
+          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={editor.emprestimo ? [] : feriadosDe(editor.celulas)}
           nomeFeriado={(d) => comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
           atual={editor.celulas.length === 1 ? (editor.emprestimo ? paraEstaCasa(planoTela.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) ?? { codigo: "" } : plano.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) : undefined}
           compensas={editor.celulas.length === 1 ? abertasNoDia(editor.celulas[0].chave, editor.celulas[0].dia) : undefined}
@@ -861,7 +874,7 @@ function textoCompensa(c: Compensa, nomeFeriado?: (d: string) => string) {
 function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, fcSemSaldo = [], feriadosDia = [], nomeFeriado, onFeriado,
   compensas, compensaUsada = null, hojeComp, emprestimo }: {
   celulas: Celula[]; x: number; y: number; horarios: Pincel[]; split?: boolean; postos?: string[];
-  // Dias de quem vem de outra casa (o nome da casa de origem): só o horário se põe aqui
+  // Dias de quem vem de outra casa (o nome da casa de origem): aqui se escolhe tudo, menos mandar para outra casa
   emprestimo?: string;
   compensas?: Compensa[]; compensaUsada?: Compensa | null; hojeComp?: string;
   fcSemSaldo?: string[]; feriadosDia?: FeriadoDia[]; nomeFeriado?: (d: string) => string; onFeriado?: (cs: Celula[], trabalhou: boolean) => void;
@@ -985,7 +998,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
         );
       })()}
       {!escolherFC && emprestimo && (
-        <p className="ep-ed-vem">Vem de <b>{emprestimo}</b>. Aqui se põe só o horário; para trocar o dia ou devolver a pessoa, quem muda é a escala de {emprestimo}.</p>
+        <p className="ep-ed-vem">Vem de <b>{emprestimo}</b>. Estes dias são da escala daqui: horário, folga, falta… Para devolver a pessoa, quem muda é a escala de {emprestimo}.</p>
       )}
       {!escolherFC && (<>
       {postos.length > 0 && (
@@ -997,11 +1010,11 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
         </div>
       )}
 
-      {!emprestimo && <div className="ep-ed-abas" role="tablist" aria-label="O que o dia vira">
+      <div className="ep-ed-abas" role="tablist" aria-label="O que o dia vira">
         {([["trabalha", "Trabalha"], ["fora", "Outro lugar"], ["nao", "Não trabalha"]] as const).map(([id, rot]) => (
           <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? "on" : ""} onClick={() => setAba(id)}>{rot}</button>
         ))}
-      </div>}
+      </div>
 
       {aba === "trabalha" && (
         <div className="ep-ed-painel">
@@ -1024,9 +1037,9 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
           </div>
 
           {/* Flexível (23/11/2026, pedido do dono): trabalha no dia, mas sem horário certo */}
-          {!emprestimo && <button className={`ep-ed-codigo ep-ed-flex c-FX${atual?.codigo === "FX" ? " on" : ""}`} onClick={() => onEscolher({ codigo: "FX", rotulo: "Flexível", posto: posto || undefined })}>
+          <button className={`ep-ed-codigo ep-ed-flex c-FX${atual?.codigo === "FX" ? " on" : ""}`} onClick={() => onEscolher({ codigo: "FX", rotulo: "Flexível", posto: posto || undefined })}>
             <b>FX</b><span>Flexível</span><small>Trabalha, sem horário certo</small>
-          </button>}
+          </button>
 
           <button className={`ep-ed-outro-botao${editando ? " on" : ""}`} onClick={() => setEditando((v) => !v)} aria-expanded={editando}>
             <span>{editando ? "▾" : "▸"}</span> Outro horário
@@ -1087,10 +1100,11 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
         </div>
       )}
 
-      {aba === "fora" && !emprestimo && (
+      {aba === "fora" && (
         <div className="ep-ed-painel">
           <div className="ep-ed-codigos">
-            {CODIGOS.filter((c) => c.trabalha && !c.flexivel).map((c) => (
+            {/* Quem vem de outra casa não vai daqui para uma terceira casa: isso é da escala de origem */}
+            {CODIGOS.filter((c) => c.trabalha && !c.flexivel && !(emprestimo && localDoCodigo(c.codigo))).map((c) => (
               <button key={c.codigo} className={`ep-ed-codigo c-${c.codigo}${atual?.codigo === c.codigo ? " on" : ""}`} onClick={() => onEscolher({ codigo: c.codigo, rotulo: c.nome })}>
                 <b>{c.curto}</b><span>{c.nome}</span>
               </button>
@@ -1100,7 +1114,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
         </div>
       )}
 
-      {aba === "nao" && !emprestimo && (
+      {aba === "nao" && (
         <div className="ep-ed-painel">
           <div className="ep-ed-codigos">
             {CODIGOS.filter((c) => !c.trabalha).map((c) => {
@@ -1121,7 +1135,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
       )}
 
       <div className="ep-editor-rodape">
-        <button className="ghost small" onClick={() => onEscolher({ codigo: "", rotulo: "Limpar" })}>{emprestimo ? "Tirar o horário" : "Deixar sem escala"}</button>
+        <button className="ghost small" onClick={() => onEscolher({ codigo: "", rotulo: "Limpar" })}>{emprestimo ? "Deixar sem horário" : "Deixar sem escala"}</button>
       </div>
       </>)}
     </div>

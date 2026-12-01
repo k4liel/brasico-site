@@ -92,8 +92,10 @@ function lerPlano(pd: DiaPlano | undefined): Turno {
   const emp = pd?.emprestimo;
   if (emp?.tipo === "fora") return { tipo: "descanso", linhas: [emp.sigla], ...vazio, horario: `Na escala de ${emp.casa} (só lá se muda)`, codigo: "fora" };
   if (emp?.tipo === "aqui") {
-    if (!pd!.entrada || !pd!.saida) return { tipo: "descanso", linhas: ["+ horário"], ...vazio, horario: `Vem de ${emp.casa} · falta pôr o horário`, codigo: "vem", vem: emp.sigla };
-    const t = lerPlano({ ...pd!, codigo: "T", emprestimo: undefined, posto: null });
+    // Código da casa (FL…): trabalho aqui, com o horário que esta casa pôs. Outro código (folga, falta, FC…): o que esta casa marcou
+    const daCasa = !!localDoCodigo(pd!.codigo);
+    if (daCasa && (!pd!.entrada || !pd!.saida)) return { tipo: "descanso", linhas: ["+ horário"], ...vazio, horario: `Vem de ${emp.casa} · falta pôr o horário`, codigo: "vem", vem: emp.sigla };
+    const t = lerPlano({ ...pd!, codigo: daCasa ? "T" : pd!.codigo, emprestimo: undefined, emprestado_para: null, posto: null });
     return { ...t, vem: emp.sigla, horario: `${t.horario} · vem de ${emp.casa}` };
   }
   if (!pd || !pd.codigo) return { tipo: "descanso", linhas: ["+"], ...vazio, horario: "Sem escala", vazio: true };
@@ -120,9 +122,10 @@ function lerPlano(pd: DiaPlano | undefined): Turno {
       horario: `${pd.entrada}–${pd.saida}${pd.posto ? ` · ${pd.posto}` : ""}`, posto: pd.posto || undefined,
     };
   }
-  if (pd.codigo === "F") return { tipo: "folga", linhas: ["F"], ...vazio, horario: "Folga", codigo: "F" };
+  const lado = pd.emprestado_para ? ` · marcado pela escala de ${pd.emprestado_para}` : "";
+  if (pd.codigo === "F") return { tipo: "folga", linhas: ["F"], ...vazio, horario: `Folga${lado}`, codigo: "F" };
   const c = CODIGOS.find((x) => x.codigo === pd.codigo);
-  return { tipo: "descanso", linhas: [c?.curto ?? pd.codigo], ...vazio, horario: c?.nome ?? pd.codigo, codigo: pd.codigo };
+  return { tipo: "descanso", linhas: [c?.curto ?? pd.codigo], ...vazio, horario: `${c?.nome ?? pd.codigo}${lado}`, codigo: pd.codigo };
 }
 
 // Segunda-feira da semana de um dia (YYYY-MM-DD)

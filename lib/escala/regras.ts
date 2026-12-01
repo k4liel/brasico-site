@@ -13,13 +13,18 @@ export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" |
 // posto: onde a pessoa fica no dia, nos grupos que revezam (ex.: Cozinha ou Produção na Cozinha do Sempre Vivo)
 // emprestimo: só na tela, na linha de quem vem de outra casa (29/11/2026): "aqui" = dia que a pessoa trabalha nesta
 // casa (a casa de destino põe o horário); "fora" = dia na escala da casa de origem (só se vê, não se muda)
+// emprestado_para (01/12/2026; supabase/escala_emprestimo_completo.sql): o dia é da escala dessa casa — com o código
+// dela (FL, SV, CC) ou com o que a casa de destino marcou (folga, falta, FC…)
 export type DiaPlano = { codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; obs?: string; posto?: string | null;
+  emprestado_para?: string | null;
   emprestimo?: { tipo: "aqui" | "fora"; sigla: string; casa: string } };
 
 // Trabalha em outra casa (29/11/2026): o código diz o local de destino (escala_grupos.local), onde a pessoa aparece
 // nesses dias para o líder de lá pôr o horário (supabase/escala_emprestimo.sql, escala_local_do_codigo)
 export const OUTRA_CASA: Record<string, string> = { CC: "Cicchetti Pipa", FL: "Filha da Lua", SV: "Sempre Vivo" };
 export const localDoCodigo = (c?: string | null) => (c ? OUTRA_CASA[c] : undefined);
+// Em qual casa o dia está: a do código (FL…) ou a que a casa de destino marcou (folga dada lá continua lá)
+export const casaDoDia = (d?: Pick<DiaPlano, "codigo" | "emprestado_para"> | null) => (d?.codigo ? localDoCodigo(d.codigo) ?? (d.emprestado_para || undefined) : undefined);
 // Sigla curta de um local (para marcar de onde a pessoa veio)
 export const siglaDoLocal = (local: string) =>
   Object.entries(OUTRA_CASA).find(([, l]) => l === local)?.[0] ?? local.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
