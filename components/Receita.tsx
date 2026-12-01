@@ -120,6 +120,8 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
   const [acervo, setAcervo] = useState<Capitulo[]>([]);
   const [fontes, setFontes] = useState<Fonte[]>([]);
   const [levantamento, setLevantamento] = useState<Divida[]>([]);
+  // Avisos lidos à mão nos portais sem API (UVT, prefeitura, FGTS Digital, Regularize): supabase/fiscal_alertas.sql
+  const [alertasManuais, setAlertasManuais] = useState<{ cnpj: string; orgao: string; nivel: Alerta["nivel"]; titulo: string; detalhe: string; data: string | null; fonte: string }[]>([]);
   const [notasMeses, setNotasMeses] = useState<NotaMes[]>([]);
   const [nfseMeses, setNfseMeses] = useState<NfseMes[]>([]);
   const [leiturasNfe, setLeiturasNfe] = useState<LeituraNotas[]>([]);
@@ -142,7 +144,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
   const carregar = useCallback(async () => {
     const desde = new Date(Date.now() - 400 * 86400000).toISOString();
     const seisMeses = new Date(Date.now() - 190 * 86400000).toISOString().slice(0, 7);
-    const [fe, cf, ce, x, sf, m, rl, pg, rs, ch, ro, dv, nm, sm, ln, ls] = await Promise.all([
+    const [fe, cf, ce, x, sf, m, rl, pg, rs, ch, ro, dv, nm, sm, ln, ls, fa] = await Promise.all([
       supabase.from("fiscal_empresas").select("cnpj,raiz,ordem,apelido,papel,grupo,unidades,observacao,razao,fantasia,situacao,municipio,uf,cnae,natureza,porte,capital,abertura,simples,simples_desde,simples_exclusao,regime,regime_ano,socios,socios_exterior,atualizado_em,desligada_em,desligada_motivo").order("ordem"),
       supabase.from("receita_empresas").select("id,producao_ligada,limite_diario_cobradas,orcamento_ciclo"),
       supabase.from("certificados").select("cnpj,validade"),
@@ -160,7 +162,9 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       supabase.from("nfse_meses").select("mes,empresa_cnpj,papel,notas,canceladas,valor,iss,iss_retido").gte("mes", seisMeses),
       supabase.from("notas_empresas").select("cnpj,ativa,ultima_consulta,ultimo_status"),
       supabase.from("nfse_empresas").select("cnpj,ativa,ultima_consulta,ultimo_status"),
+      supabase.from("fiscal_alertas").select("cnpj,orgao,nivel,titulo,detalhe,data,fonte").is("arquivado_em", null),
     ]);
+    setAlertasManuais((fa.data ?? []) as typeof alertasManuais);
     const todas = (fe.data ?? []) as FiscalEmpresa[];
     setEmpresas(todas.filter((e) => !e.desligada_em));
     setDesligadas(todas.filter((e) => e.desligada_em));
@@ -372,9 +376,27 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       const e = empresas.find((x) => x.cnpj === c.cnpj);
       if (n <= 45) a.push({ nivel: n < 0 ? "erro" : "atencao", empresa: c.cnpj, titulo: n < 0 ? "Certificado digital vencido" : `Certificado digital vence em ${plural(n, "dia", "dias")}`, detalhe: `${e?.apelido ?? cnpjFmt(c.cnpj)} · ${dia(diaSP(c.validade))}` });
     }
+    // Avisos lidos à mão nos portais sem API (críticas da SEFAZ, certidões negadas, acordos em atraso...)
+    for (const m of alertasManuais)
+      a.push({ nivel: m.nivel, empresa: m.cnpj, titulo: m.titulo, detalhe: `${m.detalhe} · fonte: ${m.fonte}`, data: m.data });
+    // Órgão cujo levantamento está velho: os valores podem já ter mudado (pagamentos, parcelas)
+    const PORTAL: Record<string, string> = { FGTS: "FGTS Digital", Prefeitura: "portal da prefeitura", Estado: "UVT da SEFAZ-RN", PGFN: "Regularize da PGFN", "Receita Federal": "e-CAC" };
+    const porOrgao = new Map<string, { base: string; total: number }>();
+    for (const d of levantamento) {
+      const o = porOrgao.get(d.orgao) ?? { base: "", total: 0 };
+      if (d.dataBase > o.base) o.base = d.dataBase;
+      o.total += d.total ?? 0;
+      porOrgao.set(d.orgao, o);
+    }
+    for (const [orgao, o] of porOrgao) {
+      const dias = diasEntre(o.base, hoje);
+      if (dias > 21 && orgao !== "Receita Federal")
+        a.push({ nivel: "atencao", empresa: "", titulo: `${orgao}: valores de ${dia(o.base)}, sem leitura há ${plural(dias, "dia", "dias")}`,
+          detalhe: `${reais(o.total)} no levantamento · o que foi pago depois disso ainda aparece como devido · entrar no ${PORTAL[orgao] ?? "portal"} para atualizar` });
+    }
     const peso = { erro: 0, atencao: 1, info: 2 };
     return a.sort((x, y) => peso[x.nivel] - peso[y.nivel]);
-  }, [leituras, certs, empresas]);
+  }, [leituras, certs, empresas, alertasManuais, levantamento]);
 
   // ---------- custos ----------
   const ciclo = useMemo(cicloAtual, []);

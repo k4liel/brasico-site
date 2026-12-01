@@ -64,7 +64,12 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
   const sensiveis = dividas.filter((d) => d.sensivel);
   const semValor = dividas.filter((d) => d.total == null);
   const vivos = [...new Set(dividas.filter((d) => d.aoVivo).map((d) => nome(d.cnpj)))];
-  const levantamento = [...new Set(dividas.filter((d) => !d.aoVivo).map((d) => d.dataBase))].sort();
+  // Data da leitura de cada órgão que vem do levantamento (lido à mão nos portais)
+  const levantamento: { orgao: string; base: string }[] = [];
+  for (const o of ORGAOS) {
+    const ds = dividas.filter((d) => !d.aoVivo && d.orgao === o).map((d) => d.dataBase).sort();
+    if (ds.length) levantamento.push({ orgao: o, base: ds[ds.length - 1] });
+  }
 
   // Onde está a dívida: tributo por tributo (cor do órgão), do maior para o menor; os menores viram "outros"
   const ranking = useMemo(() => {
@@ -128,7 +133,7 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
           </dl>
           <p className="dv-origem">
             {vivos.length > 0 && <>Receita de hoje para {vivos.join(" e ")}. </>}
-            {levantamento.length > 0 && <>Estado (SEFAZ-RN), Prefeitura, FGTS e o restante vêm do levantamento de {levantamento.map(dia).join(", ")}.</>}
+            {levantamento.length > 0 && <>Lidos à mão nos portais: {levantamento.map((l) => `${l.orgao === "Estado" ? "Estado (SEFAZ-RN)" : l.orgao} em ${dia(l.base)}`).join(" · ")}.</>}
           </p>
         </div>
 
