@@ -9,6 +9,7 @@ import { inflateRawSync } from "node:zlib";
 
 const NFCE_URL = "https://group05.totvshospitalidade.com/pmsintegration/api/BillingInvoiceIntegration/property";
 const LOTE = 40;
+const legivel = (buf, n) => buf.toString("latin1").replace(/[^ -~ -ÿ]/g, ".").slice(0, n);
 
 // Lê um ZIP (sem biblioteca): diretório central no fim do arquivo, cada arquivo guardado (0) ou comprimido (8)
 export function abrirZip(buf) {
@@ -38,6 +39,8 @@ export function abrirZip(buf) {
 
 // Abre ZIPs dentro de ZIPs e devolve só os XMLs
 function xmlsDe(buf, nome = "download") {
+  // ZIP vazio (só o fim do diretório, 22 bytes): o período não tem nota
+  if (buf.length >= 4 && buf.readUInt32LE(0) === 0x06054b50) return [];
   if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) {
     return abrirZip(buf).flatMap((a) => xmlsDe(a.dados, a.nome));
   }
@@ -60,7 +63,7 @@ async function nfcePdv({ page, h, token, rpc, segredo, log }) {
   const periodos = (await rpc("pms_nfce_robo_pedir", { p_segredo: segredo, p_hotel: h.id })) ?? [];
   if (!periodos.length) return;
   const resumo = [];
-  for (const per of periodos) {
+  for (const per of periodos) try {
     const info = { motivo: per.motivo, tentativas: [] };
     let xmls = null;
     // O formato da data que o PMS aceita não está documentado: tenta só a data, depois data e hora
@@ -74,11 +77,11 @@ async function nfcePdv({ page, h, token, rpc, segredo, log }) {
         if (r.status >= 200 && r.status < 300) {
           xmls = xmlsDe(buf);
           t.xmls = xmls.length;
-          if (!xmls.length && buf.length && buf.readUInt32LE(0) !== 0x04034b50) t.inicio = buf.toString("utf8").slice(0, 160);
+          if (!xmls.length && buf.length > 22) t.inicio = legivel(buf, 160);
           info.tentativas.push(t);
           break;
         }
-        t.inicio = buf.toString("utf8").slice(0, 200);
+        t.inicio = legivel(buf, 200);
         info.tentativas.push(t);
       } catch (e) {
         info.tentativas.push({ erro: e.message.split("\n")[0].slice(0, 200) });
@@ -100,7 +103,7 @@ async function nfcePdv({ page, h, token, rpc, segredo, log }) {
       if (final) break;
     }
     resumo.push(`${per.ini}..${per.fim} ${xmls.length} XML, ${notas} notas`);
-  }
+  } catch (e) { resumo.push(`${per.ini}..${per.fim} erro: ${e.message.split(/\r?\n/)[0].slice(0, 120)}`); }
   log(`${h.id}: NFC-e do PDV · ${resumo.join(" · ")}`);
 }
 
