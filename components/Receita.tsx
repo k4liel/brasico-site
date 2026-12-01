@@ -86,6 +86,8 @@ type Leitura = {
   // Cada parcelamento com parcela em atraso (do relatório de situação fiscal) e as transações da PGFN com pendência
   atrasos: { sistema: string; numero: string; parcelas: number; valor: number | null }[];
   transacoesPendentes: string[];
+  // Inscrições em dívida ativa (PGFN) sem negociação: "Pendência - Inscrição (SIDA)" (não suspensas)
+  inscricoesPgfn: { numero: string; receita: string; inscrita: string | null; ajuizada: boolean }[];
   ultimaParcelaPaga: { mes: string; em: string | null } | null;
   // Parcelas do parcelamento do Simples que ainda podem ser emitidas = as que faltam pagar (PARCSN 162)
   parcelasAbertas: { mes: string; valor: number }[];
@@ -243,8 +245,20 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       let parcelasAtraso = 0, valorAtraso = 0;
       const atrasos: Leitura["atrasos"] = [];
       const transacoesPendentes: string[] = [];
+      const inscricoesPgfn: Leitura["inscricoesPgfn"] = [];
       for (const s of sit?.secoes ?? []) {
         if (s.suspensa) continue;
+        if (s.orgao === "PGFN" && /Inscri/i.test(s.titulo)) {
+          // Cada inscrição: número 41.x.xx.xxxxxx-xx, receita, data de inscrição e a situação (AJUIZADA ou A SER COBRADA)
+          const partes = s.texto.split(/(?=\b\d{2}\.\d\.\d{2}\.\d{6}-\d{2}\b)/);
+          for (const t of partes) {
+            const n = t.match(/^(\d{2}\.\d\.\d{2}\.\d{6}-\d{2})\s+(.+?)\s+(\d{2}\/\d{2}\/\d{4})/);
+            if (!n) continue;
+            const d = n[3];
+            inscricoesPgfn.push({ numero: n[1], receita: n[2].replace(/^\d{4}-?\s*/, "").trim(), inscrita: `${d.slice(6, 10)}-${d.slice(3, 5)}-${d.slice(0, 2)}`,
+              ajuizada: /AJUIZADA/.test(t) && !/A SER AJUIZADA|NAO\s*AJUIZ/i.test(t) });
+          }
+        }
         for (const m of s.texto.matchAll(/Parcelas em atraso:?\s*(\d+)/gi)) parcelasAtraso += Number(m[1]);
         for (const m of s.texto.matchAll(/Valor em Atraso:\s*([\d.]+,\d{2})/gi)) valorAtraso += Number(m[1].replace(/\./g, "").replace(",", "."));
         if (!/Parcelamento/i.test(s.titulo)) continue;
@@ -295,7 +309,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       const pags12 = pags.filter((p) => (p.data_arrecadacao ?? "") >= um);
       out.set(raiz, {
         sit, sitEm: ultSit?.created_at ?? null, relatorio: relatorios.find((r) => r.empresa_id === raiz) ?? null,
-        parcelasAtraso, valorAtraso, atrasos, transacoesPendentes, ultimaParcelaPaga, parcelasAbertas,
+        parcelasAtraso, valorAtraso, atrasos, transacoesPendentes, inscricoesPgfn, ultimaParcelaPaga, parcelasAbertas,
         naoLidas: msgs.filter((m) => !m.lida_na_receita),
         importantes: msgs.filter((m) => temas(m.assunto).some((t) => t.nivel === "erro")),
         pagamentos: pags, pago12m: pags12.reduce((s, p) => s + Number(p.valor_total ?? 0), 0), ultimoPagamento: pags[0]?.data_arrecadacao ?? null,
@@ -326,6 +340,14 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
         a.push(p.parcelas >= 3
           ? { nivel: "erro", empresa: raiz, titulo: `Parcelamento pode ser rescindido: ${plural(p.parcelas, "parcela", "parcelas")} em atraso`, detalhe: `${quem} · a lei rescinde com 3 em atraso; pagar as atrasadas evita perder o parcelamento` }
           : { nivel: "erro", empresa: raiz, titulo: `${plural(p.parcelas, "parcela", "parcelas")} em atraso no parcelamento`, detalhe: `${quem} · com 3 em atraso o parcelamento é rescindido` });
+      }
+      if (l.inscricoesPgfn.length) {
+        const novas = l.inscricoesPgfn.filter((x) => x.inscrita && diasEntre(x.inscrita, hoje) <= 60);
+        const ajuizadas = l.inscricoesPgfn.filter((x) => x.ajuizada).length;
+        a.push({ nivel: "erro", empresa: raiz,
+          titulo: `Dívida ativa na PGFN sem negociação: ${plural(l.inscricoesPgfn.length, "inscrição", "inscrições")}`,
+          detalhe: `${nomeR}${ajuizadas ? ` · ${ajuizadas} já em execução na Justiça` : ""}${novas.length ? ` · ${novas.length} inscrita${novas.length > 1 ? "s" : ""} nos últimos 60 dias (${[...new Set(novas.map((x) => x.receita))].join(", ")})` : ""} · os valores ficam no Regularize da PGFN; negociar (transação) suspende a cobrança`,
+          data: novas[0]?.inscrita ?? null });
       }
       if (l.transacoesPendentes.length)
         a.push({ nivel: "atencao", empresa: raiz, titulo: `Transação na PGFN com pendência (${plural(l.transacoesPendentes.length, "conta", "contas")})`, detalhe: `${nomeR} · conta ${l.transacoesPendentes.join(", ")} · conferir as parcelas no Regularize; parcela em atraso pode rescindir a transação` });
@@ -468,7 +490,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
                     const e = empresas.find((y) => y.cnpj === x.empresa);
                     return (
                       <li key={i} className={`fx-alerta-item ${x.nivel}`}>
-                        <button onClick={() => e && abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")}>
+                        <button onClick={() => e && abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|dívida|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")}>
                           <span className="fx-marca" aria-hidden="true" />
                           <span className="fx-alerta-texto"><strong>{x.titulo}</strong><span>{x.detalhe}</span></span>
                           <span className="fx-seta" aria-hidden="true">›</span>
