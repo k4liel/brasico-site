@@ -6,7 +6,7 @@ Como funciona: o iPhone manda o backup inteiro pelo cabo; o computador guarda s�
 WhatsApp normal (perguntadas ao próprio iPhone) e descarta o resto na hora (pymobiledevice3, filter_callback).
 Antes de começar, o iPhone confere se o computador tem espaço para o backup INTEIRO e recusa se não tiver
 (erro 105) — por isso o programa informa ao iPhone um espaço grande. Para não encher o disco de verdade,
-uma vigia para tudo se o espaço livre real cair abaixo de 3 GB.
+uma vigia para tudo se o espaço livre real cair abaixo de 1,2 GB (o backup só guarda o WhatsApp, ~1 GB; o que oscila é o pagefile do Windows).
 
 Uso:  <venv>\\Scripts\\python.exe backup_whatsapp.py <pasta-dos-backups>
 """
@@ -26,7 +26,7 @@ from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
 APP = "net.whatsapp.WhatsApp"                       # WhatsApp normal (o Business é net.whatsapp.WhatsAppSMB)
 GRUPOS = ("group.net.whatsapp.WhatsApp.shared", "group.net.whatsapp.WhatsApp.private")
 DOMINIOS = ("AppDomain-net.whatsapp.WhatsApp", *(f"AppDomainGroup-{g}" for g in GRUPOS))
-MINIMO_REAL = 3 * 1024**3
+MINIMO_REAL = int(1.2 * 1024**3)
 INFORMADO = 4 * 1024**4
 
 # Quantas vezes pedir o código se o iPhone estiver bloqueado (a cada 30 s). Na rotina automática: poucas.
@@ -68,7 +68,7 @@ device_link.DeviceLink.cleanup_discarded_files = lambda self: self._discarded_fi
 def vigia():
     while True:
         if shutil.disk_usage(pasta).free < MINIMO_REAL:
-            print("PARADO: o disco ficou com menos de 3 GB livres.", flush=True)
+            print("PARADO: o disco ficou com menos de 1,2 GB livres.", flush=True)
             os._exit(3)
         time.sleep(3)
 
