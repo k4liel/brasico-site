@@ -145,3 +145,6 @@ end $$;
 -- não entra sozinha para ele: libere com op_tela_liberar depois de publicar.
 -- select public.op_tela_liberar('filha-da-lua', 'recepcao', '<user_id do Juan>', 'editar');
 -- select public.op_tela_liberar('filha-da-lua', 'roteiros', '<user_id do Juan>', 'editar');
+-- 01/12/2026, pedido do dono ("já passou, exclua tudo disso"): a tela do Memo foi arquivada (operacao_arquivar_pagina)
+-- e os acessos da Carol e do Maurício tirados (op_tela_retirar). Os dados da tela (op_sempre_vivo.eventos_checklist e o
+-- histórico, funções api_evento_*) ficaram guardados, sem tela que os mostre.
