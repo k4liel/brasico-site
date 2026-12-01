@@ -109,7 +109,7 @@ export default function NotasConsumidor() {
   const [formas, setFormas] = useState<Forma[]>([]);
   const [aberta, setAberta] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
-  // Sempre Vivo: o restaurante vende pelo PDV do PMS, que não emite NFC-e (relatórios de notas do PMS vazios, 22/11/2026)
+  // Sempre Vivo: o restaurante vende pelo PDV do PMS, que emite NFC-e pela LAIF (as notas vêm do PMS; supabase/nfce_pms.sql)
   const [pdvSv, setPdvSv] = useState<{ total: number; itens: number; dias: number } | null>(null);
   // Assinadas do mês (para o resumo: quantas já têm quarto e hóspede)
   // Casas que são hotel (as assinadas vão para a conta do quarto no PMS)
@@ -226,16 +226,24 @@ export default function NotasConsumidor() {
       </div>
 
       {(<>
-      {!unidade && pdvSv && pdvSv.total > 0 && (
-        <div className="nc-aviso">
-          <span className="nc-aviso-marca" aria-hidden="true">!</span>
-          <p>
-            <strong>Sempre Vivo · restaurante pelo PDV do PMS: {brl(pdvSv.total)} neste mês ({num(pdvSv.itens)} itens), sem NFC-e.</strong>{" "}
-            O Sempre Vivo não usa o caixa TOTVS, e os relatórios de notas do PMS vêm vazios: o PDV de lá não emite nota fiscal de consumidor.
-            Por isso essas vendas não aparecem nos grupos abaixo. Vale levar ao contador.
-          </p>
-        </div>
-      )}
+      {(!unidade || unidade === "sempre_vivo") && pdvSv && pdvSv.total > 0 && (() => {
+        // O PDV do Sempre Vivo emite NFC-e pela LAIF (visto na UVT em 01/12/2026); o robô do PMS baixa os XMLs pela tela
+        // "Download XML NFC-e" (robos/pms-navegador/extras.mjs, supabase/nfce_pms.sql) e eles entram como a casa sempre_vivo.
+        const sv = meses.filter((m) => m.mes === mes && m.unidade_id === "sempre_vivo");
+        const notasSv = sv.reduce((s, m) => s + m.notas, 0);
+        const valorSv = sv.reduce((s, m) => s + Number(m.valor ?? 0), 0);
+        return (
+          <div className="nc-aviso">
+            <span className="nc-aviso-marca" aria-hidden="true">i</span>
+            <p>
+              <strong>Sempre Vivo · PDV do hotel: {brl(pdvSv.total)} vendidos neste mês ({num(pdvSv.itens)} itens, com os 10%).</strong>{" "}
+              {notasSv > 0
+                ? <>As NFC-e saem pela LAIF: {num(notasSv)} autorizadas, {brl(valorSv)} (sem os 10%), lidas do PMS e mostradas como a casa &ldquo;Sempre Vivo (PDV do hotel)&rdquo;.</>
+                : <>O PDV emite NFC-e pela LAIF. O robô do PMS baixa os XMLs a cada rodada; as notas deste mês ainda não chegaram.</>}
+            </p>
+          </div>
+        );
+      })()}
 
       <div className="nc-grupos" role="tablist" aria-label="Situação das vendas">
         {GRUPOS.map((g) => {

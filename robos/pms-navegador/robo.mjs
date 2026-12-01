@@ -732,8 +732,22 @@ async function guardarFalha(page, nome) {
   } catch { /* sem tela */ }
 }
 
+// Passos extras (robos/pms-navegador/extras.mjs, hoje as NFC-e do PDV), baixados do GitHub a cada rodada: mudar esse
+// arquivo não exige reiniciar o robô. Sem o arquivo ou com erro, a rodada segue sem eles.
+async function carregarExtras() {
+  try {
+    const r = await fetch("https://api.github.com/repos/k4liel/brasico-site/contents/robos/pms-navegador/extras.mjs?ref=main",
+      { headers: { Accept: "application/vnd.github.raw", "User-Agent": "brasico-pms-robo" } });
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const arquivo = "/tmp/pms-extras.mjs";
+    writeFileSync(arquivo, await r.text());
+    return await import(`${pathToFileURL(arquivo).href}?v=${Date.now()}`);
+  } catch (e) { log(`[extras] não carregou: ${e.message.split(/\r?\n/)[0]}`); return null; }
+}
+
 async function rodada() {
   const leitura = { inicio: new Date().toISOString(), hoteis: [] };
+  const extras = await carregarExtras();
   // CANAL=chrome usa o Chrome instalado (teste no Windows); na VPS vale o Chromium da imagem
   let browser;
   try {
@@ -778,6 +792,10 @@ async function rodada() {
           const rx = await relatoriosExtras(page, ctx, h, token);
           log(`${h.id}: relatórios extras · ${rx.lidos} lidos · ${rx.erros} erro(s)${rx.restantes ? ` · ${rx.restantes} ficaram para a próxima rodada` : ""}`);
         } catch (e) { log(`${h.id}: relatórios extras falharam: ${e.message.split("\n")[0]}`); }
+        if (extras?.porHotel) {
+          try { await extras.porHotel({ page, ctx, h, token, rpc, segredo: SEGREDO, log }); }
+          catch (e) { log(`${h.id}: passos extras falharam: ${e.message.split("\n")[0]}`); }
+        }
         log(`${h.id}: ${r.nome_no_pms} · ocupação ${r.painel.ocupacao}% · ocupadas ${r.painel.ocupadas} · livres ${r.painel.livres}` +
           ` · bloqueadas ${r.painel.bloqueadas} · previsão ${r.disponibilidade?.dias.length ?? 0} dias${r.aviso ? ` · aviso: ${r.aviso}` : ""}`);
       } catch (e) {
