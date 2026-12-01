@@ -148,3 +148,9 @@ end $$;
 -- 01/12/2026, pedido do dono ("já passou, exclua tudo disso"): a tela do Memo foi arquivada (operacao_arquivar_pagina)
 -- e os acessos da Carol e do Maurício tirados (op_tela_retirar). Os dados da tela (op_sempre_vivo.eventos_checklist e o
 -- histórico, funções api_evento_*) ficaram guardados, sem tela que os mostre.
+-- 01/12/2026, depois, com a confirmação do dono ("Sim, apagar para sempre"): os dados do Memo foram apagados de vez
+-- (63 itens do checklist; histórico vazio). Na mesma transação:
+--   set local brasico.permitir_exclusao = 'sim';
+--   drop function op_sempre_vivo.api_evento_hospedes(jsonb), op_sempre_vivo.api_evento_itens(jsonb), op_sempre_vivo.api_evento_marcar(jsonb);
+--   drop table op_sempre_vivo.eventos_checklist_historico, op_sempre_vivo.eventos_checklist;
+-- A linha arquivada da tela (op_paginas) e o histórico dela (op_paginas_historico) ficaram como registro.
