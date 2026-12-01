@@ -139,3 +139,9 @@ end $$;
 -- Segunda liberação (25/11/2026, pedido do dono: "igual à Carol"): o mesmo Memo para o Maurício (login de Compras,
 -- Sempre Vivo · Salão/Bar), também usando a tela:
 -- select public.op_tela_liberar('sempre-vivo', 'casamento-valentina-diego', '<user_id do Maurício>', 'editar');
+-- Terceira liberação (01/12/2026, pedido do dono: "só a Operação da Filha da Lua para o Juan", sem a Gestão):
+-- as duas telas da Filha da Lua foram publicadas (eram só rascunho) e liberadas para o Juan (gerente, login da
+-- equipe), usando as telas. Ele continua fora de `acessos` (Compras e Escala iguais). Tela nova da Filha da Lua
+-- não entra sozinha para ele: libere com op_tela_liberar depois de publicar.
+-- select public.op_tela_liberar('filha-da-lua', 'recepcao', '<user_id do Juan>', 'editar');
+-- select public.op_tela_liberar('filha-da-lua', 'roteiros', '<user_id do Juan>', 'editar');
