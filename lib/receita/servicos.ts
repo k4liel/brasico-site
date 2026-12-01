@@ -45,6 +45,11 @@ export const LIBERADOS: Record<string, { endpoint: Endpoint; sistema: string; se
   "RELPSN/PEDIDOSPARC193": { endpoint: "Consultar", sistema: "RELPSN", servico: "PEDIDOSPARC193", versao: "1.0" },
   "DTE/CONSULTASITUACAODTE111": { endpoint: "Consultar", sistema: "DTE", servico: "CONSULTASITUACAODTE111", versao: "1.0" },
   "DEFIS/CONSDECLARACAO142": { endpoint: "Consultar", sistema: "DEFIS", servico: "CONSDECLARACAO142", versao: "1.0" },
+  // DEFIS completa (receita, lucro, sócios, empregados) e recibo: a última do ano e a de um número (idDefis)
+  "DEFIS/CONSULTIMADECREC143": { endpoint: "Consultar", sistema: "DEFIS", servico: "CONSULTIMADECREC143", versao: "1.0" },
+  "DEFIS/CONSDECREC144": { endpoint: "Consultar", sistema: "DEFIS", servico: "CONSDECREC144", versao: "1.0" },
+  // Última declaração do PGDAS-D de um mês, com o recibo
+  "PGDASD/CONSULTIMADECREC14": { endpoint: "Consultar", sistema: "PGDASD", servico: "CONSULTIMADECREC14", versao: "1.0" },
   "REGIMEAPURACAO/CONSULTAROPCAOREGIME103": { endpoint: "Consultar", sistema: "REGIMEAPURACAO", servico: "CONSULTAROPCAOREGIME103", versao: "1.0" },
 };
 // Campos muito grandes (PDF e XML em base64) não vão para o banco: fica só o tamanho
