@@ -423,14 +423,14 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Feriados entre os dias escolhidos: o que já se disse (trabalhou → compensa) de cada um
   function feriadosDe(celulas: Celula[]) {
     return celulas.filter((c) => feriados.has(c.dia)).map((c) => {
-      const x = compDe.get(c.chave)?.compensas.find((k) => k.origem === "feriado" && k.feriado === c.dia);
+      const x = compDe.get(chaveReal(c.chave))?.compensas.find((k) => k.origem === "feriado" && k.feriado === c.dia);
       return { celula: c, passou: c.dia <= agora, compensa: x && x.situacao !== "cancelada" ? x : null, naoTrabalhou: x?.situacao === "cancelada" };
     });
   }
   async function marcarFeriado(celulas: Celula[], trabalhou: boolean) {
     setEditor(null);
     for (const c of celulas) {
-      const p = pessoaDe.get(c.chave);
+      const p = pessoaDe.get(chaveReal(c.chave));
       if (!p) continue;
       const { error } = await supabase.rpc("escala_compensa_feriado", { p_cliente: p.cliente_id, p_pessoa: p.id, p_feriado: c.dia, p_trabalhou: trabalhou });
       if (error) { avisar({ nivel: "erro", texto: error.message }); break; }
@@ -554,14 +554,14 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     {
       titulo: "Comp.", dica: "Compensas em aberto: feriados trabalhados ainda sem a folga compensada (FC)",
       valor: (p) => {
-        const c = compDe.get(p.chave);
+        const c = compDe.get(chaveReal(p.chave));
         const ab = c?.compensas.filter((x) => x.situacao === "aberta") ?? [];
         if (!ab.length) return <span className="muted">0</span>;
         const pior = ab.some((x) => prazo(x, comp!.hoje) === "vencida") ? " vencida" : ab.some((x) => prazo(x, comp!.hoje) === "vencendo") ? " vencendo" : "";
         return <span className={`ep-comp deve${pior}`}>{ab.length}</span>;
       },
       // Ao passar o mouse: cada compensa em aberto, de qual feriado (ou saldo lançado) e até quando vale
-      detalhe: (p) => (compDe.get(p.chave)?.compensas.filter((x) => x.situacao === "aberta") ?? []).map((x) => ({
+      detalhe: (p) => (compDe.get(chaveReal(p.chave))?.compensas.filter((x) => x.situacao === "aberta") ?? []).map((x) => ({
         rotulo: x.feriado ? "Feriado" : "Saldo",
         texto: `${descreverCompensa(x)}${x.vence_em ? ` · ${prazo(x, comp!.hoje) === "vencida" ? "venceu em" : "vale até"} ${dataBR(x.vence_em)}` : ""}`,
       })),
@@ -589,7 +589,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     else if (destino) out.push({ rotulo: "Outra casa", texto: pd?.entrada ? `trabalha em ${destino}; horário posto pela escala de lá` : `trabalha em ${destino}; a escala de lá põe o horário` });
     // Dia emprestado que a casa de destino marcou como folga, falta, FC… (mexer aqui traz o dia de volta)
     else if (pd?.emprestado_para) out.push({ rotulo: "Outra casa", texto: `marcado pela escala de ${pd.emprestado_para}; mudar aqui traz o dia de volta` });
-    const c = compDe.get(k);
+    // A compensa é da pessoa (vai com ela para outra casa): a linha de quem vem usa a pessoa de verdade
+    const c = compDe.get(chaveReal(k));
     if (feriados.has(dia)) {
       const doFeriado = c?.compensas.find((x) => x.origem === "feriado" && x.feriado === dia);
       out.push({ rotulo: "Feriado", texto: nomeDoFeriado(dia) });
@@ -597,7 +598,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
         : doFeriado.situacao === "usada" ? `trabalhou · folga compensada dada em ${doFeriado.usada_dia ? dataBR(doFeriado.usada_dia) : "—"}` : "compensa cancelada" });
       else if (c?.a_confirmar.some((a) => a.dia === dia)) out.push({ rotulo: "Compensa", texto: "falta marcar se trabalhou (clique no dia)" });
     }
-    if (plano.get(k)?.get(dia)?.codigo === "FC") {
+    if (plano.get(chaveReal(k))?.get(dia)?.codigo === "FC") {
       const usada = c?.compensas.find((x) => x.situacao === "usada" && x.usada_dia === dia);
       out.push({ rotulo: "Compensa", texto: usada ? `folga do ${usada.feriado ? "feriado " : ""}${descreverCompensa(usada)}` : "folga compensada" });
     }
@@ -706,7 +707,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
             ) : <span className="muted small">Para imprimir, use a visão Semana.</span>}
             {comp && (
               <EscalaCompensas supabase={supabase} dados={comp} local={grupo} onMudou={lerComp}
-                nomeDe={(c, id, nome) => pessoas.find((p) => p.chave === chaveDe(c, id))?.nome ?? nomeProprio(nome)} />
+                nomeDe={(c, id, nome) => pessoas.find((p) => chaveReal(p.chave) === chaveDe(c, id))?.nome ?? nomeProprio(nome)} />
             )}
             {dados?.socio && <EscalaHistorico supabase={supabase} local={grupo} />}
             <button className={`ep-avisos-botao${erros.length ? " erro" : atencoes.length ? " aviso" : " ok"}`} onClick={() => setVerAvisos((v) => !v)} aria-expanded={verAvisos}>
@@ -782,7 +783,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
       {editor && (
         <EditorDia celulas={editor.celulas} x={editor.x} y={editor.y} horarios={pinceisHorario} outro={outro} setOutro={setOutro} emprestimo={editor.emprestimo}
-          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={editor.emprestimo ? [] : feriadosDe(editor.celulas)}
+          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
           nomeFeriado={(d) => comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
           atual={editor.celulas.length === 1 ? (editor.emprestimo ? paraEstaCasa(planoTela.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) ?? { codigo: "" } : plano.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) : undefined}
           compensas={editor.celulas.length === 1 ? abertasNoDia(editor.celulas[0].chave, editor.celulas[0].dia) : undefined}

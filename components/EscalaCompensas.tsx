@@ -9,7 +9,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import Gaveta from "./Gaveta";
 
 export type Compensa = { id: number; origem: "feriado" | "ajuste"; feriado: string | null; motivo: string; vence_em: string | null; situacao: "aberta" | "usada" | "cancelada"; usada_dia: string | null; criado_em?: string };
-export type PessoaComp = { cliente_id: number; id: number; nome: string; local: string; setor: string; compensas: Compensa[]; a_confirmar: { dia: string; entrada: string | null; saida: string | null }[] };
+// tambem: casas para onde a pessoa está emprestada (01/12/2026): o painel dessas casas mostra a pessoa também
+export type PessoaComp = { cliente_id: number; id: number; nome: string; local: string; setor: string; tambem?: string[]; compensas: Compensa[]; a_confirmar: { dia: string; entrada: string | null; saida: string | null }[] };
 export type CompDados = { hoje: string; socio: boolean; gerencia?: boolean; feriados: { dia: string; nome: string; origem: string }[]; pessoas: PessoaComp[] };
 
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -41,7 +42,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
   const [lancar, setLancar] = useState({ chave: "", qtd: "1", motivo: "" });
   const gerencia = dados.gerencia ?? dados.socio;
   const nomeFer = new Map(dados.feriados.map((f) => [f.dia, f.nome]));
-  const pessoas = dados.pessoas.filter((p) => !local || p.local === local);
+  const pessoas = dados.pessoas.filter((p) => !local || p.local === local || !!p.tambem?.includes(local));
   const abertas = pessoas.flatMap((p) => p.compensas.filter((c) => c.situacao === "aberta").map((c) => ({ p, c })));
   const vencidas = abertas.filter((x) => prazo(x.c, dados.hoje) === "vencida");
   const vencendo = abertas.filter((x) => prazo(x.c, dados.hoje) === "vencendo");
