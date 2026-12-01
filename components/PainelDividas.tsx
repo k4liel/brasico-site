@@ -18,8 +18,8 @@ type Empresa = { cnpj: string; apelido: string };
 type Filtro = { orgao?: string; cnpj?: string; categoria?: string; situacao?: string; ano?: string; sensivel?: boolean };
 type Dica = { x: number; y: number; titulo: string; linhas: string[] } | null;
 
-export const ORGAOS = ["Receita Federal", "Prefeitura", "FGTS", "PGFN"] as const;
-const COR_ORGAO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)" };
+export const ORGAOS = ["Receita Federal", "PGFN", "Estado", "Prefeitura", "FGTS"] as const;
+const COR_ORGAO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)", Estado: "var(--dv-5)" };
 export const SITUACOES: { id: Divida["situacao"]; nome: string; explica: string }[] = [
   { id: "vencido", nome: "Vencido", explica: "Débito em aberto, já vencido" },
   { id: "parcela_atraso", nome: "Parcelas em atraso", explica: "Parcelamento com parcelas vencidas: risco de rescisão" },
@@ -128,7 +128,7 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
           </dl>
           <p className="dv-origem">
             {vivos.length > 0 && <>Receita de hoje para {vivos.join(" e ")}. </>}
-            {levantamento.length > 0 && <>Prefeitura, FGTS e o restante vêm do levantamento de {levantamento.map(dia).join(", ")}.</>}
+            {levantamento.length > 0 && <>Estado (SEFAZ-RN), Prefeitura, FGTS e o restante vêm do levantamento de {levantamento.map(dia).join(", ")}.</>}
           </p>
         </div>
 

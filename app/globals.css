@@ -3983,12 +3983,12 @@ span.pd-mini b { white-space: nowrap; color: var(--strong); font-weight: 600; }
    Órgãos: paleta categórica validada (slots 1–4). Situação: cores de status, sempre com o nome escrito.
    ===================================================================== */
 .dv { position: relative; margin-bottom: 40px;
-  --dv-1: #2a78d6; --dv-2: #eb6834; --dv-3: #1baf7a; --dv-4: #eda100;
+  --dv-1: #2a78d6; --dv-2: #eb6834; --dv-3: #1baf7a; --dv-4: #eda100; --dv-5: #8b5cf6;
   --dv-vencido: #d64545; --dv-avencer: #8a94a6; --dv-parcelado: #2f9e5b;
   --dv-tinta: #0d2027; --dv-tinta-2: #12303a; --dv-claro: #eef4f5; --dv-apagado: #93a9af; --dv-fio: rgba(255,255,255,.09); }
-:root[data-theme="dark"] .dv { --dv-1: #3987e5; --dv-2: #d95926; --dv-3: #199e70; --dv-4: #c98500; --dv-avencer: #7d8799;
+:root[data-theme="dark"] .dv { --dv-1: #3987e5; --dv-2: #d95926; --dv-3: #199e70; --dv-4: #c98500; --dv-5: #9b72f2; --dv-avencer: #7d8799;
   --dv-tinta: #0f242c; --dv-tinta-2: #163640; }
-@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .dv { --dv-1: #3987e5; --dv-2: #d95926; --dv-3: #199e70; --dv-4: #c98500; --dv-avencer: #7d8799; --dv-tinta: #0f242c; --dv-tinta-2: #163640; } }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .dv { --dv-1: #3987e5; --dv-2: #d95926; --dv-3: #199e70; --dv-4: #c98500; --dv-5: #9b72f2; --dv-avencer: #7d8799; --dv-tinta: #0f242c; --dv-tinta-2: #163640; } }
 .dv button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* Faixa principal */
