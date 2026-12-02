@@ -124,6 +124,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const ponteiro = useRef({ x: 0, y: 0 });
   const [outro, setOutro] = useState({ entrada: "08:00", saida: "16:20", intervalo: "12:00-13:00" });
   const [periodo, setPeriodo] = useState<string[]>([]);
+  // Dias que as horas e os avisos contam (na visão Mês, o mês que está no meio da tela)
+  const [foco, setFoco] = useState<string[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [verAvisos, setVerAvisos] = useState(false);
   // Banco de compensas (escala_compensas_dados): saldo de cada pessoa, feriados a confirmar
@@ -344,12 +346,13 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const p of pessoas) m.set(p.chave, avaliar(p.chave, p.nome, planoTela.get(p.chave) ?? new Map(), feriados));
     return m;
   }, [pessoas, planoTela, feriados]);
-  const naTela = new Set(periodo);
+  const diasTela = foco.length ? foco : periodo;
+  const naTela = new Set(diasTela);
   const avisosTela = [...avisos.values()].flat().filter((a) => a.dias.some((d) => naTela.has(d)));
   const agrupados = agrupar(avisosTela.filter((a) => a.nivel !== "info"));
   const erros = agrupados.filter((a) => a.nivel === "erro");
   const atencoes = agrupados.filter((a) => a.nivel === "aviso");
-  const planejadosTela = pessoas.reduce((t, p) => t + periodo.filter((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo).length, 0);
+  const planejadosTela = pessoas.reduce((t, p) => t + diasTela.filter((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo).length, 0);
 
   // Pincéis de horário: os horários mais usados nas pessoas da tela (planejada e RHiD)
   const pinceisHorario = useMemo(() => {
@@ -605,7 +608,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     return out;
   };
 
-  const horasPlanejadas = (k: string) => periodo.reduce((t, d) => t + (jornada(paraEstaCasa(planoTela.get(k)?.get(d)))?.liquido ?? 0), 0);
+  const horasPlanejadas = (k: string) => diasTela.reduce((t, d) => t + (jornada(paraEstaCasa(planoTela.get(k)?.get(d)))?.liquido ?? 0), 0);
   if (modo !== "real") colunas.unshift({
     titulo: "Horas", dica: "Horas de trabalho planejadas no período da tela (sem o intervalo)",
     valor: (p) => { const h = horasPlanejadas(p.chave); return h ? horasTxt(h) : <span className="muted">—</span>; },
@@ -734,7 +737,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       ) : null}
       {dados && pessoas.length > 0 && (
         <PontoEscala modo={modo} pessoas={pessoas} plano={planoTela} avisos={avisos} feriados={feriados} garantir={garantir} detalheDia={modo === "real" ? undefined : detalheDia}
-          onPeriodo={mudarPeriodo} pintar={podeEditar ? pintar : undefined} colunasExtras={colunas}
+          onPeriodo={mudarPeriodo} onFoco={setFoco} pintar={podeEditar ? pintar : undefined} colunasExtras={colunas}
           gruposVazios={gruposVazios} ordemSetores={ordemSetores}
           extraLocal={lid.dados ? (local) => (
             <ChipsLideres titulo={`${local} inteiro`} lideres={lid.dados!.lideres.filter((l) => l.local === local && l.tudo)}

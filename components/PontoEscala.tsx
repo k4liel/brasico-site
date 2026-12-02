@@ -9,7 +9,7 @@
 // Duas visões: semana (células grandes) e mês (a de 2 semanas saiu em 09/11/2026, pedido do dono). O cabeçalho dos dias e a coluna dos nomes ficam
 // presos ao rolar. Pessoas agrupadas por local (abre e fecha, com quantos trabalham por dia) e por setor.
 // Ao passar o mouse (ou tocar), o balão mostra o previsto, o batido e os avisos do dia.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { tipoPorEntrada, type TipoTurno } from "@/lib/markdown";
 import { TEXTOS } from "@/lib/idioma";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
@@ -148,6 +148,12 @@ export function diasDoPeriodo(visao: Visao, ref: string) {
   const ini = segunda(ref);
   return Array.from({ length: visao === "semana" ? 7 : 14 }, (_, i) => somarDias(ini, i));
 }
+// Visão Mês: os meses ficam um ao lado do outro numa faixa que rola de lado (pedido do dono, 02/12/2026).
+// A faixa começa com o mês anterior, o do dia e o seguinte e emenda mais um quando a rolagem chega perto da borda.
+const mesDe = (d: string) => `${d.slice(0, 7)}-01`;
+const MESES_NA_FAIXA = 6;
+type Faixa = { ini: string; n: number };
+const mesesDa = (f: Faixa) => Array.from({ length: f.n }, (_, i) => somarMeses(f.ini, i));
 const passo = (visao: Visao, ref: string, n: number) => (visao === "mes" ? somarMeses(ref, n) : somarDias(ref, 7 * n));
 function tituloPeriodo(visao: Visao, dias: string[]) {
   const [a, b] = [dias[0], dias[dias.length - 1]];
@@ -240,7 +246,7 @@ function gravarLocal(k: string, v: string) {
 
 export default function PontoEscala({
   pessoas, onAbrir, garantir, extra, organizar = false, onMover, onSoltar,
-  modo = "real", plano, avisos, pintar, colunasExtras = [], feriados, onPeriodo, gruposVazios = [], extraLocal, extraSetor, ordemSetores, onMoverSetor,
+  modo = "real", plano, avisos, pintar, colunasExtras = [], feriados, onPeriodo, onFoco, gruposVazios = [], extraLocal, extraSetor, ordemSetores, onMoverSetor,
   detalheDia,
 }: {
   // Linhas a mais no balão de um dia (compensa usada, feriado trabalhado…)
@@ -261,6 +267,8 @@ export default function PontoEscala({
   pintar?: (celulas: Celula[]) => void; colunasExtras?: ColunaExtra[]; feriados?: Set<string>;
   // Avisa o período que está na tela (para copiar do RHiD só ele)
   onPeriodo?: (dias: string[]) => void;
+  // Os dias que os totais contam: na visão Mês, o mês do meio da tela; nas outras, o período inteiro
+  onFoco?: (dias: string[]) => void;
 }) {
   const agora = hoje();
   const [visao, setVisao] = useState<Visao>("semana");
@@ -287,10 +295,28 @@ export default function PontoEscala({
   // Pintar: o retângulo de dias × pessoas que está sendo marcado
   const [selecao, setSelecao] = useState<{ r0: number; d0: number; r1: number; d1: number } | null>(null);
   const selRef = useRef<{ r0: number; d0: number; r1: number; d1: number } | null>(null);
-  const dias = diasDoPeriodo(visao, ref);
   const plan = modo !== "real";
-  const podeVoltar = dias[0] > somarDias(agora, -VOLTA_DIAS);
-  const podeAvancar = diasDoPeriodo(visao, passo(visao, ref, 1))[0] <= somarDias(agora, plan ? FRENTE_PLANO : FRENTE_REAL);
+  // Visão Mês: faixa de meses lado a lado e o mês em foco (o do meio da tela: título e totais)
+  const mesMin = mesDe(somarDias(agora, -VOLTA_DIAS));
+  const mesMax = mesDe(somarDias(agora, plan ? FRENTE_PLANO : FRENTE_REAL));
+  const prenderFaixa = (f: Faixa): Faixa => {
+    let ini = f.ini < mesMin ? mesMin : f.ini;
+    let fim = somarMeses(f.ini, f.n - 1);
+    if (fim > mesMax) fim = mesMax;
+    if (ini > fim) ini = fim;
+    let n = 1;
+    while (somarMeses(ini, n) <= fim) n++;
+    return { ini, n };
+  };
+  const faixaEm = (m: string) => prenderFaixa({ ini: somarMeses(m, -1), n: 3 });
+  const [faixa, setFaixa] = useState<Faixa>(() => faixaEm(mesDe(agora)));
+  const [foco, setFoco] = useState(() => mesDe(agora));
+  const dias = visao === "mes" ? mesesDa(faixa).flatMap((m) => diasDoPeriodo("mes", m)) : diasDoPeriodo(visao, ref);
+  const diasFoco = visao === "mes" ? diasDoPeriodo("mes", foco) : dias;
+  const focoIni = Math.max(0, dias.indexOf(diasFoco[0]));
+  const focoFim = focoIni + diasFoco.length - 1;
+  const podeVoltar = visao === "mes" ? foco > mesMin : dias[0] > somarDias(agora, -VOLTA_DIAS);
+  const podeAvancar = visao === "mes" ? foco < mesMax : diasDoPeriodo(visao, passo(visao, ref, 1))[0] <= somarDias(agora, plan ? FRENTE_PLANO : FRENTE_REAL);
   const T = TEXTOS.pt;
 
   useEffect(() => {
@@ -299,6 +325,11 @@ export default function PontoEscala({
     else if (plan) setVisao("semana");
   }, [plan]);
   function escolherVisao(v: Visao) {
+    if (v === "mes" && visao !== "mes") {
+      const m = mesDe(ref);
+      setFoco(m);
+      setFaixa(faixaEm(m));
+    } else if (v !== "mes" && visao === "mes") setRef(foco === mesDe(agora) ? agora : foco);
     setVisao(v);
     gravarLocal(plan ? "brasico-escala-visao-plano" : "brasico-escala-visao", v);
   }
@@ -311,6 +342,116 @@ export default function PontoEscala({
   useEffect(() => {
     onPeriodo?.(diasChave.split(","));
   }, [onPeriodo, diasChave]);
+  const focoChave = diasFoco.join(",");
+  useEffect(() => {
+    onFoco?.(focoChave.split(","));
+  }, [onFoco, focoChave]);
+
+  // ---------- Visão Mês: rolagem de lado, um mês emendado no outro ----------
+  // Depois de mudar a faixa: "manter" deixa o mesmo dia no mesmo lugar da tela (emendar à esquerda não pula);
+  // "ir" leva o começo de um dia para logo depois da coluna dos nomes (setas, Hoje, ao abrir a visão).
+  const pendente = useRef<{ manter?: { dia: string; x: number }; ir?: { dia: string; suave: boolean } } | null>(null);
+  const focoRef = useRef(foco);
+  focoRef.current = foco;
+  const quadroRaf = useRef(0);
+  // Rolagem suave das setas em andamento: não emenda mês nem muda o foco até chegar (emendar no meio parava o movimento)
+  const indo = useRef<{ alvo: number; ate: number } | null>(null);
+  const rolarAte = (left: number, suave: boolean) => {
+    const q = quadro.current;
+    if (!q) return;
+    const alvo = Math.max(0, Math.min(left, q.scrollWidth - q.clientWidth));
+    indo.current = suave ? { alvo, ate: performance.now() + 1500 } : null;
+    q.scrollTo({ left: alvo, behavior: suave ? "smooth" : "auto" });
+  };
+  // Onde a coluna começa dentro da área que rola (offsetLeft não serve: o cabeçalho é "sticky" e mede a partir da página)
+  const posDe = (el: HTMLElement) => {
+    const q = quadro.current!;
+    return el.getBoundingClientRect().left - q.getBoundingClientRect().left - q.clientLeft + q.scrollLeft;
+  };
+  const colunaDo = (dia: string) => quadro.current?.querySelector<HTMLElement>(`thead th[data-dia="${dia}"]`) ?? null;
+  const larguraNome = () => quadro.current?.querySelector<HTMLElement>("thead th.pe-nome")?.offsetWidth ?? 0;
+  const larguraTotais = () => [...(quadro.current?.querySelectorAll<HTMLElement>("thead th.pe-tot") ?? [])].reduce((t, th) => t + th.offsetWidth, 0);
+  // O primeiro dia que aparece depois dos nomes e onde ele está (para a tela não pular ao emendar um mês)
+  function ancora() {
+    const q = quadro.current;
+    if (!q) return undefined;
+    const borda = q.scrollLeft + larguraNome();
+    const ths = [...q.querySelectorAll<HTMLElement>("thead th[data-dia]")];
+    const th = ths.find((t) => posDe(t) + t.offsetWidth > borda) ?? ths[0];
+    return th ? { dia: th.dataset.dia!, x: posDe(th) - q.scrollLeft } : undefined;
+  }
+  useLayoutEffect(() => {
+    if (visao === "mes") pendente.current = { ir: { dia: focoRef.current, suave: false } };
+  }, [visao]);
+  useLayoutEffect(() => {
+    const q = quadro.current, p = pendente.current;
+    if (visao !== "mes" || !q || !p) return;
+    pendente.current = null;
+    if (p.manter) {
+      const th = colunaDo(p.manter.dia);
+      if (th) q.scrollLeft = posDe(th) - p.manter.x;
+    }
+    if (p.ir) {
+      const th = colunaDo(p.ir.dia);
+      if (th) rolarAte(posDe(th) - larguraNome(), p.ir.suave);
+    }
+  }, [visao, faixa.ini, faixa.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  function aoRolar() {
+    if (visao !== "mes" || quadroRaf.current) return;
+    quadroRaf.current = requestAnimationFrame(() => {
+      quadroRaf.current = 0;
+      const q = quadro.current;
+      if (!q || pendente.current) return;
+      if (indo.current) {
+        if (Math.abs(q.scrollLeft - indo.current.alvo) > 2 && performance.now() < indo.current.ate) return;
+        indo.current = null;
+      }
+      const nome = larguraNome();
+      // Mês em foco: o que está no meio da área dos dias
+      const meio = q.scrollLeft + nome + (q.clientWidth - nome - larguraTotais()) / 2;
+      const inicios = [...q.querySelectorAll<HTMLElement>("thead th[data-mes1]")];
+      let f = inicios[0]?.dataset.dia;
+      for (const th of inicios) if (posDe(th) <= meio) f = th.dataset.dia;
+      if (f && f !== focoRef.current) setFoco(f);
+      // Perto da borda: emenda mais um mês (e tira o da outra ponta, se a faixa está cheia e ele já saiu da tela)
+      const margem = 700;
+      const fim = somarMeses(faixa.ini, faixa.n - 1);
+      if (q.scrollLeft < margem && faixa.ini > mesMin) {
+        const ult = colunaDo(fim);
+        const tirar = faixa.n >= MESES_NA_FAIXA && !!ult && posDe(ult) > q.scrollLeft + q.clientWidth;
+        pendente.current = { manter: ancora() };
+        setFaixa({ ini: somarMeses(faixa.ini, -1), n: tirar ? faixa.n : faixa.n + 1 });
+      } else if (q.scrollLeft + q.clientWidth > q.scrollWidth - margem && fim < mesMax) {
+        const seg = colunaDo(somarMeses(faixa.ini, 1));
+        const tirar = faixa.n >= MESES_NA_FAIXA && !!seg && posDe(seg) < q.scrollLeft + nome;
+        pendente.current = { manter: ancora() };
+        setFaixa({ ini: tirar ? somarMeses(faixa.ini, 1) : faixa.ini, n: tirar ? faixa.n : faixa.n + 1 });
+      }
+    });
+  }
+  useEffect(() => () => cancelAnimationFrame(quadroRaf.current), []);
+  // Setas e Hoje na visão Mês: rola com suavidade até o mês (emenda a faixa se ele ainda não está nela)
+  function irAoMes(alvo: string) {
+    const m = alvo < mesMin ? mesMin : alvo > mesMax ? mesMax : alvo;
+    setFoco(m);
+    const meses = mesesDa(faixa);
+    const th = meses.includes(m) ? colunaDo(m) : null;
+    if (th) return rolarAte(posDe(th) - larguraNome(), true);
+    const fim = meses[meses.length - 1];
+    const ini = m < faixa.ini ? m : faixa.ini;
+    let n = 1;
+    while (somarMeses(ini, n) <= (m > fim ? m : fim)) n++;
+    if (n > MESES_NA_FAIXA + 2) {
+      // Longe demais: recomeça a faixa em volta do mês
+      pendente.current = { ir: { dia: m, suave: false } };
+      setFaixa(faixaEm(m));
+      return;
+    }
+    const nova = prenderFaixa({ ini, n });
+    if (nova.ini === faixa.ini && nova.n === faixa.n) return;
+    pendente.current = { manter: ancora(), ir: { dia: m, suave: true } };
+    setFaixa(nova);
+  }
 
   // Balão: fecha ao rolar ou redimensionar
   useEffect(() => {
@@ -534,15 +675,16 @@ export default function PontoEscala({
   }
 
   const colunas = dias.length + 3 + colunasExtras.length;
-  const contem = dias.includes(agora);
+  const contem = visao === "mes" ? foco === mesDe(agora) : dias.includes(agora);
+  const nomeFoco = MESES[Number(foco.slice(5, 7)) - 1].toLowerCase();
   return (
     <div className={`pt-escala${pintar ? " pintando" : ""}`} data-visao={visao} data-modo={modo} onMouseLeave={esconder}>
       <div className="pe-barra">
         <div className="pe-periodo">
-          <button className="pe-seta" onClick={() => setRef(passo(visao, ref, -1))} disabled={!podeVoltar} aria-label="Período anterior">‹</button>
-          <h3>{tituloPeriodo(visao, dias)}</h3>
-          <button className="pe-seta" onClick={() => setRef(passo(visao, ref, 1))} disabled={!podeAvancar} aria-label="Próximo período">›</button>
-          {!contem && <button className="ghost small" onClick={() => setRef(agora)}>Hoje</button>}
+          <button className="pe-seta" onClick={() => (visao === "mes" ? irAoMes(somarMeses(foco, -1)) : setRef(passo(visao, ref, -1)))} disabled={!podeVoltar} aria-label="Período anterior">‹</button>
+          <h3>{tituloPeriodo(visao, diasFoco)}</h3>
+          <button className="pe-seta" onClick={() => (visao === "mes" ? irAoMes(somarMeses(foco, 1)) : setRef(passo(visao, ref, 1)))} disabled={!podeAvancar} aria-label="Próximo período">›</button>
+          {!contem && <button className="ghost small" onClick={() => (visao === "mes" ? irAoMes(mesDe(agora)) : setRef(agora))}>Hoje</button>}
         </div>
         <div className="pe-barra-dir">
           <div className="pe-visoes" role="tablist" aria-label="Visão da escala">
@@ -554,7 +696,7 @@ export default function PontoEscala({
         </div>
       </div>
 
-      <div className="pe-quadro" ref={quadro} style={{ "--dias": dias.length, "--extras": colunasExtras.length } as React.CSSProperties}>
+      <div className="pe-quadro" ref={quadro} onScroll={visao === "mes" ? aoRolar : undefined} style={{ "--dias": dias.length, "--extras": colunasExtras.length } as React.CSSProperties}>
         <table className="pe-grade">
           <colgroup>
             <col className="pe-col-nome" />
@@ -568,14 +710,16 @@ export default function PontoEscala({
               {dias.map((d) => {
                 const dow = diaSemana(d);
                 const fer = feriados?.has(d);
+                const mes1 = visao === "mes" && d.endsWith("-01");
                 return (
-                  <th key={d} className={`pe-dia${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${fer ? " feriado" : ""}`}
-                    title={fer ? "Feriado" : undefined}>
-                    <span>{visao === "mes" ? DIAS_SEMANA[dow].slice(0, 1) : DIAS_SEMANA[dow]}</span><b>{Number(d.slice(8, 10))}</b>
+                  <th key={d} data-dia={d} data-mes1={mes1 ? "" : undefined}
+                    className={`pe-dia${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${fer ? " feriado" : ""}${mes1 ? " mes1" : ""}`}
+                    title={fer ? "Feriado" : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : undefined}>
+                    <span>{mes1 ? MESES_CURTOS[Number(d.slice(5, 7)) - 1] : visao === "mes" ? DIAS_SEMANA[dow].slice(0, 1) : DIAS_SEMANA[dow]}</span><b>{Number(d.slice(8, 10))}</b>
                   </th>
                 );
               })}
-              <th className="pe-tot" title="Dias de trabalho no período">Dias</th><th className="pe-tot" title="Folgas no período">Folgas</th>
+              <th className="pe-tot" title={visao === "mes" ? `Dias de trabalho em ${nomeFoco}` : "Dias de trabalho no período"}>Dias</th><th className="pe-tot" title={visao === "mes" ? `Folgas em ${nomeFoco}` : "Folgas no período"}>Folgas</th>
               {colunasExtras.map((c) => <th key={c.titulo} className="pe-tot" title={c.dica}>{c.titulo}</th>)}
             </tr>
           </thead>
@@ -595,7 +739,7 @@ export default function PontoEscala({
                     {extraLocal?.(doLocal[0].local)}
                   </th>
                   {porDia.map((v, i) => (
-                    <td key={dias[i]} className={`pe-conta${diaSemana(dias[i]) === 0 ? " dom" : ""}${dias[i] === agora ? " hoje" : ""}`} title={`${v} trabalhando em ${dataBR(dias[i])}`}>{v || ""}</td>
+                    <td key={dias[i]} className={`pe-conta${diaSemana(dias[i]) === 0 ? " dom" : ""}${dias[i] === agora ? " hoje" : ""}${visao === "mes" && dias[i].endsWith("-01") ? " mes1" : ""}`} title={`${v} trabalhando em ${dataBR(dias[i])}`}>{v || ""}</td>
                   ))}
                   <td className="pe-tot" /><td className="pe-tot" />
                   {colunasExtras.map((c) => <td key={c.titulo} className="pe-tot" />)}
@@ -606,7 +750,7 @@ export default function PontoEscala({
                     <SetorLinhas key={setor || "_"} setor={setor || "Sem setor"} mostrarSetor={setoresDe(doLocal, ordemSetores).length > 1 || !!setor}
                       fechado={!organizar && setoresFechados.has(`${doLocal[0].local}|${setor}`)} onAlternar={() => alternarSetor(`${doLocal[0].local}|${setor}`)}
                       onMoverSetor={organizar && onMoverSetor && setor !== AFASTADOS ? (d) => onMoverSetor(doLocal[0].local, setor, d) : undefined}
-                      pessoas={ps} dias={dias} agora={agora} visao={visao} turnosDe={turnosDe} onAbrir={onAbrir} colunas={colunas} mostrar={mostrar} sair={sair} mostrarColuna={mostrarColuna}
+                      pessoas={ps} dias={dias} foco={[focoIni, focoFim]} agora={agora} visao={visao} turnosDe={turnosDe} onAbrir={onAbrir} colunas={colunas} mostrar={mostrar} sair={sair} mostrarColuna={mostrarColuna}
                       organizar={organizar} onMover={onMover} pegar={pegar} soltarEm={soltarEm} levando={fantasma?.chave}
                       modo={modo} avisoDia={avisoDia} avisos={avisos} pintando={!!pintar} comecarPintura={comecarPintura}
                       selecionada={selecionada} colunasExtras={colunasExtras} feriados={feriados}
@@ -629,7 +773,7 @@ export default function PontoEscala({
               <tr>
                 <th className="pe-nome">Trabalhando</th>
                 {trabalhando.map((v, i) => (
-                  <td key={dias[i]} className={`esc-c${max > min && v <= corte ? " baixo" : ""}${diaSemana(dias[i]) === 0 ? " dom" : ""}${dias[i] === agora ? " hoje" : ""}`}>{v}</td>
+                  <td key={dias[i]} className={`esc-c${max > min && v <= corte ? " baixo" : ""}${diaSemana(dias[i]) === 0 ? " dom" : ""}${dias[i] === agora ? " hoje" : ""}${visao === "mes" && dias[i].endsWith("-01") ? " mes1" : ""}`}>{v}</td>
                 ))}
                 <td className="pe-tot" /><td className="pe-tot" />
                 {colunasExtras.map((c) => <td key={c.titulo} className="pe-tot" />)}
@@ -720,10 +864,10 @@ export default function PontoEscala({
   );
 }
 
-function SetorLinhas({ setor, mostrarSetor, pessoas, dias, agora, visao, turnosDe, onAbrir, colunas, mostrar, organizar, onMover, pegar, soltarEm, levando,
+function SetorLinhas({ setor, mostrarSetor, pessoas, dias, foco, agora, visao, turnosDe, onAbrir, colunas, mostrar, organizar, onMover, pegar, soltarEm, levando,
   modo, avisoDia, avisos, pintando, comecarPintura, selecionada, colunasExtras, feriados, extra, fechado = false, onAlternar, onMoverSetor, sair, mostrarColuna }: {
   extra?: ReactNode; fechado?: boolean; onAlternar?: () => void; onMoverSetor?: (direcao: -1 | 1) => void;
-  setor: string; mostrarSetor: boolean; pessoas: PessoaEscala[]; dias: string[]; agora: string; visao: Visao; turnosDe: Map<string, Turno[]>;
+  setor: string; mostrarSetor: boolean; pessoas: PessoaEscala[]; dias: string[]; foco: [number, number]; agora: string; visao: Visao; turnosDe: Map<string, Turno[]>;
   onAbrir?: (chave: string) => void; colunas: number; mostrar: (td: HTMLElement, p: PessoaEscala, dia: string, t: Turno) => void;
   sair: (td: HTMLElement) => void; mostrarColuna: (td: HTMLElement, p: PessoaEscala, c: ColunaExtra) => void;
   organizar: boolean; onMover?: (chave: string, direcao: -1 | 1) => void; pegar: (e: React.PointerEvent, p: PessoaEscala) => void;
@@ -754,9 +898,12 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, agora, visao, turnosD
       )}
       {!fechado && pessoas.map((p) => {
         const ts = turnosDe.get(p.chave)!;
-        const trab = ts.filter((t) => t.trabalha).length;
-        const folgas = ts.filter((t) => t.tipo === "folga" || t.codigo === "DM" || t.codigo === "FC" || t.codigo === "BH").length;
-        const meusTodos = (avisos?.get(p.chave) ?? []).filter((a) => a.nivel !== "info" && a.dias.some((d) => dias.includes(d)));
+        // Totais e avisos: só os dias em foco (na visão Mês, o mês do meio da tela)
+        const tsFoco = ts.slice(foco[0], foco[1] + 1);
+        const diasFoco = dias.slice(foco[0], foco[1] + 1);
+        const trab = tsFoco.filter((t) => t.trabalha).length;
+        const folgas = tsFoco.filter((t) => t.tipo === "folga" || t.codigo === "DM" || t.codigo === "FC" || t.codigo === "BH").length;
+        const meusTodos = (avisos?.get(p.chave) ?? []).filter((a) => a.nivel !== "info" && a.dias.some((d) => diasFoco.includes(d)));
         // Um número por tipo de aviso (o mesmo aviso em vários dias conta uma vez)
         const meus = [...new Map(meusTodos.map((a) => [`${a.regra}|${a.titulo}`, a])).values()];
         const erros = meus.filter((a) => meusTodos.some((x) => x.regra === a.regra && x.titulo === a.titulo && x.nivel === "erro")).length;
@@ -789,6 +936,7 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, agora, visao, turnosD
               const dd = p.dias.get(d);
               const m = modo === "comparar" ? situacaoComparada(dd, t, d, agora) : modo === "planejada" ? { classe: "", texto: "" } : situacaoDo(dd, t, d, agora);
               const dow = diaSemana(d);
+              const mes1 = visao === "mes" && d.endsWith("-01");
               const temAjuste = modo === "real" && !!dd?.batidas.some(ajustada);
               const av = avisoDia.get(`${p.chave}|${d}`);
               const avNivel = av && av.nivel !== "info" ? av.nivel : "";
@@ -801,7 +949,7 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, agora, visao, turnosD
                 : t.linhas;
               return (
                 <td key={d} data-i={i}
-                  className={`esc-c t-${t.tipo}${t.codigo && t.codigo !== "T" && t.codigo !== "F" ? ` c-${t.codigo}` : ""}${t.vazio ? " vazio" : ""}${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${feriados?.has(d) ? " feriado" : ""}${m.classe ? ` ${m.classe}` : ""}${temAjuste ? " ajuste" : ""}${pintando && selecionada(p.chave, i) ? " selecionada" : ""}`}
+                  className={`esc-c t-${t.tipo}${t.codigo && t.codigo !== "T" && t.codigo !== "F" ? ` c-${t.codigo}` : ""}${t.vazio ? " vazio" : ""}${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${mes1 ? " mes1" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${feriados?.has(d) ? " feriado" : ""}${m.classe ? ` ${m.classe}` : ""}${temAjuste ? " ajuste" : ""}${pintando && selecionada(p.chave, i) ? " selecionada" : ""}`}
                   onMouseEnter={(e) => mostrar(e.currentTarget, p, d, t)} onMouseLeave={(e) => sair(e.currentTarget)}
                   onClick={pintando ? undefined : (e) => mostrar(e.currentTarget, p, d, t)}
                   onPointerDown={pintando ? (e) => comecarPintura(e, p.chave, i) : undefined}
