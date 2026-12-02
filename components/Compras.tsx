@@ -164,9 +164,15 @@ export function TopoSimples({ email, nome, area = "Compras", outra }: { email: s
       const { data: { user } } = await sb.auth.getUser();
       if (!user) return;
       sb.rpc("escala_eh_lider", { p_user: user.id }).then(({ data }) => setEhLider(!!data));
-      sb.rpc("operacao_minhas_telas").then(({ data }) => {
-        const lista = (Array.isArray(data) ? data : []) as { hotel: string; slug: string; titulo: string }[];
-        setTelas(lista.map((t) => ({ href: `/hoteis/${t.hotel}/operacao/${t.slug}`, nome: t.titulo })));
+      // telas da Operação liberadas e a Gestão de hotel liberada (pms_gestao_acesso) entram juntas no menu de três linhas
+      Promise.all([sb.rpc("operacao_minhas_telas"), sb.rpc("pms_minha_gestao")]).then(([op, ge]) => {
+        const lista = (Array.isArray(op.data) ? op.data : []) as { hotel: string; slug: string; titulo: string }[];
+        const gestao = (Array.isArray(ge.data) ? ge.data : []) as { hotel: string }[];
+        const nomeHotel: Record<string, string> = { "sempre-vivo": "Sempre Vivo", "filha-da-lua": "Filha da Lua" };
+        setTelas([
+          ...gestao.map((g) => ({ href: `/hoteis/${g.hotel}`, nome: `Gestão · ${nomeHotel[g.hotel] ?? g.hotel}` })),
+          ...lista.map((t) => ({ href: `/hoteis/${t.hotel}/operacao/${t.slug}`, nome: t.titulo })),
+        ]);
       });
       const { data: ok } = await sb.rpc("operacao_completa", { p_user: user.id });
       if (!ok) return;

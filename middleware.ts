@@ -119,6 +119,13 @@ export async function middleware(request: NextRequest) {
       const { data: telas } = await supabase.rpc("operacao_minhas_telas");
       for (const t of (Array.isArray(telas) ? telas : []) as { hotel: string }[]) liberadas.push(`/hoteis/${t.hotel}/operacao`);
     }
+    // Gestão de um hotel (dados do PMS) liberada para a pessoa (pms_gestao_acesso; ex.: o Sempre Vivo para a Carol)
+    if (destino && path.startsWith("/hoteis/") && !path.includes("/operacao")) {
+      const { data: hoteis } = await supabase.rpc("pms_minha_gestao");
+      for (const h of (Array.isArray(hoteis) ? hoteis : []) as { hotel: string }[]) {
+        if (path === `/hoteis/${h.hotel}`) liberadas.push(path);
+      }
+    }
     if (destino && !liberadas.some((p) => path.startsWith(p))) {
       const url = request.nextUrl.clone();
       url.pathname = destino;

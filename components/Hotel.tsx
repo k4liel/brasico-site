@@ -9,6 +9,8 @@ import Reservas from "./hotel/Reservas";
 import Transacoes from "./hotel/Transacoes";
 import Hospedes from "./hotel/Hospedes";
 import Relatorios from "./hotel/Relatorios";
+import { TopoSimples } from "./Compras";
+import { createClient } from "@/lib/supabase/client";
 
 // Página de um hotel (grupo Hotéis do menu, /hoteis/<hotel>): só os dados do PMS, nas abas.
 // Os documentos das festas (cardápios, fichas, compras) voltaram para a área de projetos em 13/11/2026
@@ -17,6 +19,14 @@ import Relatorios from "./hotel/Relatorios";
 export default function Hotel({ hotel, nome, userEmail }: { hotel: string; nome: string; userEmail: string }) {
   // Visão geral, Reservas, Mapa de reservas, Hóspedes, Transações e Relatórios (dados do PMS)
   const [vista, setVista] = useState<Vista>("gerencial");
+  // equipe das casas com a Gestão liberada (pms_gestao_acesso, ex.: a Carol no Sempre Vivo): topo simples, sem o menu dos sócios
+  const [equipe, setEquipe] = useState<{ nome: string } | null | undefined>(undefined);
+  useEffect(() => {
+    createClient().rpc("operacao_eu").then(({ data }) => {
+      const e = (data ?? {}) as { papel?: string | null; pessoa?: { nome: string } | null };
+      setEquipe(e.papel && e.papel !== "socio" ? { nome: e.pessoa?.nome ?? "" } : null);
+    });
+  }, []);
 
   useEffect(() => {
     const h = window.location.hash;
@@ -33,7 +43,8 @@ export default function Hotel({ hotel, nome, userEmail }: { hotel: string; nome:
 
   return (
     <div className="pagina pagina-doc modo-pagina">
-      <Topo email={userEmail} ativo={`hotel:${hotel}`} />
+      {equipe ? <TopoSimples email={userEmail} nome={equipe.nome} area={`Gestão · ${nome}`} />
+        : equipe === null && <Topo email={userEmail} ativo={`hotel:${hotel}`} />}
 
       <Cabecalho hotel={hotel} nome={nome} vista={vista} mudar={trocarVista} />
 
