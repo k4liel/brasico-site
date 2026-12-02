@@ -1,21 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "../Topo";
-import VisorMenu from "../VisorMenu";
 import Link from "next/link";
 import { RESTAURANTES } from "@/lib/restaurantes";
 
 // Página Menus (/cardapios/<casa>, 25/11/2026): uma aba por casa no topo; a casa sem projeto ainda não tem menus.
-// Cardápios de um restaurante (22/11/2026, pedido do dono: "separar melhor o que é de edição e o que é
-// de impressão"). Duas partes, cada uma numa grade só:
-//  1. Editar na tela — os menus vivos (cardapios_vivos): clicar abre o VisorMenu (Editar, Salvar, Versões).
-//  2. Para imprimir — os PDFs (cardapios_impressos) e o link público (/menus/<código>) que a equipe e o
-//     marketing usam para baixar sempre a versão atual. Quando um menu muda, o Claude gera o PDF novo e troca
-//     `arquivo`; o link continua o mesmo. Os pausados aparecem marcados e ficam fora do link.
+// Só os PDFs (02/12/2026, pedido do dono: "tire essa opção de editar dos menus, somente os PDFs"): a parte
+// "Editar na tela" (menus vivos, cardapios_vivos + VisorMenu) saiu da página; as tabelas ficam guardadas.
+// Os PDFs (cardapios_impressos) e o link público (/menus/<código>) que a equipe e o marketing usam para baixar
+// sempre a versão atual. Quando um menu muda, o Claude troca `arquivo`; o link continua o mesmo.
+// Os pausados aparecem marcados e ficam fora do link.
 
-type Vivo = { id: string; codigo: string; title: string; versao: number; updated_at: string };
 type Impresso = {
   id: string; codigo: string; menu_codigo: string | null; menu_versao: number | null; titulo: string; descricao: string; formato: string;
   paginas: number | null; arquivo: string; situacao: "ativo" | "pausado"; ordem: number; atualizado_em: string;
@@ -23,7 +20,6 @@ type Impresso = {
 type LinkPub = { slug: string; nome: string; ativo: boolean; criado_em: string };
 
 const data = (s: string) => new Date(s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
-const dataHora = (s: string) => new Date(s).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 function capaDe(projeto: string, arquivo: string) {
   const i = arquivo.lastIndexOf("/");
@@ -32,11 +28,11 @@ function capaDe(projeto: string, arquivo: string) {
 }
 
 // `previa`: dados de exemplo, sem ler o banco (para conferir o visual)
-export type PreviaCardapios = { vivos: Vivo[]; impressos: Impresso[]; link: LinkPub | null };
+export type PreviaCardapios = { impressos: Impresso[]; link: LinkPub | null };
 
 export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { casa: string; nome: string; projeto: string | null; userEmail: string; previa?: PreviaCardapios }) {
   const supabase = useRef(createClient()).current;
-  const [vivos, setVivos] = useState<Vivo[] | null>(null);
+  const [carregado, setCarregado] = useState(false);
   const [impressos, setImpressos] = useState<Impresso[]>([]);
   const [link, setLink] = useState<LinkPub | null>(null);
   const [erro, setErro] = useState("");
@@ -46,37 +42,29 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
 
   const carregar = useCallback(async () => {
     if (!projeto) {
-      setVivos([]);
+      setCarregado(true);
       return;
     }
     if (previa) {
-      setVivos(previa.vivos);
       setImpressos(previa.impressos);
       setLink(previa.link);
+      setCarregado(true);
       return;
     }
-    const [v, i, l] = await Promise.all([
-      supabase.from("cardapios_vivos").select("id,codigo,title,versao,updated_at").eq("workspace_id", projeto).is("arquivado_em", null),
+    const [i, l] = await Promise.all([
       supabase.from("cardapios_impressos").select("id,codigo,menu_codigo,menu_versao,titulo,descricao,formato,paginas,arquivo,situacao,ordem,atualizado_em").eq("workspace_id", projeto).is("arquivado_em", null).order("ordem"),
       supabase.from("cardapios_links").select("slug,nome,ativo,criado_em").eq("workspace_id", projeto).maybeSingle(),
     ]);
-    if (v.error) setErro("Não foi possível ler os menus. Você precisa fazer parte do projeto da casa.");
-    setVivos((v.data ?? []) as Vivo[]);
+    if (i.error) setErro("Não foi possível ler os menus. Você precisa fazer parte do projeto da casa.");
     setImpressos((i.data ?? []) as Impresso[]);
     setLink((l.data as LinkPub | null) ?? null);
+    setCarregado(true);
   }, [supabase, projeto, previa]);
   useEffect(() => {
     carregar();
     setOrigem(window.location.origin);
   }, [carregar]);
 
-  // ordem dos menus editáveis = a do PDF correspondente; pausado = o PDF dele está pausado
-  const porMenu = useMemo(() => new Map(impressos.filter((i) => i.menu_codigo).map((i) => [i.menu_codigo!, i])), [impressos]);
-  const editaveis = useMemo(
-    () => [...(vivos ?? [])].sort((a, b) => (porMenu.get(a.codigo)?.ordem ?? 999) - (porMenu.get(b.codigo)?.ordem ?? 999) || a.title.localeCompare(b.title)),
-    [vivos, porMenu]
-  );
-  const vivoDe = useMemo(() => new Map((vivos ?? []).map((v) => [v.codigo, v])), [vivos]);
   const ativos = impressos.filter((i) => i.situacao === "ativo").length;
 
   const url = link ? `${origem}/menus/${link.slug}` : "";
@@ -114,7 +102,7 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
         <header className="rc-cab">
           <span className="rc-olho">Toda a companhia</span>
           <h1>Menus</h1>
-          <p>Escolha a casa. Em cima, os menus que se editam aqui na tela. Embaixo, os PDFs prontos para imprimir e o link para a equipe e o marketing baixarem.</p>
+          <p>Escolha a casa. Os PDFs prontos para imprimir e o link para a equipe e o marketing baixarem.</p>
         </header>
 
         <nav className="rc-abas" aria-label="Casas">
@@ -131,55 +119,15 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
         {!projeto ? (
           <div className="rc-vazio rc-vazio-casa">
             <b>{nome} ainda não tem menus aqui.</b>
-            <span>Mande os menus da casa (PDF, foto ou arquivo) para o Claude: ele monta os editáveis, os PDFs para imprimir e o link público, como no Ponta Negra.</span>
+            <span>Mande os menus da casa (PDF, foto ou arquivo) para o Claude: ele monta os PDFs para imprimir e o link público, como no Ponta Negra.</span>
           </div>
         ) : (<>
 
-        {/* 1 · Editar na tela */}
         <section className="rc-secao">
           <div className="rc-secao-cab">
-            <span className="rc-num">1</span>
-            <div>
-              <h2>Editar na tela</h2>
-              <p>Clique num menu para abrir. <b>Editar</b> muda textos e preços ali mesmo; <b>Versões</b> mostra e restaura as anteriores. Prato novo ou arrumação nova: peça ao Claude.</p>
-            </div>
-          </div>
-          {vivos === null ? (
-            <div className="rc-grade">{[0, 1, 2, 3].map((k) => <div key={k} className="rc-cartao rc-esqueleto" />)}</div>
-          ) : editaveis.length === 0 ? (
-            <div className="rc-vazio">Nenhum menu editável nesta casa.</div>
-          ) : (
-            <div className="rc-grade">
-              {editaveis.map((v) => {
-                const imp = porMenu.get(v.codigo);
-                const pausado = imp?.situacao === "pausado";
-                const titulo = v.title.replace(/\s*\(pausado\)\s*$/i, "");
-                return (
-                  <button key={v.id} type="button" className={`rc-cartao${pausado ? " pausado" : ""}`} data-menu={v.codigo} data-titulo={titulo} data-codigo={imp?.formato ?? ""}>
-                    <span className="rc-capa" data-menu-capa={v.codigo} style={imp ? { backgroundImage: `url(${capaDe(projeto, imp.arquivo)})` } : undefined} />
-                    <span className="rc-info">
-                      <span className="rc-etiquetas">
-                        <span className="rc-tag editar">Editável</span>
-                        {pausado && <span className="rc-tag pausa">Pausado</span>}
-                      </span>
-                      <b>{titulo}</b>
-                      <span className="rc-meta">{[imp?.formato, imp?.paginas ? `${imp.paginas} ${imp.paginas > 1 ? "páginas" : "página"}` : ""].filter(Boolean).join(" · ")}</span>
-                      <span className="rc-rodape">Versão {v.versao} · {dataHora(v.updated_at)}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* 2 · Para imprimir */}
-        <section className="rc-secao">
-          <div className="rc-secao-cab">
-            <span className="rc-num">2</span>
             <div>
               <h2>Para imprimir</h2>
-              <p>Os PDFs no tamanho certo da gráfica. Quando um menu muda na tela, peça ao Claude para gerar o PDF novo: ele troca aqui e no link, que continua o mesmo.</p>
+              <p>Os PDFs no tamanho certo da gráfica. Quando um menu mudar, mande o PDF novo para o Claude: ele troca aqui e no link, que continua o mesmo.</p>
             </div>
           </div>
 
@@ -216,7 +164,7 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
               </div>
             </div>
           )}
-          {!link && vivos !== null && !erro && (
+          {!link && carregado && !erro && (
             <div className="rc-link desligado">
               <div className="rc-link-texto">
                 <span className="rc-link-titulo">Sem link público</span>
@@ -227,14 +175,11 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
           )}
 
           {impressos.length === 0 ? (
-            vivos !== null && <div className="rc-vazio">Nenhum PDF para imprimir ainda.</div>
+            carregado && <div className="rc-vazio">Nenhum PDF para imprimir ainda.</div>
           ) : (
             <div className="rc-grade">
               {impressos.map((i) => {
                 const pdf = `/api/arquivo/${projeto}/${i.arquivo}.pdf`;
-                const v = i.menu_codigo ? vivoDe.get(i.menu_codigo) : undefined;
-                // o menu editável foi salvo de novo depois da versão que este PDF mostra
-                const atrasado = !!v && i.menu_versao != null && v.versao > i.menu_versao;
                 return (
                   <div key={i.id} className={`rc-cartao rc-pdf${i.situacao === "pausado" ? " pausado" : ""}`}>
                     <a className="rc-capa" href={pdf} target="_blank" rel="noreferrer" aria-label={`Abrir o PDF ${i.titulo}`}>
@@ -248,11 +193,7 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
                       </span>
                       <b>{i.titulo}</b>
                       <span className="rc-meta">{[i.formato, i.paginas ? `${i.paginas} ${i.paginas > 1 ? "páginas" : "página"}` : ""].filter(Boolean).join(" · ")}</span>
-                      {atrasado ? (
-                        <span className="rc-alerta">O menu foi editado na tela (versão {v!.versao}, {dataHora(v!.updated_at)}). Peça ao Claude o PDF novo.</span>
-                      ) : (
-                        <span className="rc-rodape">PDF de {data(i.atualizado_em)}{i.situacao === "pausado" ? " · fora do link" : v ? " · igual ao da tela" : ""}</span>
-                      )}
+                      <span className="rc-rodape">PDF de {data(i.atualizado_em)}{i.situacao === "pausado" ? " · fora do link" : ""}</span>
                       <span className="rc-acoes">
                         <a className="rc-botao" href={pdf} target="_blank" rel="noreferrer">Abrir</a>
                         <a className="rc-botao forte" href={`${pdf}?baixar`}>Baixar</a>
@@ -266,7 +207,6 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
         </section>
         </>)}
       </main>
-      {projeto && <VisorMenu projectId={projeto} />}
     </div>
   );
 }
