@@ -97,6 +97,10 @@ const EXT: Record<string, string> = {
   "video/mp4": "mp4", "video/3gpp": "3gp", "video/quicktime": "mov",
   "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "aac", "audio/amr": "amr",
   "application/pdf": "pdf",
+  // planilhas e documentos: sem isso iam como .bin e a análise de compras não lia (planilha do Geraldo, 29/11/2026)
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx", "application/vnd.ms-excel": "xls",
+  "text/csv": "csv", "application/vnd.oasis.opendocument.spreadsheet": "ods",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/msword": "doc",
 };
 const seguro = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_");
 

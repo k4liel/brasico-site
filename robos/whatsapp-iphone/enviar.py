@@ -139,7 +139,7 @@ def main():
                 msg = {"audioMessage": {"mimetype": mime or "audio/ogg", "seconds": seg, "fileLength": tamanho or 0}}
             elif tipo == 8:
                 legenda = titulo if titulo and titulo != texto else ""
-                msg = {"documentMessage": {"fileName": texto or "", "caption": legenda, "mimetype": mime, "fileLength": tamanho or 0}}
+                msg = {"documentMessage": {"fileName": texto or (os.path.basename(local) if local else ""), "caption": legenda, "mimetype": mime, "fileLength": tamanho or 0}}
             elif tipo == 15:
                 msg = {"stickerMessage": {"mimetype": mime or "image/webp", "fileLength": tamanho or 0}}
             elif tipo == 4:

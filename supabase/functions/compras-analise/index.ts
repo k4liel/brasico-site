@@ -47,7 +47,9 @@ const AVISO_DADOS = `O pedido vem entre marcas <pedido>, às vezes com arquivos 
 const REGRAS_LISTAS = `LISTAS
 - Separe em listas como a própria pessoa separou: cada pedido com título ou destino próprio vira uma lista (ex.: "Mercado", "Ceasa", "Comida de funcionário", "Bebidas · AmBev", "Material de limpeza", "Compras de Natal"). Pedido único sem divisão = uma lista só, com um título curto do que é.
 - Mensagem mais nova que corrige ou completa uma anterior (ex.: "adicionar 2 barris") entra na lista certa, com a quantidade final.
-- Não invente itens e não junte pedidos de outras pessoas. Conversa e confirmação de entrega ficam de fora.`;
+- Não invente itens e não junte pedidos de outras pessoas. Conversa e confirmação de entrega ficam de fora.
+- REGRA QUE NÃO PODE SER QUEBRADA (dono, 02/12/2026): só entra na lista o que a pessoa pediu. Nunca acrescente item por média, histórico de compras ou projeção de vendas.
+- Planilha: cada linha com quantidade é um item pedido e TODAS entram, nenhuma pode ficar de fora. Linha sem quantidade (só o nome e a unidade, ou um número que é só tamanho, como "30x40" ou "1 litro") não foi pedida e fica de fora.`;
 
 const INSTRUCOES_SEPARAR = `Você prepara a análise do pedido de compras de uma pessoa da equipe dos restaurantes da Brasico (Cicchetti Centro, Sempre Vivo e Filha da Lua, em Pipa/RN), feito no grupo de WhatsApp COMPRAS.
 ${AVISO_DADOS}
@@ -234,14 +236,30 @@ function gemini(sistema: string, partes: Parte[], schema: unknown, prazoMs: numb
 
 // Arquivo anexado no grupo (bucket whatsapp): planilha vira texto; PDF e foto vão inteiros
 async function anexo(m: { midia: string; enviada_em: string }): Promise<Parte> {
-  const ext = (m.midia.split(".").pop() ?? "").toLowerCase();
+  let ext = (m.midia.split(".").pop() ?? "").toLowerCase();
   const { data: arq, error } = await supabase.storage.from("whatsapp").download(m.midia);
   if (error || !arq || arq.size > LIMITE_ARQUIVO) return { text: `[arquivo ${ext} de ${quando(m.enviada_em)} não pôde ser lido]` };
   const bytes = new Uint8Array(await arq.arrayBuffer());
+  // Arquivo do backup do iPhone pode chegar como .bin: reconhece pelo conteúdo (a planilha do Geraldo de 29/11/2026
+  // não foi lida e a lista saiu inventada pela média)
+  if (!["xlsx", "xls", "csv", "ods", "pdf", ...Object.keys(IMAGENS)].includes(ext)) {
+    const b = bytes;
+    if (b[0] === 0x50 && b[1] === 0x4b) ext = "xlsx";
+    else if (b[0] === 0xd0 && b[1] === 0xcf) ext = "xls";
+    else if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) ext = "pdf";
+    else if (b[0] === 0xff && b[1] === 0xd8) ext = "jpg";
+    else if (b[0] === 0x89 && b[1] === 0x50) ext = "png";
+  }
   if (["xlsx", "xls", "csv", "ods"].includes(ext)) {
-    const livro = XLSX.read(bytes, { type: "array" });
-    const abas = livro.SheetNames.map((n) => `## ${n}\n${XLSX.utils.sheet_to_csv(livro.Sheets[n], { blankrows: false })}`).join("\n\n");
-    return { text: `<arquivo tipo="planilha" enviado="${quando(m.enviada_em)}">\n${abas.slice(0, 60000)}\n</arquivo>` };
+    let livro;
+    try { livro = XLSX.read(bytes, { type: "array" }); } catch { return { text: `[arquivo de ${quando(m.enviada_em)}: não consegui abrir como planilha]` }; }
+    // Planilha-modelo da casa lista tudo e a pessoa só põe número no que quer: linha sem nenhum número = não pedido
+    const abas = livro.SheetNames.map((n) => {
+      const linhas = XLSX.utils.sheet_to_csv(livro.Sheets[n], { blankrows: false }).split("\n")
+        .filter((l: string) => l.replace(/,/g, "").trim() && /\d/.test(l));
+      return linhas.length ? `## ${n}\n${linhas.join("\n")}` : "";
+    }).filter(Boolean).join("\n\n");
+    return { text: `<arquivo tipo="planilha" enviado="${quando(m.enviada_em)}">\n(Só as linhas com quantidade: cada uma é um item pedido e TODAS têm de entrar na lista. As linhas sem número foram tiradas porque não foram pedidas.)\n${abas.slice(0, 60000)}\n</arquivo>` };
   }
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -472,7 +490,8 @@ function ajustar(i: Item, porItem: Map<string, ItemCand>, todos: Cand[], aumento
   if (conv && conv.qtd !== pedida) motivos.push(conv.motivo);
   const base = media ? `${compras} ${compras === 1 ? "compra" : "compras"} em 4 semanas · ${curto(c.fornecedor ?? "")} · ${fmt(media)} ${un.toLowerCase()}/semana ${daCasa ? "na casa" : "no grupo"}` : null;
   let sugerida = pedidaNota;
-  if (projecao && pedida == null) { sugerida = projecao; motivos.push(`O pedido não traz quantidade; sugeri a média (${fmt(media!)} ${un.toLowerCase()}/semana).`); }
+  // Sem quantidade no pedido, a quantidade fica em branco para quem pediu dizer: a média nunca vira pedido (dono, 02/12/2026)
+  if (pedida == null) motivos.push(`O pedido não traz quantidade: confirme com quem pediu${media ? ` (a casa compra em média ${fmt(media)} ${un.toLowerCase()}/semana)` : ""}.`);
   else if (projecao && pedidaNota != null && compras >= 2 && (pedidaNota > projecao * 2.5 || pedidaNota < projecao * 0.4)) {
     // a média é da casa inteira (todos os setores compram o mesmo produto), não só da pessoa: o pedido fica e vira aviso
     // (11/11/2026: a confeitaria pediu 10 L de leite e a sugestão virava 39, a média da casa toda)
