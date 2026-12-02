@@ -32,10 +32,10 @@ function useVerPonto() {
 }
 
 // Interruptor: de um lado a escala editável (o normal), do outro o ponto oficial do RHiD, atualizado a cada minuto
-function ChaveVerPonto({ ver, onMudar }: { ver: boolean; onMudar: (v: boolean) => void }) {
+function ChaveVerPonto({ ver, onMudar, soVer = false }: { ver: boolean; onMudar: (v: boolean) => void; soVer?: boolean }) {
   return (
     <div className="ep-toggle">
-      <button className={!ver ? "on" : ""} onClick={() => onMudar(false)}>Escala editável</button>
+      <button className={!ver ? "on" : ""} onClick={() => onMudar(false)}>{soVer ? "Escala" : "Escala editável"}</button>
       <button role="switch" aria-checked={ver} aria-label="Ver o ponto oficial do RHiD" className={`ep-toggle-chave${ver ? " ligada" : ""}`} onClick={() => onMudar(!ver)}><i /></button>
       <button className={ver ? "on" : ""} onClick={() => onMudar(true)}>Ponto oficial (RHiD) <small>ao vivo</small></button>
     </div>
@@ -44,13 +44,13 @@ function ChaveVerPonto({ ver, onMudar }: { ver: boolean; onMudar: (v: boolean) =
 
 export default function EscalaLider({ userEmail }: { userEmail: string }) {
   const supabase = useMemo(() => createClient(), []);
-  const [eu, setEu] = useState<{ papel: string | null; nome: string; lider: boolean } | null>(null);
+  const [eu, setEu] = useState<{ papel: string | null; nome: string; lider: boolean; soVer: boolean } | null>(null);
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.rpc("operacao_eu");
+      const [{ data }, { data: soVer }] = await Promise.all([supabase.rpc("operacao_eu"), supabase.rpc("escala_so_ver_eu")]);
       const x = (data ?? {}) as { papel: string | null; lider?: boolean; pessoa: { nome: string } | null };
-      setEu({ papel: x.papel ?? null, nome: x.pessoa?.nome ?? "", lider: !!x.lider });
+      setEu({ papel: x.papel ?? null, nome: x.pessoa?.nome ?? "", lider: !!x.lider || !!soVer, soVer: !!soVer });
     })();
   }, [supabase]);
 
@@ -67,13 +67,13 @@ export default function EscalaLider({ userEmail }: { userEmail: string }) {
           <div>
             <span className="es-sobre">{socio ? "Recursos humanos" : "Escala da equipe"}</span>
             <h1>Escala</h1>
-            <p className="muted">Quem trabalha em cada dia, por casa e setor. Clique num dia para definir a escala.</p>
+            <p className="muted">Quem trabalha em cada dia, por casa e setor.{eu?.soVer ? " Seu acesso é só para consultar." : " Clique num dia para definir a escala."}</p>
           </div>
         </div>
         {!eu ? <div className="es-esqueleto" aria-hidden="true"><i /><i /><i /></div>
           : socio ? <EscalaSocio supabase={supabase} />
           : !eu.lider ? <section className="es-bloco"><p className="muted">Você ainda não monta a escala de nenhuma casa. Peça a um dos sócios.</p></section>
-          : <EscalaDoLider supabase={supabase} />}
+          : <EscalaDoLider supabase={supabase} soVer={eu.soVer} />}
       </main>
     </div>
   );
@@ -191,17 +191,18 @@ function EscalaSocio({ supabase }: { supabase: SupabaseClient }) {
 
 // Líder (14/11/2026, pedido do dono): o mesmo interruptor do sócio — escala editável ou o ponto oficial do RHiD,
 // sempre só das pessoas dos grupos que ele lidera (escala_dados; supabase/escala_lider_ponto.sql). O banco de horas
-// continua só dos sócios.
-function EscalaDoLider({ supabase }: { supabase: SupabaseClient }) {
+// continua só dos sócios. Quem só vê (operacao_pessoas.escala_so_ver, o RH; supabase/escala_so_ver.sql) tem todas as
+// casas, sem a edição.
+function EscalaDoLider({ supabase, soVer }: { supabase: SupabaseClient; soVer: boolean }) {
   const [verPonto, setVerPonto] = useVerPonto();
   return (
     <>
       <div className="ep-topo-acoes">
-        <ChaveVerPonto ver={verPonto} onMudar={setVerPonto} />
+        <ChaveVerPonto ver={verPonto} onMudar={setVerPonto} soVer={soVer} />
       </div>
       {verPonto
         ? <EscalaPlanejada key="ponto" supabase={supabase} modo="real" />
-        : <EscalaPlanejada key="escala" supabase={supabase} modo="planejada" />}
+        : <EscalaPlanejada key="escala" supabase={supabase} modo="planejada" soVer={soVer} />}
     </>
   );
 }

@@ -104,7 +104,7 @@ export function ModosEscala({ modo, onMudar, avisos }: { modo: ModoEscala; onMud
   );
 }
 
-export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onAbrirPessoa, cabecalho, recarga = 0 }: {
+export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onAbrirPessoa, cabecalho, recarga = 0, soVer = false }: {
   supabase: SupabaseClient; modo: ModoEscala;
   // Só os grupos desta casa (lib/escala/casas.ts); sem casa = todos os grupos de quem está vendo
   casa?: string;
@@ -113,6 +113,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   onAbrirPessoa?: (chave: string) => void; cabecalho?: ReactNode;
   // Muda quando a organização do Ponto mudou (grupos sincronizados): relê o período da tela
   recarga?: number;
+  // Só consulta (o RH, operacao_pessoas.escala_so_ver): sem editar os dias, sem compensas e sem apelido; PDF e avisos ficam
+  soVer?: boolean;
 }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
@@ -672,7 +674,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }
 
   if (erro && !dados) return <section className="es-bloco"><p className="tv-alerta">{erro}</p></section>;
-  const podeEditar = modo !== "real";
+  const barra = modo !== "real";
+  const podeEditar = barra && !soVer;
 
   return (
     <section className="es-bloco pt-escala-bloco ep">
@@ -694,9 +697,9 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
         </div>
       )}
 
-      {podeEditar && (
+      {barra && (
         <div className="ep-paleta ep-barra-acoes">
-          <span className="ep-paleta-rotulo">Clique num dia para escolher o que ele vira; arraste sobre vários dias para mudar todos de uma vez.</span>
+          <span className="ep-paleta-rotulo">{soVer ? "Passe o mouse (ou toque) num dia para ver os detalhes." : "Clique num dia para escolher o que ele vira; arraste sobre vários dias para mudar todos de uma vez."}</span>
           <div className="ep-acoes">
             {/* Imprimir só na visão Semana (o texto para o WhatsApp saiu, pedido do dono); o Mês é só para ver (pedido do dono) */}
             {periodo.length === 7 ? (
@@ -708,7 +711,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
                 )}
               </span>
             ) : <span className="muted small">Para imprimir, use a visão Semana.</span>}
-            {comp && (
+            {comp && !soVer && (
               <EscalaCompensas supabase={supabase} dados={comp} local={grupo} onMudou={lerComp}
                 nomeDe={(c, id, nome) => pessoas.find((p) => chaveReal(p.chave) === chaveDe(c, id))?.nome ?? nomeProprio(nome)} />
             )}
@@ -721,7 +724,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       )}
 
 
-      {podeEditar && verAvisos && (
+      {barra && verAvisos && (
         <PainelAvisos avisos={agrupados} onIr={(k) => {
           const tr = document.querySelector(`tr[data-chave="${k}"]`) as HTMLElement | null;
           tr?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -747,7 +750,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
             <ChipsLideres titulo={setor} lideres={lid.dados!.lideres.filter((l) => l.local === local && !l.tudo && l.setores.includes(setor))}
               onAbrir={(x, y) => setLidEditor({ local, setor, x, y })} />
           ) : undefined}
-          onAbrir={modo === "real" ? onAbrirPessoa : (k) => {
+          onAbrir={modo === "real" ? onAbrirPessoa : soVer ? undefined : (k) => {
             const d = pessoaDe.get(chaveReal(k));
             if (d) setApelidoDe({ chave: chaveReal(k), nome: nomeProprio(d.nome), apelido: d.apelido ?? "", x: ponteiro.current.x, y: ponteiro.current.y });
           }} />
