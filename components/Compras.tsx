@@ -333,6 +333,7 @@ function MinhaLista({ semana, pessoa }: { semana: Semana; pessoa: Pessoa }) {
   if (!listas.length) {
     return (
       <>
+        <AlertasPedido semana={semana} pessoa={pessoa.id} podeResolver={false} />
         <section className="av-bloco cp-vazio">
           <h2>Sua lista ainda não saiu</h2>
           <p className="muted">Mande o pedido do seu setor no grupo COMPRAS (texto, planilha, PDF ou foto). Em poucos minutos a lista sugerida aparece aqui para você revisar (você recebe um aviso nesta página).</p>
@@ -343,6 +344,7 @@ function MinhaLista({ semana, pessoa }: { semana: Semana; pessoa: Pessoa }) {
   return (
     <>
       <AvisoListaNova pessoa={pessoa.id} listas={listas} />
+      <AlertasPedido semana={semana} pessoa={pessoa.id} podeResolver={false} />
       <PedidoNoGrupo semana={semana} pessoa={pessoa.id} />
       <Listas semana={semana} listas={listas} itens={itens} sit={sit} carregar={carregar} gestor={false} />
     </>
@@ -786,6 +788,7 @@ function ListaDaPessoa({ semana, pessoa, onFechar, semCabeca }: { semana: Semana
         <div><h3>{pessoa.nome}</h3><small>{SETORES[pessoa.setor ?? ""]} · {UNIDADES[pessoa.unidade ?? ""]}</small></div>
         <button className="ghost small" onClick={onFechar}>Fechar</button>
       </header>}
+      <AlertasPedido semana={semana} pessoa={pessoa.id} podeResolver />
       {listas === undefined ? <p className="muted">Carregando…</p>
         : !listas.length ? <><PedidoNoGrupo semana={semana} pessoa={pessoa.id} />
             <p className="muted">Ainda sem lista nesta semana. Quando a pessoa pedir no grupo, a lista sugerida aparece aqui depois que for montada.</p></>
@@ -1287,6 +1290,56 @@ type PainelDados = {
   alertas_preco: { descricao: string; fornecedor: string; preco: number; media_anterior: number; alta_pct: number; unidade: string; emissao: string }[];
 };
 type Casa = { unidade: string; pessoas: number; com_lista: number; aprovadas: number; listas: number; valor: number };
+// Alertas do pedido (02/12/2026, pedido do dono: "tem que gerar um alerta para a gente arrumar, senão a gente faz a
+// compra errada"): arquivo do pedido que não foi lido ou não chegou, item na lista que não está no pedido, linha da
+// planilha que não entrou e pedido sem lista (compras_alertas_semana / compras_alerta_resolver; supabase/compras_alertas.sql)
+type AlertaPedido = { tipo: string; chave: string; pessoa_id: string | null; pessoa: string | null; titulo: string; detalhe: string | null; mensagem_id: string | null; arquivo: string | null; criado_em: string };
+const ICONE_ALERTA: Record<string, string> = { arquivo_nao_lido: "📄", arquivo_nao_chegou: "📎", fora_do_pedido: "➕", planilha_faltando: "➖", sem_lista: "⛔" };
+function AlertasPedido({ semana, pessoa, abrirPessoa, podeResolver }: { semana: Semana; pessoa?: string; abrirPessoa?: (id: string) => void; podeResolver: boolean }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [alertas, setAlertas] = useState<AlertaPedido[]>([]);
+  const [erro, setErro] = useState("");
+  const carregar = useCallback(() => {
+    supabase.rpc("compras_alertas_semana", { p_semana: semana.id }).then(({ data }) => setAlertas((data ?? []) as AlertaPedido[]));
+  }, [supabase, semana.id]);
+  useEffect(() => {
+    carregar();
+    const t = setInterval(carregar, 60_000);
+    return () => clearInterval(t);
+  }, [carregar]);
+  async function resolver(a: AlertaPedido) {
+    setErro("");
+    const { error } = await supabase.rpc("compras_alerta_resolver", { p_semana: semana.id, p_tipo: a.tipo, p_chave: a.chave, p_nota: null });
+    if (error) return setErro(error.message);
+    carregar();
+  }
+  const lista = alertas.filter((a) => !pessoa || a.pessoa_id === pessoa);
+  if (!lista.length) return null;
+  return (
+    <section className="pn-bloco cp-alertas" role="alert">
+      <header><h2>⚠ {lista.length === 1 ? "1 alerta no pedido" : `${lista.length} alertas no pedido`}</h2>
+        <small>arrume antes de comprar · a compra pode sair errada</small></header>
+      {erro && <p className="tv-alerta">{erro}</p>}
+      <ul>
+        {lista.map((a) => (
+          <li key={`${a.tipo}-${a.chave}`}>
+            <span className="cp-alerta-icone" aria-hidden="true">{ICONE_ALERTA[a.tipo] ?? "⚠"}</span>
+            <div className="cp-alerta-txt">
+              <b>{a.titulo}</b>
+              <small>{!pessoa && a.pessoa ? `${a.pessoa} · ` : ""}{quando(a.criado_em)}{a.arquivo ? ` · ${a.arquivo}` : ""}</small>
+              {a.detalhe && <p>{a.detalhe}</p>}
+            </div>
+            <div className="cp-alerta-acoes">
+              {abrirPessoa && a.pessoa_id && <button className="small" onClick={() => abrirPessoa(a.pessoa_id!)}>Abrir a lista</button>}
+              {podeResolver && <button className="ghost small" onClick={() => resolver(a)}>Resolvido</button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // Mensagens do grupo COMPRAS mandadas por quem não pede compras (Fernanda, sócio...) e que o sistema não soube de quem é:
 // escolher a pessoa faz a análise montar a lista dela em poucos minutos; "Não é pedido" tira do quadro
 // (compras_mensagens_sem_dono, compras_mensagem_atribuir; supabase/compras_fluxo_continuo.sql)
@@ -1472,6 +1525,7 @@ function Painel({ semana, abrirPessoa }: { semana: Semana; abrirPessoa: (id: str
         ))}
       </ol>
 
+      <AlertasPedido semana={semana} abrirPessoa={abrirPessoa} podeResolver />
       <SemDono semana={semana} />
       <ParaConferir semana={semana} abrirPessoa={abrirPessoa} />
 

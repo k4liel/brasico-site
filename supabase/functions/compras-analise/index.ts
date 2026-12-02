@@ -159,7 +159,8 @@ type Cand = { descricao_na_nota: string; unidade: string; fornecedor: string; se
 type ItemCand = { lista: string; item: string; candidatos: Cand[] };
 type Dados = { modo: Contexto["modo"]; pedido: string; mensagens: number; teste?: number; texto: string; midias: { midia: string; enviada_em: string }[];
   candidatos: ItemCand[]; tentativas?: number; aumento?: number; separacao?: Separacao; fase?: "buscar" | "revisar";
-  entrega?: { listas: Lista[]; observacao: string }; modelo2?: string; uso2?: unknown };
+  entrega?: { listas: Lista[]; observacao: string }; modelo2?: string; uso2?: unknown;
+  fonte?: string; linhas_planilha?: string[]; so_texto?: boolean };
 const LIMITE_ARQUIVO = 8 * 1024 * 1024;
 const IMAGENS: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
@@ -232,6 +233,21 @@ function gemini(sistema: string, partes: Parte[], schema: unknown, prazoMs: numb
     };
     lancar();
   });
+}
+
+// Arquivo que a análise não conseguiu ler (vira alerta e a lista não é montada até resolver)
+const naoLido = (p: Parte) => "text" in p && p.text.startsWith("[arquivo");
+// Linhas da planilha com quantidade (célula só com número): cada uma é um item pedido; devolve o nome da linha
+function linhasPedidas(texto: string): string[] {
+  const nomes: string[] = [];
+  for (const l of texto.split("\n")) {
+    if (l.startsWith("<") || l.startsWith("(") || l.startsWith("## ")) continue;
+    const cel = l.split(",").map((c) => c.replace(/^"|"$/g, "").trim()).filter(Boolean);
+    if (!cel.some((c) => /^\d+([.,]\d+)?$/.test(c))) continue;
+    const nome = cel.filter((c) => /[a-zA-ZÀ-ú]{3}/.test(c)).sort((a, b) => b.length - a.length)[0];
+    if (nome) nomes.push(nome);
+  }
+  return nomes;
 }
 
 // Arquivo anexado no grupo (bucket whatsapp): planilha vira texto; PDF e foto vão inteiros
@@ -329,8 +345,27 @@ async function comecar(pessoa: Pessoa, semana: { id: string; inicio: string }, a
     }
     const pedido = minhas.map((m) => `${quando(m.enviada_em)}: ${m.tipo !== "texto" ? `[${m.tipo}] ` : ""}${m.texto ?? ""}`.trimEnd()).join("\n");
     const { data: historico } = await supabase.rpc("compras_auto_historico", { p_pessoa: pessoa.id, p_semana: semana.id });
-    const midias = minhas.filter((m) => m.midia).map((m) => ({ midia: m.midia!, enviada_em: m.enviada_em }));
+    // arquivo que já deu alerta e alguém marcou "resolvido" (ex.: o pedido foi conferido à mão) não trava mais a análise
+    const { data: resolvidos } = await supabase.from("compras_alertas").select("chave").eq("semana_id", semana.id)
+      .eq("tipo", "arquivo_nao_lido").not("resolvido_em", "is", null);
+    const ignorar = new Set(((resolvidos ?? []) as { chave: string }[]).map((r) => r.chave));
+    const midias = minhas.filter((m) => m.midia && !ignorar.has(m.id)).map((m) => ({ id: m.id, tipo: m.tipo, midia: m.midia!, enviada_em: m.enviada_em }));
     const anexos = await Promise.all(midias.map(anexo));
+    // Arquivo do pedido que não deu para ler: NÃO monta lista pela média ou pelo histórico (a lista do Geraldo de
+    // 29/11/2026 saiu inventada assim); grava o alerta para o setor de compras arrumar e para aqui
+    // (só planilha, PDF e foto: áudio e figurinha não são lidos e não travam)
+    const falhos = midias.filter((m, n) => ["documento", "imagem"].includes(m.tipo) && naoLido(anexos[n]));
+    if (falhos.length && !teste) {
+      await supabase.from("compras_alertas").upsert(falhos.map((m) => ({ semana_id: semana.id, pessoa_id: pessoa.id, tipo: "arquivo_nao_lido",
+        chave: m.id, mensagem_id: m.id, titulo: "A análise não conseguiu ler o arquivo do pedido",
+        detalhe: `Arquivo de ${quando(m.enviada_em)}: a lista NÃO foi montada para não sair errada. Peça para mandar o pedido de novo (planilha .xlsx, PDF ou foto) ou monte a lista à mão e marque como resolvido.` })),
+        { onConflict: "semana_id,tipo,chave", ignoreDuplicates: true });
+    }
+    if (falhos.length) {
+      await fechar({ status: "falha", mensagens: minhas.length, erro: `arquivo do pedido não lido (${falhos.length}): veja os alertas no painel de Compras` });
+      return { pessoa: pessoa.nome, arquivo_nao_lido: falhos.length };
+    }
+    const textosPlanilha = anexos.filter((p) => "text" in p).map((p) => (p as { text: string }).text);
     const aviso = ctx.modo === "adicionar"
       ? `A pessoa já revisou ou aprovou listas nesta semana (${ctx.listas.map((l) => l.titulo ?? "sem título").join(", ")}). Abaixo estão só as mensagens NOVAS: monte listas só com elas; não repita itens das listas já feitas.\n`
       : "";
@@ -348,7 +383,9 @@ async function comecar(pessoa: Pessoa, semana: { id: string; inicio: string }, a
     // a busca dos produtos nas notas fica para a(s) próxima(s) chamada(s) (fase "buscar"): pedido grande não estoura o tempo
     const uso = { modelo: sep.modelo, separar: sep.uso, segundos_etapa1: Math.round((Date.now() - inicio) / 1000) };
     const dados: Dados = { modo: ctx.modo, pedido, mensagens: minhas.length, texto, midias, candidatos: [], separacao, fase: "buscar",
-      aumento: Number(ctx.aumento_pct ?? 0), ...(teste ? { teste } : {}) };
+      aumento: Number(ctx.aumento_pct ?? 0), ...(teste ? { teste } : {}),
+      fonte: [pedido, ...textosPlanilha].join("\n"), linhas_planilha: textosPlanilha.flatMap(linhasPedidas),
+      so_texto: anexos.every((p) => "text" in p) };
     await supabase.from("compras_analises").update({ status: "no_lote", lote: "gemini", dados, uso, mensagens: minhas.length }).eq("id", analiseId);
     return { pessoa: pessoa.nome, etapa1: true, itens: separacao.listas.reduce((n, l) => n + (l.itens?.length ?? 0), 0), uso };
   } catch (e) {
@@ -564,6 +601,37 @@ async function revisar(entrega: { listas: Lista[] }, d: Dados, porItem: Map<stri
   return { ajustes, uso: { modelo: r.modelo, ...r.uso, itens: itens.length, trocados: conta("trocar"), conferir: conta("conferir"), sem_nota: conta("sem_nota"), convertidos } };
 }
 
+// Conferência final com o pedido (02/12/2026, regra do dono: só entra o que foi pedido e nada pedido pode faltar):
+// 1. item da lista cujo nome não aparece no pedido (texto + planilhas) fica marcado e vira alerta "fora_do_pedido";
+// 2. linha da planilha com quantidade que não virou item vira alerta "planilha_faltando".
+// Com PDF ou foto no pedido não há texto para comparar, e a conferência 1 não roda.
+const PALAVRAS_VAZIAS = new Set(["para", "com", "sem", "kg", "und", "unid", "caixa", "caixas", "pacote", "pacotes", "litro", "litros", "gramas", "tipo", "marca", "fardo", "fardos"]);
+const palavras = (t: string) => normal(t).replace(/[^a-z ]+/g, " ").split(" ").filter((w) => w.length >= 4 && !PALAVRAS_VAZIAS.has(w));
+const aparece = (ws: string[], fonte: string) => ws.some((w) => fonte.includes(w.slice(0, Math.min(w.length, 5))));
+function conferirComPedido(listas: { itens: Item[] }[], d: Dados) {
+  const alertas: { tipo: string; chave: string; titulo: string; detalhe: string }[] = [];
+  const fonte = normal(d.fonte ?? d.pedido ?? "").replace(/[^a-z0-9 ]+/g, " ");
+  if (d.so_texto !== false && fonte.trim()) {
+    for (const l of listas) for (const i of l.itens) {
+      const ws = [...palavras(String(i.pedido_item ?? "")), ...palavras(String(i.nome ?? ""))];
+      if (!ws.length || aparece(ws, fonte)) continue;
+      i.confianca = "baixa";
+      i.motivo = ["⚠ Não achei este item no pedido: só compre se a pessoa pediu.", i.motivo].filter(Boolean).join(" ");
+      alertas.push({ tipo: "fora_do_pedido", chave: normal(String(i.nome)), titulo: `Item que não está no pedido: ${i.nome}`,
+        detalhe: "A análise pôs na lista um item que não aparece no pedido do grupo. Tire da lista se não foi pedido." });
+    }
+  }
+  const linhas = d.linhas_planilha ?? [];
+  if (linhas.length) {
+    const itensTexto = normal(listas.flatMap((l) => l.itens.map((i) => `${i.nome} ${i.pedido_item ?? ""}`)).join(" ")).replace(/[^a-z0-9 ]+/g, " ");
+    const faltam = linhas.filter((n) => { const ws = palavras(n); return ws.length > 0 && !aparece(ws, itensTexto); });
+    if (faltam.length) alertas.push({ tipo: "planilha_faltando", chave: faltam.map(normal).sort().join("|").slice(0, 300),
+      titulo: `${faltam.length} ${faltam.length === 1 ? "linha da planilha não entrou" : "linhas da planilha não entraram"} na lista`,
+      detalhe: `A planilha pede, mas a lista não tem: ${faltam.slice(0, 30).join(" · ")}${faltam.length > 30 ? " …" : ""}. Inclua na lista antes de comprar.` });
+  }
+  return alertas;
+}
+
 // Etapa 2: liga os itens, faz as contas, passa pelo revisor e grava as listas
 async function terminar(a: { id: number; semana_id: string; pessoa_id: string; dados: Dados; uso: Record<string, unknown> | null }) {
   const inicio = Date.now();
@@ -623,9 +691,10 @@ async function terminar(a: { id: number; semana_id: string; pessoa_id: string; d
   const listas = montar(entrega, porItem, todos, aumento, ajustes);
   // cada lista guarda só o seu trecho do pedido; a observação da análise vai na primeira
   if (entrega.observacao && listas[0]) listas[0].pedido = `${listas[0].pedido || d.pedido}\n\nObservação da análise: ${entrega.observacao}`;
+  const alertas = conferirComPedido(listas, d);
   const nItens = listas.reduce((s, l) => s + l.itens.length, 0);
   if (d.teste) {
-    await supabase.from("compras_testes").update({ resultado: { listas, observacao: entrega.observacao, uso }, fim: new Date().toISOString() }).eq("id", d.teste);
+    await supabase.from("compras_testes").update({ resultado: { listas, observacao: entrega.observacao, uso, alertas }, fim: new Date().toISOString() }).eq("id", d.teste);
     await fechar({ status: "pulada", mensagens: d.mensagens, itens: nItens, erro: "teste: nada gravado", uso });
     return { analise: a.id, teste: d.teste, itens: nItens };
   }
@@ -640,6 +709,8 @@ async function terminar(a: { id: number; semana_id: string; pessoa_id: string; d
     await fechar({ status: /revisar|aprovada/.test(error.message) ? "pulada" : "falha", mensagens: d.mensagens, erro: error.message, uso });
     return { analise: a.id, pulada: error.message };
   }
+  if (alertas.length) await supabase.from("compras_alertas").upsert(alertas.map((x) => ({ ...x, semana_id: a.semana_id, pessoa_id: a.pessoa_id })),
+    { onConflict: "semana_id,tipo,chave", ignoreDuplicates: true });
   await fechar({ status: "ok", mensagens: d.mensagens, itens: nItens, uso, erro: null });
   return { analise: a.id, listas: listas.length, itens: nItens };
 }

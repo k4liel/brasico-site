@@ -34,7 +34,11 @@ LOTE_MSGS = 150
 PULAR = {6, 10, 14}               # avisos do grupo, chamadas e mensagens apagadas
 MIME = {"opus": "audio/ogg", "webp": "image/webp", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
         "mp4": "video/mp4", "pdf": "application/pdf", "mov": "video/quicktime",
-        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xls": "application/vnd.ms-excel",
+        "csv": "text/csv", "ods": "application/vnd.oasis.opendocument.spreadsheet",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "doc": "application/msword",
+        "heic": "image/heic", "m4a": "audio/mp4", "aac": "audio/aac", "3gp": "video/3gpp", "txt": "text/plain"}
+EXT_DE = {v: k for k, v in MIME.items() if k not in ("jpeg", "opus")}
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 TESTE = "--teste" in sys.argv
@@ -57,9 +61,49 @@ def arquivo(backup, fid):
     return p if os.path.isfile(p) and os.path.getsize(p) > 0 else None
 
 
-def mime_de(caminho):
-    ext = caminho.rsplit(".", 1)[-1].lower()
-    return MIME.get(ext) or mimetypes.guess_type(caminho)[0] or "application/octet-stream"
+def pelo_conteudo(arquivo_local):
+    """Tipo do arquivo pelos primeiros bytes, para quando o nome não tem extensão (a planilha do Geraldo de 29/11/2026
+    chegou sem nome e virou .bin; a análise de compras não leu e a lista saiu errada)."""
+    try:
+        with open(arquivo_local, "rb") as f:
+            b = f.read(8)
+        if b[:2] == b"PK":
+            import zipfile
+            nomes = zipfile.ZipFile(arquivo_local).namelist()
+            if any(n.startswith("xl/") for n in nomes):
+                return MIME["xlsx"]
+            if any(n.startswith("word/") for n in nomes):
+                return MIME["docx"]
+            if "mimetype" in nomes:
+                return MIME["ods"]
+            return None
+        if b[:4] == bytes([0xD0, 0xCF, 0x11, 0xE0]):
+            return MIME["xls"]
+        if b[:4] == b"%PDF":
+            return MIME["pdf"]
+        if b[:2] == bytes([0xFF, 0xD8]):
+            return MIME["jpg"]
+        if b[:4] == bytes([0x89]) + b"PNG":
+            return MIME["png"]
+    except Exception:
+        return None
+    return None
+
+
+def mime_de(caminho, arquivo_local=None):
+    ext = caminho.rsplit(".", 1)[-1].lower() if "." in os.path.basename(caminho) else ""
+    conhecido = MIME.get(ext) or mimetypes.guess_type(caminho)[0]
+    if conhecido:
+        return conhecido
+    return (pelo_conteudo(arquivo_local) if arquivo_local else None) or "application/octet-stream"
+
+
+def nome_do_arquivo(nome, mime):
+    """Nome com a extensão certa ("pedido semanal" -> "pedido semanal.xlsx"), para o Brasico saber o que é."""
+    ext = EXT_DE.get(mime)
+    if ext and not nome.lower().endswith("." + ext):
+        return f"{nome}.{ext}"
+    return nome
 
 
 def postar(cfg, corpo):
@@ -127,7 +171,7 @@ def main():
             tem_midia = bool(caminho) and not SEM_MIDIA and os.path.getsize(caminho) <= MIDIA_MAX
             if ja.get(mid) is not None and (ja[mid] or not tem_midia):
                 continue  # já foi (com a mídia, ou sem mídia e ainda não há mídia)
-            mime = mime_de(local) if local else ""
+            mime = mime_de(local, caminho) if local else ""
             seg = int(dur or 0)
             if tipo in (0, 7):
                 msg = {"conversation": texto or ""}
@@ -139,7 +183,8 @@ def main():
                 msg = {"audioMessage": {"mimetype": mime or "audio/ogg", "seconds": seg, "fileLength": tamanho or 0}}
             elif tipo == 8:
                 legenda = titulo if titulo and titulo != texto else ""
-                msg = {"documentMessage": {"fileName": texto or (os.path.basename(local) if local else ""), "caption": legenda, "mimetype": mime, "fileLength": tamanho or 0}}
+                nome = nome_do_arquivo(texto or (os.path.basename(local) if local else "documento"), mime)
+                msg = {"documentMessage": {"fileName": nome, "caption": legenda, "mimetype": mime, "fileLength": tamanho or 0}}
             elif tipo == 15:
                 msg = {"stickerMessage": {"mimetype": mime or "image/webp", "fileLength": tamanho or 0}}
             elif tipo == 4:

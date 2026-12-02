@@ -575,6 +575,17 @@ input.cp-edita.cp-un { width: 64px; text-transform: lowercase; }
 
 /* Painel · mensagens do grupo sem dono (pedido mandado por quem não pede compras) */
 .pn-sem-dono { border-left: 4px solid var(--gold); }
+/* Alertas do pedido (arquivo não lido, item fora do pedido, linha da planilha faltando) */
+.cp-alertas { border-left: 4px solid var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--panel)); }
+.pn-bloco.cp-alertas > header h2 { color: var(--danger); }
+.cp-alertas ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cp-alertas li { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); }
+.cp-alerta-icone { font-size: 20px; line-height: 1; }
+.cp-alerta-txt { flex: 1 1 280px; min-width: 0; }
+.cp-alerta-txt b { display: block; font-size: 14px; }
+.cp-alerta-txt small { color: var(--muted); font-size: 12.5px; }
+.cp-alerta-txt p { margin: 4px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.cp-alerta-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pn-sem-dono ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .pn-sem-dono li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
   padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
