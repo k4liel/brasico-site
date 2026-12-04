@@ -3,6 +3,7 @@
 //  - NFeDistribuicaoDFe (NT 2014.002): documentos recebidos pelo CNPJ, por NSU, até 50 por chamada
 //  - NFeRecepcaoEvento4: eventos do destinatário (só a ciência da operação, 210210)
 import https from "node:https";
+import { RAIZES } from "./raizes";
 
 const SERVICOS = {
   distribuicao: {
@@ -53,6 +54,7 @@ export function chamar(servico: Servico, mensagem: string, cadeiaPem: string, ch
         path: s.caminho,
         cert: cadeiaPem,
         key: chavePem,
+        ca: RAIZES,
         minVersion: "TLSv1.2",
         headers: {
           "Content-Type": `application/soap+xml; charset=utf-8; action="${s.ns}/${s.acao}"`,
