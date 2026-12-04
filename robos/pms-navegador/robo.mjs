@@ -95,17 +95,23 @@ async function entrar(page, usuario, senha) {
     }
     await espera(1000);
   }
-  await diagnostico(page, "login");
-  throw new Error("o login não terminou em 60 s");
+  const tela = await diagnostico(page, "login");
+  throw new Error(`o login não terminou em 60 s · tela: ${tela}`);
 }
 
 // Mostra no log onde a tela parou (endereços e começo do texto de cada quadro), sem senha nem dados de hóspede
+// Devolve também um resumo curto (endereço e começo do texto de cada quadro), que vai junto no erro gravado no banco:
+// assim o painel de Integrações mostra onde a tela parou sem precisar abrir o registro da VPS (04/12/2026).
 async function diagnostico(page, etapa, max = 300) {
+  const resumo = [];
   for (const f of page.frames()) {
     const tx = (await f.locator("body").innerText({ timeout: 2000 }).catch(() => "")).replace(/\s+/g, " ").slice(0, max);
     const campos = await f.locator("input").evaluateAll((els) => els.map((e) => `${e.type}:${e.name || e.getAttribute("formcontrolname") || e.placeholder || ""}:${e.value ? "preenchido" : "vazio"}`)).catch(() => []);
     log(`[${etapa}] quadro ${f.url().slice(0, 80)} | campos ${campos.join(", ")} | texto: ${tx}`);
+    let host = f.url(); try { host = new URL(f.url()).host + new URL(f.url()).pathname; } catch { /* about:blank */ }
+    resumo.push(`${host.slice(0, 60)}: ${tx.slice(0, 120)}`);
   }
+  return resumo.join(" || ").slice(0, 700);
 }
 
 async function escolherHotel(page, cnpj) {
@@ -760,6 +766,9 @@ async function rodada() {
     const cred = (await rpc("pms_robo_credenciais", { p_segredo: SEGREDO }))?.[0];
     if (!cred?.usuario || !cred?.senha) throw new Error("faltam pms_usuario e pms_senha no Vault");
     const ctx = await browser.newContext({ locale: "pt-BR", timezoneId: "America/Fortaleza", viewport: { width: 1366, height: 900 } });
+    // Desde ~02/12/2026 o PMS carrega 6 quadros do app.getdemo.com.br (tours e avisos de novidades), que num navegador
+    // novo, como o do robô a cada rodada, abrem por cima das telas. São só apresentação: o robô não os carrega.
+    await ctx.route(/getdemo\.com\.br/, (r) => r.abort()).catch(() => {});
     const page = await ctx.newPage();
     try {
       await entrar(page, cred.usuario, cred.senha);
