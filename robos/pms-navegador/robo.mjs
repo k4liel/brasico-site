@@ -75,7 +75,14 @@ async function entrar(page, usuario, senha) {
   await f.locator('input[type="password"]').first().fill(senha);
   await espera(500);
   // Registra só o código de resposta do pedido de login (nunca o corpo)
-  page.on("response", (r) => { if (/thexidentity-auth\/api\/signin/.test(r.url())) log(`[login] resposta ${r.status()} de ${new URL(r.url()).pathname}`); });
+  // 04/12/2026: a tela nova (12.1.2612.1) pode chamar outro endereço; registra toda resposta de /signin, de qualquer servidor
+  const respostasLogin = [];
+  page.on("response", (r) => {
+    if (!/\/signin/i.test(r.url())) return;
+    const u = new URL(r.url()); const linha = `${r.status()} ${u.host}${u.pathname}`;
+    respostasLogin.push(linha); log(`[login] resposta ${linha}`);
+  });
+  page.on("requestfailed", (r) => { if (/\/signin/i.test(r.url())) log(`[login] pedido falhou: ${new URL(r.url()).pathname} ${r.failure()?.errorText ?? ""}`); });
   log(`[login] navegador: ${await page.evaluate(() => navigator.userAgent)}`);
   const botao = f.getByRole("button", { name: /^\s*Entrar\s*$/i }).first();
   if (await botao.isDisabled().catch(() => false)) await f.locator('input[type="password"]').first().press("Enter");
@@ -95,8 +102,11 @@ async function entrar(page, usuario, senha) {
     }
     await espera(1000);
   }
-  const tela = await diagnostico(page, "login");
-  throw new Error(`o login não terminou em 60 s · tela: ${tela}`);
+  const tela = await diagnostico(page, "login", 600);
+  const estado = await f.getByRole("button", { name: /^\s*Entrar\s*$/i }).first().isDisabled().then((d) => (d ? "botão desligado" : "botão ligado")).catch(() => "botão não achado");
+  const avisos = await f.locator("po-toaster, .po-toaster, [role=alert]").allInnerTexts().catch(() => []);
+  throw new Error(`o login não terminou em 60 s · ${estado} · respostas: ${respostasLogin.join(", ") || "nenhuma"}` +
+    `${avisos.length ? ` · aviso: ${avisos.join(" | ").replace(/\s+/g, " ").slice(0, 200)}` : ""} · tela: ${tela.replace(/^.*?acesso\.totvshospitalidade\.com\/: /, "").slice(0, 300)}`);
 }
 
 // Mostra no log onde a tela parou (endereços e começo do texto de cada quadro), sem senha nem dados de hóspede
@@ -109,9 +119,9 @@ async function diagnostico(page, etapa, max = 300) {
     const campos = await f.locator("input").evaluateAll((els) => els.map((e) => `${e.type}:${e.name || e.getAttribute("formcontrolname") || e.placeholder || ""}:${e.value ? "preenchido" : "vazio"}`)).catch(() => []);
     log(`[${etapa}] quadro ${f.url().slice(0, 80)} | campos ${campos.join(", ")} | texto: ${tx}`);
     let host = f.url(); try { host = new URL(f.url()).host + new URL(f.url()).pathname; } catch { /* about:blank */ }
-    resumo.push(`${host.slice(0, 60)}: ${tx.slice(0, 120)}`);
+    resumo.push(`${host.slice(0, 60)}: ${tx.slice(0, Math.min(max, 400))}`);
   }
-  return resumo.join(" || ").slice(0, 700);
+  return resumo.join(" || ").slice(0, 1200);
 }
 
 async function escolherHotel(page, cnpj) {
