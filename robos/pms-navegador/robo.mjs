@@ -84,9 +84,22 @@ async function entrar(page, usuario, senha) {
   });
   page.on("requestfailed", (r) => { if (/\/signin/i.test(r.url())) log(`[login] pedido falhou: ${new URL(r.url()).pathname} ${r.failure()?.errorText ?? ""}`); });
   log(`[login] navegador: ${await page.evaluate(() => navigator.userAgent)}`);
+  // 04/12/2026: o clique não gerava pedido nenhum; registra os erros da página e os pedidos que saem depois do clique
+  // (só endereço e código, nunca o corpo)
+  const pedidos = [];
+  page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") log(`[login] console ${m.type()}: ${m.text().slice(0, 300)}`); });
+  page.on("pageerror", (e) => log(`[login] erro na página: ${String(e?.message ?? e).slice(0, 300)}`));
+  page.on("request", (r) => { try { const u = new URL(r.url()); if (!/\.(js|css|png|svg|woff2?|jpg|ico)$/i.test(u.pathname)) pedidos.push(`${r.method()} ${u.host}${u.pathname}`.slice(0, 120)); } catch { /* data: */ } });
   const botao = f.getByRole("button", { name: /^\s*Entrar\s*$/i }).first();
   if (await botao.isDisabled().catch(() => false)) await f.locator('input[type="password"]').first().press("Enter");
   else await botao.click();
+  await espera(8000);
+  if (!respostasLogin.length) {
+    log(`[login] sem resposta 8 s depois do clique; pedidos: ${pedidos.slice(-15).join(" ; ") || "nenhum"}`);
+    await f.locator('input[type="password"]').first().press("Enter").catch(() => {});
+    await espera(3000);
+    if (!respostasLogin.length) await f.locator("po-button button, button").filter({ hasText: /^\s*Entrar\s*$/i }).first().evaluate((b) => b.click()).catch(() => {});
+  }
   // Depois do login: lista de empresas, ou direto o sistema
   const fim = Date.now() + 60000;
   while (Date.now() < fim) {
@@ -105,7 +118,9 @@ async function entrar(page, usuario, senha) {
   const tela = await diagnostico(page, "login", 600);
   const estado = await f.getByRole("button", { name: /^\s*Entrar\s*$/i }).first().isDisabled().then((d) => (d ? "botão desligado" : "botão ligado")).catch(() => "botão não achado");
   const avisos = await f.locator("po-toaster, .po-toaster, [role=alert]").allInnerTexts().catch(() => []);
+  log(`[login] pedidos depois do clique: ${pedidos.slice(-25).join(" ; ") || "nenhum"}`);
   throw new Error(`o login não terminou em 60 s · ${estado} · respostas: ${respostasLogin.join(", ") || "nenhuma"}` +
+    ` · pedidos: ${pedidos.filter((p) => !/getdemo|google|gstatic/i.test(p)).slice(-8).join(" ; ").slice(0, 400) || "nenhum"}` +
     `${avisos.length ? ` · aviso: ${avisos.join(" | ").replace(/\s+/g, " ").slice(0, 200)}` : ""} · tela: ${tela.replace(/^.*?acesso\.totvshospitalidade\.com\/: /, "").slice(0, 300)}`);
 }
 
