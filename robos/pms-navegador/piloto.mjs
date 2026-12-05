@@ -94,7 +94,7 @@ async function hotelAtual(page) {
 async function trocarPara(page, h) {
   let quadro = await quadroComTexto(page, h.cnpj);
   if (!quadro) {
-    await page.goto(`${BASE}/dashboard`);
+    await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator(".toolbar-profile-container").first().click({ timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(800);
     // O botão "Trocar" fica com tamanho zero na tela: o clique vai direto nele
@@ -116,7 +116,7 @@ async function trocarPara(page, h) {
 async function lerHotel(page, h) {
   // 1. Painel do dia: a resposta que o próprio PMS recebe ao abrir a Home
   const respPainel = page.waitForResponse((r) => /reservationReport\/propertydashboard/.test(r.url()) && r.ok(), { timeout: 60000 });
-  await page.goto(`${BASE}/dashboard`);
+  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60000 });
   const painel = (await (await respPainel).json())?.overview ?? {};
   await page.getByText("Você está no").first().waitFor({ timeout: 30000 });
   await page.waitForTimeout(1500);
@@ -133,7 +133,7 @@ async function lerHotel(page, h) {
   let disponibilidade = null, periodo = null, propriedade = null;
   try {
     const respDisp = page.waitForResponse((r) => /Availability\/\d+\/roomtypes/.test(r.url()) && r.ok(), { timeout: 60000 });
-    await page.goto(`${BASE}/availability-grid`);
+    await page.goto(`${BASE}/availability-grid`, { waitUntil: "domcontentloaded", timeout: 60000 });
     const r = await respDisp;
     const u = new URL(r.url());
     propriedade = Number(u.pathname.match(/Availability\/(\d+)\//)?.[1]) || null;
@@ -163,11 +163,13 @@ async function main() {
   mkdirSync(PASTA, { recursive: true });
   log(`Perfil do Chrome: ${PERFIL}`);
   const ctx = await chromium.launchPersistentContext(PERFIL, { channel: "chrome", headless: false, viewport: null });
+  // Os tutoriais do app.getdemo.com.br (versão 12.1.2612.1) nunca terminam de carregar: ficam de fora (04/12/2026)
+  await ctx.route(/getdemo.com.br/, (r) => r.abort()).catch(() => {});
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   const execucao = { em: new Date().toISOString(), modo: semEspera ? "agenda" : "manual", hoteis: [] };
   let codigo = 0;
   try {
-    await page.goto(`${BASE}/dashboard`);
+    await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForTimeout(4000);
     const precisouLogin = naTelaDeLogin(page.url());
     execucao.sessao_reaproveitada = !precisouLogin;

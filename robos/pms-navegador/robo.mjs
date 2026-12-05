@@ -27,11 +27,21 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const formataCnpj = (c) => String(c).replace(/\D/g, "").replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 
 async function rpc(nome, corpo) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${nome}`, {
-    method: "POST",
-    headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
-    body: JSON.stringify(corpo),
-  });
+  // Falha de rede ("fetch failed", comum na rede do escritório) tenta de novo até 3 vezes; resposta de erro do banco não
+  let r;
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${nome}`, {
+        method: "POST",
+        headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      });
+      break;
+    } catch (e) {
+      if (tentativa >= 3) throw new Error(`${nome}: ${e.message}${e.cause ? ` (${e.cause.code ?? e.cause.message})` : ""}`);
+      await espera(3000 * tentativa);
+    }
+  }
   const t = await r.text();
   if (!r.ok) throw new Error(`${nome}: HTTP ${r.status} ${t.slice(0, 200)}`);
   return t ? JSON.parse(t) : null;
@@ -143,16 +153,22 @@ async function escolherHotel(page, cnpj) {
   let f = await quadroCom(page, cnpj, 3000);
   await fecharAvisos(page);
   if (!f) {
-    await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
+    // Na janela da pessoa (CDP) a página nunca é recarregada: no PMS 12.1.2612.1 recarregar perde a sessão
+    if (!CDP) await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
     await page.locator(".toolbar-profile-container").first().click({ timeout: 30000 }).catch(() => {});
     await espera(800);
     await page.evaluate(() => document.querySelector(".tenant-selection__action")?.click());
     f = await quadroCom(page, cnpj, 30000);
+    if (!f && CDP && (await quadroCom(page, { css: 'input[type="password"]' }, 2000)))
+      throw new Error("precisa de login manual: a sessão do PMS expirou; entre no PMS na janela do Chrome do robô no computador do escritório");
     if (!f) throw new Error("a lista de empresas não apareceu");
     await fecharAvisos(page);
   }
   const acessar = f.locator("div", { hasText: cnpj }).filter({ has: f.getByText("Acessar", { exact: true }) }).last()
     .getByText("Acessar", { exact: true });
+  // Ao entrar na empresa o PMS abre a Home e pede o painel: guarda essa resposta para o lerHotel (sem recarregar)
+  page.__painel = page.waitForResponse((r) => /reservationReport\/propertydashboard/.test(r.url()) && r.ok(), { timeout: 90000 });
+  page.__painel.catch(() => {});
   try {
     await acessar.click({ timeout: 30000 });
   } catch (e) {
@@ -218,9 +234,25 @@ function juntarDisponibilidade(respostas, inicio) {
 
 async function lerHotel(page, h, ctx) {
   // Painel: a resposta que o próprio PMS recebe ao abrir a Home (e o token dessa chamada, só na memória)
-  const resp = page.waitForResponse((r) => /reservationReport\/propertydashboard/.test(r.url()) && r.ok(), { timeout: 90000 });
-  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
-  const r = await resp;
+  let r;
+  if (CDP) {
+    // Se a empresa escolhida já era a aberta, o PMS não volta à Home: abre a Home pelo próprio roteador da página
+    // (o mesmo que um clique no menu faz), sem recarregar
+    r = await Promise.race([page.__painel ?? Promise.reject(new Error("sem painel")), espera(25000).then(() => null)]).catch(() => null);
+    if (!r) {
+      const resp = page.waitForResponse((x) => /reservationReport\/propertydashboard/.test(x.url()) && x.ok(), { timeout: 60000 });
+      await page.evaluate(async () => {
+        const ir = (u) => { history.pushState({}, "", u); dispatchEvent(new PopStateEvent("popstate", { state: {} })); };
+        ir("/not-found"); await new Promise((ok) => setTimeout(ok, 1500)); ir("/dashboard");
+      });
+      r = await resp;
+    }
+  } else {
+    const resp = page.waitForResponse((x) => /reservationReport\/propertydashboard/.test(x.url()) && x.ok(), { timeout: 90000 });
+    await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
+    r = await resp;
+  }
+  page.__painel = null;
   const token = r.request().headers()["authorization"];
   const o = (await r.json())?.overview ?? {};
   const painel = {
@@ -776,28 +808,58 @@ async function carregarExtras() {
   } catch (e) { log(`[extras] não carregou: ${e.message.split(/\r?\n/)[0]}`); return null; }
 }
 
+// Modo "janela da pessoa" (04/12/2026): desde a versão 12.1.2612.1 do PMS o login feito pelo robô na VPS não passa, e
+// o PMS guarda a sessão só enquanto a janela está aberta (fechar o Chrome ou recarregar a página perde o login).
+// Com CDP=http://127.0.0.1:9333 o robô roda no computador do escritório e se liga a um Chrome que fica aberto o tempo
+// todo, com perfil próprio (robos/pms-navegador/pc/abrir_chrome_pms.ps1). O login é feito por uma pessoa, na janela; o
+// robô nunca digita a senha, nunca recarrega a página e, no fim, só se desliga do Chrome (a janela continua aberta).
+// Se a sessão cair, avisa no registro e grava "precisa de login" até alguém entrar de novo.
+const CDP = process.env.CDP || "";
+const ESPERA_LOGIN_MIN = Number(process.env.ESPERA_LOGIN_MIN || 2);
+
+async function sessaoDaPessoa(page) {
+  const fim = Date.now() + ESPERA_LOGIN_MIN * 60000;
+  while (Date.now() < fim) {
+    const partes = await Promise.all(page.frames().map((f) => f.locator("body").innerText({ timeout: 3000 }).catch(() => "")));
+    const t = partes.join(" ");
+    if (/Acessar/.test(t) && /CNPJ/.test(t)) return;          // lista de empresas
+    if (/PMS SaaS/.test(t) && /Suporte/.test(t)) return;      // já dentro de uma empresa
+    await espera(3000);
+  }
+  throw new Error("precisa de login manual: a sessão do PMS caiu; entre no PMS na janela do Chrome do robô no computador do escritório");
+}
+
 async function rodada() {
   const leitura = { inicio: new Date().toISOString(), hoteis: [] };
   const extras = await carregarExtras();
   // CANAL=chrome usa o Chrome instalado (teste no Windows); na VPS vale o Chromium da imagem
   let browser;
   try {
-    browser = await chromium.launch({ headless: process.env.JANELA !== "1", channel: process.env.CANAL || undefined });
+    if (CDP) {
+      // close() de uma ligação por CDP só desliga o robô do Chrome: a janela e a sessão continuam
+      browser = await chromium.connectOverCDP(CDP, { timeout: 30000 });
+    } else {
+      browser = await chromium.launch({ headless: process.env.JANELA !== "1", channel: process.env.CANAL || undefined });
+    }
   } catch (e) {
     log(`o navegador não abriu: ${e.message.split("\n")[0]}`);
     return;
   }
   try {
     const cred = (await rpc("pms_robo_credenciais", { p_segredo: SEGREDO }))?.[0];
-    if (!cred?.usuario || !cred?.senha) throw new Error("faltam pms_usuario e pms_senha no Vault");
-    const ctx = await browser.newContext({ locale: "pt-BR", timezoneId: "America/Fortaleza", viewport: { width: 1366, height: 900 } });
+    if (!CDP && (!cred?.usuario || !cred?.senha)) throw new Error("faltam pms_usuario e pms_senha no Vault");
+    const ctx = CDP ? browser.contexts()[0] : await browser.newContext({ locale: "pt-BR", timezoneId: "America/Fortaleza", viewport: { width: 1366, height: 900 } });
     // Desde ~02/12/2026 o PMS carrega 6 quadros do app.getdemo.com.br (tours e avisos de novidades), que num navegador
     // novo, como o do robô a cada rodada, abrem por cima das telas. São só apresentação: o robô não os carrega.
     await ctx.route(/getdemo\.com\.br/, (r) => r.abort()).catch(() => {});
-    const page = await ctx.newPage();
+    let page;
+    if (CDP) {
+      page = ctx.pages().find((p) => p.url().startsWith(BASE));
+      if (!page) throw new Error("precisa de login manual: a aba do PMS não está aberta no Chrome do robô");
+    } else page = await ctx.newPage();
     try {
-      await entrar(page, cred.usuario, cred.senha);
-      log("login ok");
+      if (CDP) { await sessaoDaPessoa(page); log("sessão ok (janela da pessoa)"); }
+      else { await entrar(page, cred.usuario, cred.senha); log("login ok"); }
     } catch (e) { await guardarFalha(page, "login"); throw e; }
     const lidos = (await rpc("pms_robo_meses_lidos", { p_segredo: SEGREDO }).catch(() => [])) ?? [];
     for (const h of cred.hoteis ?? []) {
@@ -837,9 +899,11 @@ async function rodada() {
         leitura.hoteis.push({ hotel: h.id, ok: false, erro: msg });
         log(`${h.id}: falhou: ${msg}`);
         await guardarFalha(page, h.id);
+        if (msg.startsWith("precisa de login")) { leitura.erro = msg; break; }
       }
     }
-    await ctx.close();
+    if (CDP) await ctx.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {});
+    else await ctx.close();
   } catch (e) {
     leitura.erro = e.message.split("\n")[0];
     log(`rodada falhou: ${leitura.erro}`);
@@ -872,12 +936,14 @@ if (!SUPABASE_URL || !ANON || !SEGREDO) { console.error("Faltam SUPABASE_URL, SU
 log(`robô do PMS ligado (a cada ${INTERVALO_MIN} min)`);
 do {
   await rodada();
-  await passoChefWeb();
+  // No modo janela da pessoa (computador do escritório) o Chef Web e a vigia das avaliações ficam com a VPS
+  if (!CDP) await passoChefWeb();
   if (process.env.UMA_VEZ) break;
   // Intervalo variável entre as rodadas (75% a 125% do intervalo; com 30 min, entre 22 e 38 min).
   // O intervalo vem do banco a cada rodada (pms_robo_intervalo); sem resposta, vale o INTERVALO_MIN do ambiente.
+  // No modo janela da pessoa vale o INTERVALO_MIN do computador (o do banco segura a VPS, que não consegue entrar).
   let minutos = INTERVALO_MIN;
-  try { const v = Number(await rpc("pms_robo_intervalo", { p_segredo: SEGREDO })); if (v >= 10 && v <= 240) minutos = v; } catch { /* usa o do ambiente */ }
+  if (!CDP) try { const v = Number(await rpc("pms_robo_intervalo", { p_segredo: SEGREDO })); if (v >= 10 && v <= 240) minutos = v; } catch { /* usa o do ambiente */ }
   const proxima = minutos * 60000 * (0.75 + Math.random() * 0.5);
   log(`próxima rodada em ${Math.round(proxima / 60000)} min`);
   await espera(proxima);
