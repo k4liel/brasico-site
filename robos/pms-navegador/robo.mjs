@@ -190,8 +190,18 @@ async function escolherHotel(page, cnpj) {
     await acessar.click({ timeout: 15000 });
   }
   const fim = Date.now() + 60000;
+  let repetiu = false;
   while (Date.now() < fim) {
     await espera(1000);
+    // Logo depois do login, o aviso de segurança da TOTVS às vezes engole o clique em "Acessar" (05/12/2026):
+    // se a lista continua na tela depois de 15 s, fecha o aviso e clica de novo, uma vez
+    if (!repetiu && Date.now() > fim - 45000 && (await quadroCom(page, cnpj, 500))) {
+      repetiu = true;
+      await fecharAvisos(page);
+      log("[empresa] a lista continuou na tela: cliquei em Acessar de novo");
+      await acessar.click({ timeout: 15000 }).catch(() => {});
+      continue;
+    }
     if (!(await quadroCom(page, cnpj, 500))) {
       const t = await page.locator("body").innerText().catch(() => "");
       if (/PMS SaaS/.test(t) && !/Carregando/.test(t.slice(0, 30))) return;
