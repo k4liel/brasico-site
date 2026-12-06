@@ -58,8 +58,22 @@ async function baixar(page, url, token) {
   }, [url, token]);
 }
 
+// Séries de nota cadastradas no PMS do hotel (NFS-e, NFC-e…). Em 06/12/2026 a LAIF só tinha a série de NFS-e: as NFC-e
+// do PDV do restaurante não saem pelo PMS, e o download devolvia sempre um ZIP vazio (105 leituras de 01 a 06/12).
+async function seriesDoHotel(page, propriedade, token) {
+  return page.evaluate(async ([p, t]) => {
+    const r = await fetch(`https://group05.totvshospitalidade.com/pmsbilling/api/billinginvoiceproperty/${p}/getall`,
+      { headers: { Authorization: t, Accept: "application/json" } });
+    if (!r.ok) return null;
+    return ((await r.json())?.items ?? []).map((i) => String(i.billingInvoiceModeName ?? ""));
+  }, [propriedade, token]).catch(() => null);
+}
+
 async function nfcePdv({ page, h, token, rpc, segredo, log }) {
   if (!h.propriedade) return;
+  // Só baixa se o PMS tiver série de NFC-e (se um dia o hotel passar a emitir pelo PMS, a leitura volta sozinha)
+  const series = await seriesDoHotel(page, h.propriedade, token);
+  if (series && !series.some((s) => /nfc/i.test(s))) return;
   const periodos = (await rpc("pms_nfce_robo_pedir", { p_segredo: segredo, p_hotel: h.id })) ?? [];
   if (!periodos.length) return;
   const resumo = [];
