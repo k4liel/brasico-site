@@ -5,7 +5,7 @@
 // O robô nunca digita senha e nunca recarrega a página. Sem a janela aberta, abre o Chrome e registra "precisa de login".
 // Pasta: %LOCALAPPDATA%\Brasico\pms-robo (node_modules com o playwright); variáveis em %LOCALAPPDATA%\Brasico\pms-robo.env
 // (SUPABASE_URL, SUPABASE_ANON_KEY, PMS_ROBO_SEGREDO; fora do GitHub). Registro em pms-robo\rodadas.log.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -41,24 +41,41 @@ function abrirChrome() {
     "--no-first-run", "--no-default-browser-check", "https://gestaopms.totvshospitalidade.com/"], { detached: true, stdio: "ignore" }).unref();
 }
 
+// Trava de segurança: nenhuma rodada passa de 28 min pelo relógio de parede (que conta também o tempo em suspensão).
+const inicio = Date.now();
+let filho = null;
+setInterval(() => {
+  if (Date.now() - inicio > 28 * 60000) {
+    try { filho?.kill(); } catch {}
+    log("rodada passou de 28 min (computador suspenso?): encerrei"); process.exit(2);
+  }
+}, 30000).unref();
+
 try {
   if (!(await chromeAberto())) {
     abrirChrome();
     log("o Chrome do robô estava fechado: abri de novo. Entre no PMS nessa janela para as leituras voltarem.");
     await new Promise((r) => setTimeout(r, 8000));
   }
+  // Com prazo: em 05/12/2026 o computador entrou em suspensão no meio do pedido e a rodada ficou parada 18 h,
+  // segurando a tarefa (o Agendador não abre outra enquanto uma roda) e deixando a sessão do PMS expirar.
   const r = await fetch("https://api.github.com/repos/k4liel/brasico-site/contents/robos/pms-navegador/robo.mjs?ref=main",
-    { headers: { Accept: "application/vnd.github.raw", "User-Agent": "brasico-pms-robo" } });
+    { headers: { Accept: "application/vnd.github.raw", "User-Agent": "brasico-pms-robo" }, signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
   writeFileSync(join(BASE, "robo.mjs"), await r.text());
   log("rodada começou");
-  const saida = spawnSync(process.execPath, [join(BASE, "robo.mjs")], {
-    cwd: BASE, encoding: "utf8", timeout: 28 * 60000, windowsHide: true,
+  // Assíncrono, para a trava (pelo relógio de parede) poder encerrar o robô se ele parar.
+  let texto = "";
+  filho = spawn(process.execPath, [join(BASE, "robo.mjs")], {
+    cwd: BASE, windowsHide: true,
     env: { ...process.env, ...lerEnv(), CDP: `http://127.0.0.1:${PORTA}`, UMA_VEZ: "1" },
   });
-  const linhas = `${saida.stdout ?? ""}${saida.stderr ?? ""}`.trim().split(/\r?\n/).filter(Boolean);
+  filho.stdout.on("data", (d) => { texto += d; });
+  filho.stderr.on("data", (d) => { texto += d; });
+  const codigo = await new Promise((ok) => { filho.on("close", (c, sinal) => ok(c ?? sinal)); filho.on("error", (e) => ok(e.message)); });
+  const linhas = texto.trim().split(/\r?\n/).filter(Boolean);
   for (const l of linhas.slice(-60)) log(`  ${l}`);
-  log(`rodada terminou (código ${saida.status ?? saida.signal ?? saida.error?.message})`);
+  log(`rodada terminou (código ${codigo})`);
 } catch (e) {
   log(`falhou: ${e.message}`);
 }
