@@ -282,11 +282,13 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
     try { history.replaceState(null, "", `?ver=${m.codigo}`); } catch {}
   };
   const fechar = useCallback(() => {
+    // no link geral, volta ao endereço da aba da casa do menu que estava aberto
+    const casa = vendo?.casa;
     setVendo(null);
-    try { history.replaceState(null, "", window.location.pathname); } catch {}
-  }, []);
+    try { history.replaceState(null, "", window.location.pathname + (casa ? `#${chaveDe(casa)}` : "")); } catch {}
+  }, [vendo]);
 
-  // link geral: um bloco por casa, na ordem que vem do banco
+  // link geral: uma aba por casa, na ordem que vem do banco
   const casas: { casa: string; menus: MenuPublico[] }[] = [];
   for (const m of menus) {
     const c = m.casa ?? "";
@@ -295,7 +297,6 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
     else casas.push({ casa: c, menus: [m] });
   }
   const geral = casas.some((c) => c.casa);
-  const ancora = (c: string) => "casa-" + c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const nomeDe = (m: MenuPublico) => m.casa ?? nome;
 
   const cartao = (m: MenuPublico) => {
@@ -307,12 +308,13 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
           <img src={`${base}.jpg`} alt="" loading="lazy" />
         </button>
         <div className="mp-info">
-          {geral && m.casa && <span className="mp-casa-etiqueta">{m.casa}</span>}
-          <h2>{m.titulo}</h2>
-          {m.descricao && <p>{m.descricao}</p>}
-          <span className="mp-meta">
-            {[m.formato, m.paginas ? `${m.paginas} ${m.paginas > 1 ? "páginas" : "página"}` : "", `versão de ${data(m.atualizado_em)}`].filter(Boolean).join(" · ")}
-          </span>
+          <div className="mp-texto">
+            <h2>{m.titulo}</h2>
+            {m.descricao && <p>{m.descricao}</p>}
+            <span className="mp-meta">
+              {[m.formato, m.paginas ? `${m.paginas} ${m.paginas > 1 ? "páginas" : "página"}` : "", `versão de ${data(m.atualizado_em)}`].filter(Boolean).join(" · ")}
+            </span>
+          </div>
           <div className="mp-acoes">
             <a className="mp-botao forte" href={`${base}.pdf?baixar`}><Svg d={Icone.baixar} /><span>Baixar PDF</span></a>
             <button type="button" className="mp-botao" onClick={() => abrir(m)}><Svg d={Icone.ver} /><span>Ver</span></button>
@@ -329,20 +331,7 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
         <Compartilhar titulo={geral ? "Menus · todas as casas" : `Cardápios · ${nome}`} texto={geral ? "Menus · todas as casas" : `Cardápios · ${nome}`} url={urlDe()} rotulo="Compartilhar esta página" classe="mp-botao mp-botao-claro" />
       </div>
       {geral ? (
-        <>
-          <nav className="mp-casas" aria-label="Casas">
-            {casas.map((c) => <a key={c.casa} href={`#${ancora(c.casa)}`}>{c.casa}<span>{c.menus.length}</span></a>)}
-          </nav>
-          <main className="mp-geral">
-            {casas.map((c) => (
-              <section key={c.casa} id={ancora(c.casa)} className="mp-casa">
-                <h2 className="mp-casa-titulo">{c.casa}</h2>
-                <div className="mp-grade">{c.menus.map(cartao)}</div>
-              </section>
-            ))}
-            {menus.length === 0 && <p className="mp-vazio">Nenhum cardápio disponível agora.</p>}
-          </main>
-        </>
+        <AbasCasas casas={casas} cartao={cartao} vendo={vendo} />
       ) : (
         <main className="mp-grade">
           {menus.map(cartao)}
@@ -351,5 +340,121 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
       )}
       {vendo && <Visor menu={vendo} nome={nomeDe(vendo)} slug={slug} url={urlDe(vendo)} fechar={fechar} />}
     </>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Link geral (todas as casas): abas presas no topo (no celular deslizam de lado), uma casa por vez.
+// A aba fica no endereço (#pipa, #sempre-vivo...) para voltar nela; ?ver=<código> abre na aba da casa do menu.
+// ---------------------------------------------------------------------
+const chaveDe = (c: string) => c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/^cicchetti\s+/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const logoDe = (c: string) =>
+  /cicchetti/i.test(c) ? { src: "/marcas/cicchetti.png", w: 294, h: 260, comNome: false }
+  : /sempre vivo/i.test(c) ? { src: "/marcas/sempre-vivo.png", w: 166, h: 260, comNome: true }
+  : /filha da lua/i.test(c) ? { src: "/marcas/filha-da-lua.png", w: 577, h: 260, comNome: true }
+  : null;
+
+function AbasCasas({ casas, cartao, vendo }: { casas: { casa: string; menus: MenuPublico[] }[]; cartao: (m: MenuPublico) => React.ReactNode; vendo: MenuPublico | null }) {
+  const [ativa, setAtiva] = useState(casas[0]?.casa ?? "");
+  const faixa = useRef<HTMLDivElement>(null);
+  const barra = useRef<HTMLDivElement>(null);
+  const painel = useRef<HTMLDivElement>(null);
+  const abas = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  // aba inicial: a do endereço (#...) ou a do menu aberto por ?ver=
+  useEffect(() => {
+    const ler = () => {
+      const h = decodeURIComponent(window.location.hash.slice(1));
+      const pelaHash = casas.find((c) => chaveDe(c.casa) === h);
+      if (pelaHash) setAtiva(pelaHash.casa);
+    };
+    ler();
+    window.addEventListener("hashchange", ler);
+    return () => window.removeEventListener("hashchange", ler);
+  }, [casas]);
+  useEffect(() => {
+    if (vendo?.casa) setAtiva(vendo.casa);
+  }, [vendo]);
+
+  // a aba ativa sempre à vista na faixa (no celular a faixa rola de lado)
+  useEffect(() => {
+    const f = faixa.current;
+    const b = abas.current[ativa];
+    if (!f || !b) return;
+    const alvo = b.offsetLeft - (f.clientWidth - b.offsetWidth) / 2;
+    f.scrollTo({ left: Math.max(0, alvo), behavior: "smooth" });
+  }, [ativa]);
+
+  const escolher = (c: string) => {
+    setAtiva(c);
+    try { history.replaceState(null, "", `${window.location.pathname}#${chaveDe(c)}`); } catch {}
+    // se a página já passou das abas, volta ao começo da casa (logo abaixo da faixa presa)
+    const p = painel.current;
+    const alt = barra.current?.offsetHeight ?? 0;
+    if (p) {
+      const topo = p.getBoundingClientRect().top + window.scrollY - alt;
+      if (window.scrollY > topo) window.scrollTo({ top: topo, behavior: "smooth" });
+    }
+  };
+
+  // setas do teclado entre as abas
+  const teclas = (e: React.KeyboardEvent, i: number) => {
+    const n = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? casas.length - 1 : -2;
+    if (n === -2) return;
+    e.preventDefault();
+    const c = casas[(n + casas.length) % casas.length];
+    escolher(c.casa);
+    abas.current[c.casa]?.focus();
+  };
+
+  const atual = casas.find((c) => c.casa === ativa) ?? casas[0];
+  if (!atual) return <main className="mp-grade"><p className="mp-vazio">Nenhum cardápio disponível agora.</p></main>;
+  const logo = logoDe(atual.casa);
+  const recente = atual.menus.reduce((m, x) => (x.atualizado_em > m ? x.atualizado_em : m), "");
+
+  return (
+    <div className="mp-geral">
+      <div className="mp-abas-barra" ref={barra}>
+        <div className="mp-abas" role="tablist" aria-label="Casas" ref={faixa}>
+          {casas.map((c, i) => {
+            const on = c.casa === atual.casa;
+            return (
+              <button
+                key={c.casa}
+                ref={(el) => { abas.current[c.casa] = el; }}
+                type="button"
+                role="tab"
+                id={`aba-${chaveDe(c.casa)}`}
+                aria-selected={on}
+                aria-controls="mp-painel"
+                tabIndex={on ? 0 : -1}
+                className={`mp-aba${on ? " on" : ""}`}
+                onClick={() => escolher(c.casa)}
+                onKeyDown={(e) => teclas(e, i)}
+              >
+                {/* no celular a aba mostra só o lugar ("Pipa", "Ponta Negra"): cabem mais abas na tela */}
+                <span>{/^cicchetti\s/i.test(c.casa) ? <><i className="mp-aba-pre">Cicchetti </i>{c.casa.replace(/^cicchetti\s+/i, "")}</> : c.casa}</span>
+                <b>{c.menus.length}</b>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <section key={atual.casa} id="mp-painel" className="mp-painel" role="tabpanel" aria-labelledby={`aba-${chaveDe(atual.casa)}`} ref={painel}>
+        <header className="mp-painel-cab">
+          {logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className={`mp-painel-logo${logo.w > logo.h * 1.6 ? " largo" : ""}`} src={logo.src} alt={logo.comNome ? atual.casa : ""} width={logo.w} height={logo.h} />
+          )}
+          <h2 className={logo?.comNome ? "mp-oculto" : undefined}>{atual.casa}</h2>
+          <span>
+            {atual.menus.length} {atual.menus.length > 1 ? "cardápios" : "cardápio"}
+            {recente && ` · atualizado em ${data(recente)}`}
+          </span>
+        </header>
+        <div className="mp-grade">{atual.menus.map(cartao)}</div>
+      </section>
+    </div>
   );
 }
