@@ -6,6 +6,8 @@ import { createClient } from "@supabase/supabase-js";
 // Página pública dos cardápios de uma casa (22/11/2026, pedido do dono: "uma página que fique aberta para
 // qualquer um que tiver o link baixar ... sempre atualizado", para o grupo da casa e o marketing).
 // Sem login; mostra só os PDFs ativos (cardapios_publicos). O link e cada PDF têm endereço fixo.
+// Link geral (07/12/2026, pedido do dono, para o marketing): o mesmo endereço /menus/<código> com os menus
+// de todas as casas (cardapios_link_geral + cardapios_casas), separados por casa (`geral` = true).
 
 // A página fica guardada pronta na Vercel e é relida do banco no máximo a cada minuto (25/11/2026: o banco
 // fica sobrecarregado algumas manhãs e a página caía junto). Se a releitura falhar, a Vercel continua
@@ -15,7 +17,7 @@ export async function generateStaticParams() {
   return [];
 }
 
-type Dados = { nome: string; menus: MenuPublico[] };
+type Dados = { nome: string; geral?: boolean; menus: MenuPublico[] };
 
 const BASE = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "brasico.vercel.app"}`;
 
@@ -36,8 +38,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const d = await ler(slug);
   const base = BASE;
-  const titulo = d ? `Cardápios · ${d.nome}` : "Cardápios";
-  const descricao = d ? `Baixe os cardápios do ${d.nome} em PDF, sempre na versão atual.` : "Cardápios em PDF.";
+  const titulo = d?.geral ? "Menus · todas as casas" : d ? `Cardápios · ${d.nome}` : "Cardápios";
+  const descricao = d?.geral ? "Os menus de todas as casas em PDF, sempre na versão atual." : d ? `Baixe os cardápios do ${d.nome} em PDF, sempre na versão atual.` : "Cardápios em PDF.";
+  // o link geral junta casas de marcas diferentes: sem o selo CCHT (fica o ícone padrão do site)
+  if (d?.geral) {
+    return {
+      metadataBase: new URL(base), title: titulo, description: descricao, robots: { index: false, follow: false }, referrer: "no-referrer",
+      openGraph: { type: "website", url: `${base}/menus/${slug}`, title: titulo, description: descricao, locale: "pt_BR" },
+    };
+  }
   const selo = { url: `${base}/marcas/ccht-selo.png`, width: 1024, height: 1024, alt: "CCHT", type: "image/png" };
   return {
     metadataBase: new URL(base),
@@ -65,7 +74,7 @@ export default async function MenusPublicosPage({ params }: { params: Promise<{ 
   const d = await ler(slug);
   if (!d) notFound();
   const recente = d.menus.reduce((m, x) => (x.atualizado_em > m ? x.atualizado_em : m), "");
-  const cicchetti = /cicchetti/i.test(d.nome);
+  const cicchetti = !d.geral && /cicchetti/i.test(d.nome);
 
   return (
     <div className="mp">
@@ -73,8 +82,8 @@ export default async function MenusPublicosPage({ params }: { params: Promise<{ 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {cicchetti && <img className="mp-logo" src="/marcas/cicchetti.png" alt="Cicchetti" width={147} height={130} />}
         <span className="mp-olho">{d.nome}</span>
-        <h1>Cardápios</h1>
-        <p>Veja, baixe ou compartilhe cada cardápio. Este endereço é sempre o mesmo: quando um cardápio muda, o arquivo daqui já é o novo.</p>
+        <h1>{d.geral ? "Menus" : "Cardápios"}</h1>
+        <p>{d.geral ? "Os menus de todas as casas num lugar só. " : ""}Veja, baixe ou compartilhe cada cardápio. Este endereço é sempre o mesmo: quando um cardápio muda, o arquivo daqui já é o novo.</p>
         {recente && <span className="mp-atual">Atualizado em {data(recente)}</span>}
       </header>
 

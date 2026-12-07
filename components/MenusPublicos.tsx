@@ -9,7 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // quiser); no computador, sem esse menu, oferece WhatsApp e Copiar link. O link compartilhado de um
 // cardápio é a página com ?ver=<código>, que já abre a janela daquele cardápio (e mostra a prévia CCHT).
 
-export type MenuPublico = { codigo: string; titulo: string; descricao: string; formato: string; paginas: number | null; atualizado_em: string };
+// `casa`: só no link geral (todas as casas), que mostra os cardápios separados por casa
+export type MenuPublico = { codigo: string; titulo: string; descricao: string; formato: string; paginas: number | null; atualizado_em: string; casa?: string };
 
 const data = (s: string) => new Date(s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Fortaleza" });
 
@@ -285,38 +286,70 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
     try { history.replaceState(null, "", window.location.pathname); } catch {}
   }, []);
 
+  // link geral: um bloco por casa, na ordem que vem do banco
+  const casas: { casa: string; menus: MenuPublico[] }[] = [];
+  for (const m of menus) {
+    const c = m.casa ?? "";
+    const g = casas.find((x) => x.casa === c);
+    if (g) g.menus.push(m);
+    else casas.push({ casa: c, menus: [m] });
+  }
+  const geral = casas.some((c) => c.casa);
+  const ancora = (c: string) => "casa-" + c.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const nomeDe = (m: MenuPublico) => m.casa ?? nome;
+
+  const cartao = (m: MenuPublico) => {
+    const base = `/api/menus/${slug}/${m.codigo}`;
+    return (
+      <article key={m.codigo} className="mp-cartao">
+        <button type="button" className="mp-capa" onClick={() => abrir(m)} aria-label={`Ver ${m.titulo}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`${base}.jpg`} alt="" loading="lazy" />
+        </button>
+        <div className="mp-info">
+          {geral && m.casa && <span className="mp-casa-etiqueta">{m.casa}</span>}
+          <h2>{m.titulo}</h2>
+          {m.descricao && <p>{m.descricao}</p>}
+          <span className="mp-meta">
+            {[m.formato, m.paginas ? `${m.paginas} ${m.paginas > 1 ? "páginas" : "página"}` : "", `versão de ${data(m.atualizado_em)}`].filter(Boolean).join(" · ")}
+          </span>
+          <div className="mp-acoes">
+            <a className="mp-botao forte" href={`${base}.pdf?baixar`}><Svg d={Icone.baixar} /><span>Baixar PDF</span></a>
+            <button type="button" className="mp-botao" onClick={() => abrir(m)}><Svg d={Icone.ver} /><span>Ver</span></button>
+            <Compartilhar titulo={`Cardápio ${m.titulo} · ${nomeDe(m)}`} texto={`Cardápio ${m.titulo} · ${nomeDe(m)}`} url={urlDe(m)} />
+          </div>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <>
       <div className="mp-compartilhar-pagina">
-        <Compartilhar titulo={`Cardápios · ${nome}`} texto={`Cardápios · ${nome}`} url={urlDe()} rotulo="Compartilhar esta página" classe="mp-botao mp-botao-claro" />
+        <Compartilhar titulo={geral ? "Menus · todas as casas" : `Cardápios · ${nome}`} texto={geral ? "Menus · todas as casas" : `Cardápios · ${nome}`} url={urlDe()} rotulo="Compartilhar esta página" classe="mp-botao mp-botao-claro" />
       </div>
-      <main className="mp-grade">
-        {menus.map((m) => {
-          const base = `/api/menus/${slug}/${m.codigo}`;
-          return (
-            <article key={m.codigo} className="mp-cartao">
-              <button type="button" className="mp-capa" onClick={() => abrir(m)} aria-label={`Ver ${m.titulo}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`${base}.jpg`} alt="" loading="lazy" />
-              </button>
-              <div className="mp-info">
-                <h2>{m.titulo}</h2>
-                {m.descricao && <p>{m.descricao}</p>}
-                <span className="mp-meta">
-                  {[m.formato, m.paginas ? `${m.paginas} ${m.paginas > 1 ? "páginas" : "página"}` : "", `versão de ${data(m.atualizado_em)}`].filter(Boolean).join(" · ")}
-                </span>
-                <div className="mp-acoes">
-                  <a className="mp-botao forte" href={`${base}.pdf?baixar`}><Svg d={Icone.baixar} /><span>Baixar PDF</span></a>
-                  <button type="button" className="mp-botao" onClick={() => abrir(m)}><Svg d={Icone.ver} /><span>Ver</span></button>
-                  <Compartilhar titulo={`Cardápio ${m.titulo} · ${nome}`} texto={`Cardápio ${m.titulo} · ${nome}`} url={urlDe(m)} />
-                </div>
-              </div>
-            </article>
-          );
-        })}
-        {menus.length === 0 && <p className="mp-vazio">Nenhum cardápio disponível agora.</p>}
-      </main>
-      {vendo && <Visor menu={vendo} nome={nome} slug={slug} url={urlDe(vendo)} fechar={fechar} />}
+      {geral ? (
+        <>
+          <nav className="mp-casas" aria-label="Casas">
+            {casas.map((c) => <a key={c.casa} href={`#${ancora(c.casa)}`}>{c.casa}<span>{c.menus.length}</span></a>)}
+          </nav>
+          <main className="mp-geral">
+            {casas.map((c) => (
+              <section key={c.casa} id={ancora(c.casa)} className="mp-casa">
+                <h2 className="mp-casa-titulo">{c.casa}</h2>
+                <div className="mp-grade">{c.menus.map(cartao)}</div>
+              </section>
+            ))}
+            {menus.length === 0 && <p className="mp-vazio">Nenhum cardápio disponível agora.</p>}
+          </main>
+        </>
+      ) : (
+        <main className="mp-grade">
+          {menus.map(cartao)}
+          {menus.length === 0 && <p className="mp-vazio">Nenhum cardápio disponível agora.</p>}
+        </main>
+      )}
+      {vendo && <Visor menu={vendo} nome={nomeDe(vendo)} slug={slug} url={urlDe(vendo)} fechar={fechar} />}
     </>
   );
 }
