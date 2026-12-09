@@ -31,16 +31,18 @@ Deno.serve(async (req) => {
   const quem = (await doUsuario.auth.getUser()).data.user?.id ?? null;
   const { data: papel } = await doUsuario.rpc("operacao_papel", { p_user: quem });
   if (papel !== "socio") return responder({ erro: "Só os sócios dão acesso à área de Compras." }, 403);
-  // quem só vê a página Usuários não cria logins (supabase/acessos_revisao.sql)
-  const { data: edita } = await admin.rpc("acesso_edita", { p_user: quem, p_area: "usuarios" });
-  if (!edita) return responder({ erro: "Seu acesso à página Usuários é só para ver." }, 403);
-
   const corpo = await req.json().catch(() => ({}));
   const pessoaId = String(corpo.pessoa ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(pessoaId)) return responder({ erro: "Pessoa inválida." }, 400);
 
-  const { data: pessoa } = await admin.from("operacao_pessoas").select("id,nome,email,user_id,ativo").eq("id", pessoaId).maybeSingle();
+  const { data: pessoa } = await admin.from("operacao_pessoas").select("id,nome,email,user_id,ativo,papel").eq("id", pessoaId).maybeSingle();
   if (!pessoa || !pessoa.ativo) return responder({ erro: "Pessoa não encontrada." }, 404);
+
+  // quem só vê a página Usuários não cria logins (supabase/acessos_revisao.sql); quem edita a Câmara fria
+  // cria o login só da equipe da câmara (papel estoque; supabase/acessos_camara_fria.sql)
+  const { data: edita } = await admin.rpc("acesso_edita", { p_user: quem, p_area: "usuarios" });
+  const { data: editaCamara } = await admin.rpc("acesso_edita", { p_user: quem, p_area: "camara_fria" });
+  if (!edita && !(editaCamara && pessoa.papel === "estoque")) return responder({ erro: "Seu acesso à página Usuários é só para ver." }, 403);
   if (!pessoa.email) return responder({ erro: `Cadastre o e-mail de ${pessoa.nome} antes de dar acesso.` }, 400);
   if (pessoa.user_id) return responder({ ok: true, ja_tinha: true, nome: pessoa.nome });
 

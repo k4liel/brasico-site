@@ -47,3 +47,30 @@ $function$;
 
 -- 4. Camila: Câmara fria = editar (o resto continua igual). Fica no histórico de acessos.
 -- (aplicado pelo id do login dela; o id não vai para o GitHub)
+
+-- 5. "Quem registra" da página da Câmara fria (09/12/2026, pedido do dono: Camila e Lukasz fazem tudo na página).
+-- O cadastro de pessoas (operacao_pessoas) é da área Usuários; quem edita a Câmara fria pode, pela página,
+-- marcar quem registra (registra_estoque) e incluir/mudar só a equipe da câmara (papel estoque).
+-- O login dela é criado pela Edge Function operacao-convidar, que aceita o mesmo (só papel estoque).
+create or replace function public.operacao_pessoas_guarda()
+ returns trigger
+ language plpgsql
+ security definer
+ set search_path to 'public'
+as $function$
+begin
+  if public.acesso_pode_editar('usuarios') then return coalesce(new, old); end if;
+  if tg_op <> 'DELETE' and public.acesso_pode_editar('camara_fria') and (
+       (tg_op = 'INSERT' and new.papel = 'estoque')
+    or (tg_op = 'UPDATE' and (
+         (to_jsonb(new) - 'registra_estoque') = (to_jsonb(old) - 'registra_estoque')
+         or (old.papel = 'estoque' and new.papel = 'estoque')))) then
+    return new;
+  end if;
+  raise exception 'Você só tem acesso para ver esta área (usuarios). Peça a um administrador para liberar a edição.'
+    using errcode = '42501';
+end $function$;
+
+drop trigger acesso_guarda on public.operacao_pessoas;
+create trigger acesso_guarda before insert or delete or update on public.operacao_pessoas
+  for each row execute function public.operacao_pessoas_guarda();
