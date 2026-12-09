@@ -21,7 +21,7 @@ type Tipo = "entrada" | "saida" | "contagem";
 
 const DESTINOS: Record<string, string> = { cicchetti_centro: "Cicchetti Centro", sempre_vivo: "Sempre Vivo", filha_da_lua: "Filha da Lua", midway: "Cicchetti Midway", outro: "Outro" };
 const TIPOS: Record<Tipo, string> = { entrada: "Entrada", saida: "Saída", contagem: "Contagem" };
-const ORIGENS: Record<string, string> = { tela: "pela tela", grupo: "pedido do grupo", projeto: "contagem do projeto", producao: "da produção" };
+const ORIGENS: Record<string, string> = { tela: "pela tela", grupo: "pedido do grupo", projeto: "contagem do projeto", producao: "da produção", conector: "pelo Claude" };
 // Grupos da câmara pela ordem do cadastro (10 massas, 20 carnes e peixes, 30 molhos, 40 pães)
 const GRUPOS = [{ nome: "Massas", ate: 20 }, { nome: "Carnes e peixes", ate: 30 }, { nome: "Molhos e bases", ate: 40 }, { nome: "Pães", ate: 1000 }];
 const LOGO = 7; // dias: "vence logo"
