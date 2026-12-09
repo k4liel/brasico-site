@@ -48,7 +48,11 @@ const casa = (d: Divida, f: Filtro) =>
   (!f.orgao || d.orgao === f.orgao) && (!f.cnpj || d.cnpj === f.cnpj) && (!f.categoria || d.categoria === f.categoria) &&
   (!f.situacao || d.situacao === f.situacao) && (!f.ano || anoDe(d) === f.ano) && (!f.sensivel || d.sensivel);
 
-export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]; empresas: Empresa[] }) {
+// rotulo: "Total devido pelo grupo" (aba Grupo) ou "Total devido por este CNPJ" (aba de uma empresa, umCnpj: sem a
+// tabela empresa × órgão). irPara: clicar no nome da empresa na tabela leva à aba daquele CNPJ.
+export default function PainelDividas({ dividas, empresas, rotulo = "Total devido pelo grupo", umCnpj = false, irPara }: {
+  dividas: Divida[]; empresas: Empresa[]; rotulo?: string; umCnpj?: boolean; irPara?: (cnpj: string) => void;
+}) {
   const [filtro, setFiltro] = useState<Filtro | null>(null);
   const [dica, setDica] = useState<Dica>(null);
   const nome = (cnpj: string) => empresas.find((e) => e.cnpj === cnpj)?.apelido ?? cnpj;
@@ -111,7 +115,7 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
       {/* ===== Faixa principal: o total e onde ele está ===== */}
       <div className="dv-faixa">
         <div className="dv-resumo">
-          <p className="dv-resumo-rotulo">Total devido pelo grupo</p>
+          <p className="dv-resumo-rotulo">{rotulo}</p>
           <button className="dv-heroi" onClick={() => abrir({})} aria-label={`Total devido: ${reais(total)}. Ver todos os lançamentos`}>
             <span className="dv-moeda">R$</span>{total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </button>
@@ -138,6 +142,7 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
         </div>
 
         <div className="dv-onde">
+          {!umCnpj && <>
           <p className="dv-resumo-rotulo">Por órgão</p>
           <div className="dv-orgaos-barra" role="img" aria-label="Divisão por órgão">
             {porOrgao.filter((x) => x.v > 0).map((x) => (
@@ -154,6 +159,7 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
             ))}
           </div>
 
+          </>}
           <p className="dv-resumo-rotulo dv-onde-titulo">Onde está a dívida</p>
           <ol className="dv-ranking">
             {principais.map((x) => (
@@ -176,8 +182,8 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
       </div>
 
       {/* ===== Empresa × órgão (calor) ===== */}
-      <div className="dv-linha">
-        <div className="dv-painel dv-painel-largo">
+      {(!umCnpj || sensiveis.length > 0) && <div className="dv-linha">
+        {!umCnpj && <div className="dv-painel dv-painel-largo">
           <div className="dv-painel-topo">
             <h3>Quem deve a quem</h3>
             <span>Quanto mais forte a cor, maior a dívida</span>
@@ -192,7 +198,7 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
                   const da = dividas.filter((d) => d.cnpj === c);
                   return (
                     <tr key={c}>
-                      <th scope="row"><button onClick={() => abrir({ cnpj: c })}>{nome(c)}</button></th>
+                      <th scope="row"><button onClick={() => (irPara ? irPara(c) : abrir({ cnpj: c }))} title={irPara ? "Abrir a aba deste CNPJ" : undefined}>{nome(c)}</button></th>
                       {ORGAOS.map((o) => {
                         const l = da.filter((d) => d.orgao === o);
                         const v = soma(l);
@@ -218,9 +224,9 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
               </tfoot>
             </table>
           </div>
-        </div>
+        </div>}
 
-        <div className="dv-painel">
+        {sensiveis.length > 0 && <div className="dv-painel">
           <div className="dv-painel-topo"><h3>Dinheiro de terceiros</h3></div>
           <button className="dv-terceiros" onClick={() => abrir({ sensivel: true })}>
             <span className="dv-terceiros-valor">{reais(soma(sensiveis))}</span>
@@ -231,8 +237,8 @@ export default function PainelDividas({ dividas, empresas }: { dividas: Divida[]
               <li key={x.c}><button onClick={() => abrir({ sensivel: true, categoria: x.c })}><span>{x.c}</span><b>{reais(x.v)}</b></button></li>
             ))}
           </ul>
-        </div>
-      </div>
+        </div>}
+      </div>}
 
       {/* ===== Idade da dívida ===== */}
       <div className="dv-painel">

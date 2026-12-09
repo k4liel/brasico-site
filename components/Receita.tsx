@@ -5,10 +5,13 @@ import { createClient } from "@/lib/supabase/client";
 import { lerSitfis, type Sitfis } from "@/lib/receita/sitfis";
 import Topo from "./Topo";
 import Gaveta from "./Gaveta";
-import PainelDividas, { type Divida } from "./PainelDividas";
+import PainelDividas, { type Divida, ORGAOS, SITUACOES } from "./PainelDividas";
 import { Acervo, type Capitulo, type Fonte, SITUACAO_FONTE } from "./ReceitaGuia";
 
 // Fiscal do grupo numa tela só: o que pede atenção, as inscrições do grupo e o detalhe de cada uma num painel ao lado.
+// Desde 08/12/2026 (prévia C escolhida pelo dono: "separar por CNPJ, pra vermos o que cada um deve separadamente") o
+// topo tem um seletor: "Todas juntas" (a visão do grupo de antes) e uma aba por CNPJ com dívida ou aviso (FocoEmpresa,
+// no fim do arquivo), lembrada no endereço (?cnpj=). CSS no bloco "Fiscal · uma empresa por vez" (fxf-*) de globals.css.
 // Empresas desligadas (fiscal_empresas.desligada_em) ficam fora de tudo, num bloco recolhido no fim.
 // Dados: cadastro público de todos os CNPJs (fiscal_empresas, BrasilAPI) e, para quem tem contrato do SERPRO
 // (Integra Contador), situação fiscal, caixa postal, pagamentos, DCTFWeb, MIT, Simples e parcelamentos
@@ -133,6 +136,8 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
   const [aviso, setAviso] = useState("");
   const [confirmar, setConfirmar] = useState<Confirmar | null>(null);
   const [aoVivo, setAoVivo] = useState(false);
+  // Aba do topo: "grupo" (todas juntas) ou o CNPJ escolhido, lembrada no endereço (?cnpj=)
+  const [foco, setFoco] = useState("grupo");
 
   useEffect(() => {
     (async () => {
@@ -230,6 +235,17 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
     const c = new URLSearchParams(window.location.search).get("empresa");
     if (c) setAberta(c);
   }, []);
+  useEffect(() => {
+    const c = new URLSearchParams(window.location.search).get("cnpj");
+    if (c) setFoco(c);
+  }, []);
+  function irPara(cnpj: string) {
+    setFoco(cnpj);
+    const u = new URL(window.location.href);
+    if (cnpj === "grupo") u.searchParams.delete("cnpj"); else u.searchParams.set("cnpj", cnpj);
+    window.history.replaceState(null, "", u.toString());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   function abrir(cnpj: string | null, novaAba = "resumo") {
     setAberta(cnpj);
     setAba(novaAba);
@@ -463,6 +479,16 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
   const totalDebitos = [...leituras.values()].reduce((s, l) => s + (l.sit?.totalDebitos ?? 0), 0);
   const certVencidas = [...leituras.values()].filter((l) => l.sit?.certidao?.vencida).length;
   const naoLidasTotal = [...leituras.values()].reduce((s, l) => s + l.naoLidas.length, 0);
+  // Abas do topo: cada CNPJ com dívida, aviso ou leitura da Receita, do que mais deve para o que menos deve
+  const somaDe = (cnpj: string) => dividas.filter((d) => d.cnpj === cnpj).reduce((s, d) => s + (d.total ?? 0), 0);
+  const abasCnpj = empresas
+    .filter((e) => dividas.some((d) => d.cnpj === e.cnpj) || alertas.some((a) => a.empresa === e.cnpj) || (ligadas.has(e.raiz) && e.cnpj.slice(8, 12) === "0001"))
+    .map((e) => ({ e, total: somaDe(e.cnpj), pontos: alertas.filter((a) => a.empresa === e.cnpj), graves: alertas.filter((a) => a.empresa === e.cnpj && a.nivel === "erro").length }))
+    .sort((a, b) => b.total - a.total);
+  // A leitura da Receita é por raiz e vale para a matriz (os federais das filiais são apurados nela)
+  const e2l = (e: FiscalEmpresa) => (e.cnpj.slice(8, 12) === "0001" ? leituras.get(e.raiz) ?? null : null);
+  const totalGrupo = dividas.reduce((s, d) => s + (d.total ?? 0), 0);
+  const focoAba = abasCnpj.find((x) => x.e.cnpj === foco) ?? null;
 
   return (
     <div className="pagina">
@@ -490,7 +516,31 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
           <div className="es-esqueleto" aria-hidden="true"><i /><i /><i /></div>
         ) : (
           <>
-            <PainelDividas dividas={dividas} empresas={empresas} />
+            {/* Abas do topo: todas juntas ou um CNPJ por vez */}
+            <nav className="fxf-abas" aria-label="Escolher a empresa">
+              <button className={!focoAba ? "on" : ""} aria-current={!focoAba ? "page" : undefined} onClick={() => irPara("grupo")}>
+                <strong>Todas juntas</strong><small>{plural(abasCnpj.length, "CNPJ", "CNPJs")} do grupo</small>
+                <span className="fxf-aba-valor">{reaisCurto(totalGrupo)}</span>
+                <span className="fxf-aba-pe">{alertas.length > 0 && <span className="fxf-pill erro">{plural(alertas.length, "ponto", "pontos")}</span>}</span>
+              </button>
+              {abasCnpj.map(({ e, total, pontos, graves }) => (
+                <button key={e.cnpj} className={focoAba?.e.cnpj === e.cnpj ? "on" : ""} aria-current={focoAba?.e.cnpj === e.cnpj ? "page" : undefined} onClick={() => irPara(e.cnpj)}>
+                  <strong>{e.apelido}</strong><small>{e.papel}</small>
+                  <span className="fxf-aba-valor">{total ? reaisCurto(total) : "nada devido"}</span>
+                  <span className="fxf-aba-pe">
+                    {pontos.length > 0 && <span className={graves ? "fxf-pill erro" : "fxf-pill atencao"}>{plural(pontos.length, "ponto", "pontos")}</span>}
+                    {e.situacao && e.situacao !== "ATIVA" && <span className="fxf-pill">{e.situacao.toLowerCase()}</span>}
+                  </span>
+                </button>
+              ))}
+            </nav>
+
+            {focoAba ? (
+              <FocoEmpresa e={focoAba.e} l={e2l(focoAba.e)} ligada={ligadas.has(focoAba.e.raiz)}
+                dividas={dividas.filter((d) => d.cnpj === focoAba.e.cnpj)} alertas={focoAba.pontos} empresas={empresas}
+                abrir={abrir} />
+            ) : (<>
+            <PainelDividas dividas={dividas} empresas={empresas} irPara={irPara} />
 
             {/* Números do grupo, num relance */}
             <div className="fx-numeros">
@@ -616,6 +666,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
                 ))}
               </div>
             </section>
+            </>)}
           </>
         )}
 
@@ -655,6 +706,126 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Um CNPJ por vez (aba do topo): cabeçalho, um cartão por órgão, o que fazer primeiro, próximos vencimentos,
+// a Receita (só a matriz: os federais das filiais são apurados nela) e o painel de dívidas só deste CNPJ.
+// ---------------------------------------------------------------------
+const NOME_ORGAO: Record<string, string> = { "Receita Federal": "Receita Federal", PGFN: "PGFN · dívida ativa", Estado: "Estado · SEFAZ-RN", Prefeitura: "Prefeitura", FGTS: "FGTS" };
+const COR_ORGAO_FOCO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)", Estado: "var(--dv-5)" };
+function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir }: {
+  e: FiscalEmpresa; l: Leitura | null; ligada: boolean; dividas: Divida[]; alertas: Alerta[]; empresas: FiscalEmpresa[];
+  abrir: (cnpj: string | null, aba?: string) => void;
+}) {
+  const hoje = hojeSP();
+  const matriz = e.cnpj.slice(8, 12) === "0001";
+  const total = dividas.reduce((s, d) => s + (d.total ?? 0), 0);
+  const filial = !matriz ? empresas.find((x) => x.raiz === e.raiz && x.cnpj.slice(8, 12) === "0001") : null;
+  const certidao = l?.sit?.certidao ?? null;
+  const vencimentos = dividas.filter((d) => d.situacao === "a_vencer" && d.vencimento).sort((a, b) => (a.vencimento ?? "").localeCompare(b.vencimento ?? "")).slice(0, 6);
+  const regime = e.simples ? "Simples Nacional" : e.regime ? e.regime.charAt(0) + e.regime.slice(1).toLowerCase() : null;
+
+  return (
+    <div className="fxf">
+      <header className="fxf-cabeca">
+        <div>
+          <span className="es-sobre">{e.apelido}{regime ? ` · ${regime}` : ""}</span>
+          <h2>{e.papel}</h2>
+          <p className="muted">{cnpjFmt(e.cnpj)}{e.municipio ? ` · ${e.municipio.toLowerCase()}` : ""}{e.unidades ? ` · ${e.unidades}` : ""}</p>
+        </div>
+        <div className="fxf-selos">
+          {e.situacao && e.situacao !== "ATIVA" && <span className="fxf-pill">inscrição {e.situacao.toLowerCase()}</span>}
+          {certidao && <span className={certidao.vencida ? "fxf-pill erro" : "fxf-pill ok"}>{certidao.vencida ? `Certidão federal vencida desde ${dia(certidao.validade)}` : `Certidão federal até ${dia(certidao.validade)}`}</span>}
+          <button className="ghost small" onClick={() => abrir(e.cnpj, matriz && ligada ? "resumo" : "cadastro")}>
+            {matriz && ligada ? "Declarações, caixa postal e pagamentos ›" : "Cadastro e notas fiscais ›"}
+          </button>
+        </div>
+      </header>
+      {filial && <p className="fxf-nota">Filial: os impostos federais (Receita e PGFN) são apurados e cobrados na matriz, {filial.papel}. Aqui ficam o Estado, a prefeitura e o FGTS deste CNPJ.</p>}
+      {e.observacao && !matriz && <p className="fxf-nota">{e.observacao}</p>}
+
+      {/* Um cartão por órgão: quanto deve, em que situação e de quando é a leitura */}
+      <div className="fxf-orgaos">
+        {ORGAOS.map((o) => {
+          const ds = dividas.filter((d) => d.orgao === o);
+          const v = ds.reduce((s, d) => s + (d.total ?? 0), 0);
+          const vivo = ds.some((d) => d.aoVivo);
+          const base = ds.map((d) => d.dataBase).sort().pop();
+          const inscr = o === "PGFN" && matriz ? (l?.inscricoesPgfn ?? []) : [];
+          const sit = SITUACOES.map((x) => ({ ...x, n: ds.filter((d) => d.situacao === x.id).length })).filter((x) => x.n);
+          const ruim = ds.some((d) => d.situacao === "vencido" || d.situacao === "parcela_atraso") || inscr.length > 0;
+          const naMatriz = !matriz && (o === "Receita Federal" || o === "PGFN");
+          return (
+            <div key={o} className={`fxf-orgao${ruim ? " ruim" : ""}`} style={{ borderTopColor: COR_ORGAO_FOCO[o] }}>
+              <span className="fxf-orgao-nome">{NOME_ORGAO[o]}</span>
+              <b className="fxf-orgao-valor">{naMatriz ? "na matriz" : v ? reais(v) : inscr.length ? plural(inscr.length, "inscrição", "inscrições") : ds.length ? "negociado" : "—"}</b>
+              <span className="fxf-orgao-sub">
+                {naMatriz ? "apurado e cobrado no CNPJ da matriz"
+                  : inscr.length ? `${inscr.filter((x) => x.ajuizada).length} já na Justiça · valores no Regularize`
+                  : sit.length ? sit.map((x) => `${x.n} ${x.nome.toLowerCase()}`).join(" · ")
+                  : "nada registrado"}
+              </span>
+              {!naMatriz && (ds.length > 0 || inscr.length > 0) && (
+                <span className="fxf-orgao-quando">{vivo && l?.sitEm ? `Receita de ${dataHora(l.sitEm)}` : base ? `lido em ${dia(base)}${diasEntre(base, hoje) > 21 ? " · desatualizado" : ""}` : ""}</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="fxf-duas">
+        <section className="fx-bloco fxf-fazer">
+          <div className="fx-bloco-cabeca"><h2>O que fazer primeiro</h2><span className="muted">{alertas.length ? plural(alertas.length, "ponto", "pontos") : "nada pendente"}</span></div>
+          {alertas.length === 0 ? <p className="es-tudo-certo">✓ Nada pendente neste CNPJ.</p> : (
+            <ul className="fx-alertas">
+              {alertas.map((x, i) => (
+                <li key={i} className={`fx-alerta-item ${x.nivel}`}>
+                  <button onClick={() => abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|dívida|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")}>
+                    <span className="fx-marca" aria-hidden="true" />
+                    <span className="fx-alerta-texto"><strong>{x.titulo}</strong><span>{x.detalhe}</span></span>
+                    <span className="fx-seta" aria-hidden="true">›</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <div className="fxf-lado">
+          {matriz && l && (
+            <section className="fx-bloco">
+              <div className="fx-bloco-cabeca"><h2>Na Receita</h2><span className="muted">{l.sitEm ? `lida ${dataHora(l.sitEm)}` : "sem relatório"}</span></div>
+              <dl className="fx-medidas fxf-medidas">
+                <div><dt>Parcelas em atraso</dt><dd className={l.parcelasAtraso ? "fx-perigo" : ""}>{l.sit ? l.parcelasAtraso : "—"}</dd></div>
+                <div><dt>Sem ler no e-CAC</dt><dd className={l.naoLidas.length ? "fx-alerta" : ""}>{l.naoLidas.length}</dd></div>
+                <div><dt>DCTFWeb entregues</dt><dd>{l.dctf.length ? `${l.dctf.filter((d) => d.entregue).length} de ${l.dctf.length}` : "—"}</dd></div>
+                <div><dt>Pago em 12 meses</dt><dd>{reaisCurto(l.pago12m)}</dd></div>
+              </dl>
+            </section>
+          )}
+          <section className="fx-bloco">
+            <div className="fx-bloco-cabeca"><h2>Próximos vencimentos</h2></div>
+            {vencimentos.length === 0 ? <p className="muted fxf-vazio">Nenhuma guia a vencer registrada.</p> : (
+              <ul className="fxf-prazos">
+                {vencimentos.map((d) => (
+                  <li key={d.id}>
+                    <span className="fxf-prazo-dia">{diaCurto(d.vencimento)}</span>
+                    <span className="fxf-prazo-txt"><strong>{d.categoria}</strong><small>{d.orgao}</small></span>
+                    <b>{reais(d.total)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {total > 0 || dividas.length > 0
+        ? <PainelDividas dividas={dividas} empresas={empresas} rotulo="Total devido por este CNPJ" umCnpj />
+        : <p className="es-tudo-certo">✓ Nenhuma dívida registrada para este CNPJ.</p>}
     </div>
   );
 }
