@@ -15,6 +15,7 @@ import { casaDoLocal, casaPorId } from "@/lib/escala/casas";
 import EscalaHistorico from "./EscalaHistorico";
 import EscalaCompensas, { prazo, type CompDados, type Compensa, type PessoaComp } from "./EscalaCompensas";
 import { ChipsLideres, EditorLideres, useLideranca } from "./EscalaLideres";
+import AbasCasas, { casaGuardada, ordenarCasas } from "./EscalaCasas";
 import { createPortal } from "react-dom";
 
 type Grupo = { id: string; nome: string; local: string; setor: string; fixo?: boolean; postos?: string[]; lideres: { pessoa_id: string; nome: string; usuario: string }[] };
@@ -240,23 +241,15 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const g of grupos) if (!m.has(g.local)) m.set(g.local, { local: g.local, pessoas: 0, lideres: [] });
     for (const p of daCasa) { const l = m.get(grupoDe.get(p.grupo_id)?.local ?? ""); if (l) l.pessoas++; }
     for (const g of grupos) for (const l of g.lideres) { const x = m.get(g.local)!; if (!x.lideres.includes(l.nome)) x.lideres.push(l.nome); }
-    // Ordem das abas (14/11/2026, pedido do dono): Cicchetti Centro, Filha da Lua, Sempre Vivo e depois as outras
-    const prioridade = (l: string) => { const i = ["cicchetti-centro", "cicchetti-ponta-negra", "filha-da-lua", "sempre-vivo"].indexOf(casaDoLocal(l)); return i < 0 ? 9 : i; };
+    // Ordem das abas e escolha guardada: as mesmas do ponto oficial (components/EscalaCasas.tsx)
     // Casa nova ainda sem ninguém (Ponta Negra) aparece pelos grupos fixos, para receber a equipe
-    return [...m.values()].filter((l) => l.pessoas > 0 || grupos.some((g) => g.fixo && g.local === l.local)).sort((a, b) => prioridade(a.local) - prioridade(b.local) || a.local.localeCompare(b.local, "pt-BR"));
+    return ordenarCasas([...m.values()].filter((l) => l.pessoas > 0 || grupos.some((g) => g.fixo && g.local === l.local)));
   }, [grupos, grupoDe, daCasa]);
-  const escolherLocal = (l: string) => {
-    setGrupo(l);
-    try { localStorage.setItem("brasico-escala-aba", l || "*"); } catch {}
-  };
   const abaPronta = useRef(false);
   useEffect(() => {
     if (abaPronta.current || locais.length < 2) return;
     abaPronta.current = true;
-    let salva: string | null = null;
-    try { salva = localStorage.getItem("brasico-escala-aba"); } catch {}
-    if (salva === "*") setGrupo(SEM_GRUPO);
-    else setGrupo(locais.some((l) => l.local === salva) ? salva! : locais[0].local);
+    setGrupo(casaGuardada(locais.map((l) => l.local)));
   }, [locais]);
   const vistas = daCasa.filter((p) => !grupo || grupoDe.get(p.grupo_id)?.local === grupo)
     .slice().sort((a, b) => (a.posicao ?? 1e6) - (b.posicao ?? 1e6) || a.nome.localeCompare(b.nome));
@@ -619,7 +612,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // ---------- Mandar para a equipe ----------
   const tituloEnvio = grupo || casaPorId(casa ?? "")?.nome || "";
   const cabecaEnvio = tituloEnvio ? `Escala · ${tituloEnvio}` : "Escala";
-  const faixa = periodo.length ? `${br(periodo[0])} a ${br(periodo[periodo.length - 1])}` : "";
+  // Visão Semana = a semana; visão Mês = o mês inteiro que está no meio da tela
+  const pdfDoMes = periodo.length !== 7;
+  const diasPdf = pdfDoMes ? diasTela : periodo;
+  const faixa = diasPdf.length ? `${br(diasPdf[0])} a ${br(diasPdf[diasPdf.length - 1])}` : "";
   // PDF de verdade (lib/escala/pdf.ts, pdf-lib): cada casa numa folha, com cores e título (09/11/2026)
   const [gerandoPdf, setGerandoPdf] = useState(false);
   // Setores que dá para imprimir sozinhos (na ordem da grade), com quantos dias planejados cada um tem na semana
@@ -631,22 +627,22 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       if (!m.has(k)) m.set(k, { local: p.local, setor: p.setor, pessoas: 0, dias: 0 });
       const x = m.get(k)!;
       x.pessoas++;
-      x.dias += periodo.filter((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo).length;
+      x.dias += diasPdf.filter((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo).length;
     }
     return [...m.values()];
-  }, [pessoas, ordemSetores, periodo, planoTela]);
+  }, [pessoas, ordemSetores, diasPdf, planoTela]);
   // so = um setor só ({local, setor}); sem = todos os setores da tela
   async function baixarPdf(so?: { local: string; setor: string }) {
     setMenuPdf(null);
     const doPdf = so ? pessoas.filter((p) => p.local === so.local && p.setor === so.setor) : pessoas;
-    if (!doPdf.some((p) => periodo.some((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo)))
-      return avisar({ nivel: "aviso", texto: so ? `Nada planejado em ${so.setor || so.local} nesta semana.` : "Nada planejado no período da tela para mandar." });
+    if (!doPdf.some((p) => diasPdf.some((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo)))
+      return avisar({ nivel: "aviso", texto: so ? `Nada planejado em ${so.setor || so.local} ${pdfDoMes ? "neste mês" : "nesta semana"}.` : "Nada planejado no período da tela para mandar." });
     setGerandoPdf(true);
     try {
       const { gerarPdfEscala } = await import("@/lib/escala/pdf");
       const nomesFeriado = new Map([...feriados].map((d) => [d, comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"]));
       const bytes = await gerarPdfEscala({
-        titulo: tituloEnvio || undefined, periodo, feriados: nomesFeriado,
+        titulo: tituloEnvio || undefined, periodo: diasPdf, feriados: nomesFeriado,
         logo: async (arquivo) => {
           const r = await fetch(`/escala/logos/${arquivo}.png`);
           return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
@@ -655,7 +651,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
         // o primeiro nome; se dois da mesma casa têm o mesmo primeiro nome, o primeiro e o último.
         linhas: ordemDaGrade(doPdf, ordemSetores).map((p) => ({
           nome: nomeNoPdf(p, doPdf), local: p.local, setor: p.setor,
-          dias: Object.fromEntries(periodo.map((d) => [d, paraEstaCasa(planoTela.get(p.chave)?.get(d))])), minutos: horasPlanejadas(p.chave),
+          dias: Object.fromEntries(diasPdf.map((d) => [d, paraEstaCasa(planoTela.get(p.chave)?.get(d))])), minutos: horasPlanejadas(p.chave),
         })),
       });
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
@@ -683,34 +679,32 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       {erro && <p className="tv-alerta">{erro}</p>}
 
       {/* Cada local numa aba (14/11/2026, pedido do dono); "Todas" fica por último. A aba escolhida fica guardada no aparelho */}
-      {locais.length > 1 && (
-        <div className="ep-abas-locais" role="tablist" aria-label="Local da escala">
-          {locais.map((l) => (
-            <button key={l.local} role="tab" aria-selected={grupo === l.local} className={grupo === l.local ? "on" : ""} onClick={() => escolherLocal(l.local)}
-              title={l.lideres.length ? `Líderes: ${l.lideres.join(", ")}` : "Sem líder"}>
-              {l.local} <span>{l.pessoas}</span>
-            </button>
-          ))}
-          <button role="tab" aria-selected={grupo === SEM_GRUPO} className={`ep-aba-todas${grupo === SEM_GRUPO ? " on" : ""}`} onClick={() => escolherLocal(SEM_GRUPO)}>
-            Todas <span>{daCasa.length}</span>
-          </button>
+      <AbasCasas casas={locais.map((l) => ({ local: l.local, pessoas: l.pessoas, dica: l.lideres.length ? `Líderes: ${l.lideres.join(", ")}` : "Sem líder" }))}
+        valor={grupo} onMudar={setGrupo} total={daCasa.length} />
+
+      {!barra && (
+        <div className="ep-ferramentas">
+          <span className="ep-ferramentas-dica">Horário do relógio e as batidas de cada dia. Passe o mouse num dia para ver o previsto e o batido.</span>
+          <div className="ep-ferramentas-dir"><span className="ep-ao-vivo"><i aria-hidden="true" />Ao vivo · atualiza a cada minuto</span></div>
         </div>
       )}
-
       {barra && (
-        <div className="ep-paleta ep-barra-acoes">
-          <span className="ep-paleta-rotulo">{soVer ? "Passe o mouse (ou toque) num dia para ver os detalhes." : "Clique num dia para escolher o que ele vira; arraste sobre vários dias para mudar todos de uma vez."}</span>
-          <div className="ep-acoes">
-            {/* Imprimir só na visão Semana (o texto para o WhatsApp saiu, pedido do dono); o Mês é só para ver (pedido do dono) */}
-            {periodo.length === 7 ? (
+        <div className="ep-ferramentas">
+          <span className="ep-ferramentas-dica">{soVer ? "Passe o mouse (ou toque) num dia para ver os detalhes." : "Clique num dia para mudar; arraste sobre vários para mudar todos de uma vez."}</span>
+          <div className="ep-ferramentas-dir">
+            {/* PDF da semana (visão Semana) ou do mês inteiro (visão Mês: o mês no meio da tela; 09/12/2026, pedido do dono) */}
+            {diasPdf.length > 0 && (
               <span className="ep-enviar" role="group" aria-label="Mandar para a equipe">
-                <button className="ghost small" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); setMenuPdf((v) => (v ? null : { x: r.left, y: r.bottom + 6 })); }} disabled={gerandoPdf} aria-expanded={!!menuPdf}
-                  title="Gera o PDF da semana para mandar no grupo: todos os setores ou um só">{gerandoPdf ? "Gerando…" : "Baixar PDF ▾"}</button>
+                <button className="ep-icone-botao" onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); setMenuPdf((v) => (v ? null : { x: r.left, y: r.bottom + 6 })); }} disabled={gerandoPdf} aria-expanded={!!menuPdf}
+                  title={pdfDoMes ? "Gera o PDF do mês inteiro: todos os setores ou um só" : "Gera o PDF da semana para mandar no grupo: todos os setores ou um só"}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
+                  {gerandoPdf ? "Gerando…" : pdfDoMes ? "PDF do mês" : "PDF da semana"}
+                </button>
                 {menuPdf && (
-                  <MenuPdf setores={setoresPdf} x={menuPdf.x} y={menuPdf.y} onFechar={() => setMenuPdf(null)} onTodos={() => baixarPdf()} onSetor={(x) => baixarPdf(x)} />
+                  <MenuPdf quando={pdfDoMes ? "neste mês" : "nesta semana"} setores={setoresPdf} x={menuPdf.x} y={menuPdf.y} onFechar={() => setMenuPdf(null)} onTodos={() => baixarPdf()} onSetor={(x) => baixarPdf(x)} />
                 )}
               </span>
-            ) : <span className="muted small">Para imprimir, use a visão Semana.</span>}
+            )}
             {comp && !soVer && (
               <EscalaCompensas supabase={supabase} dados={comp} local={grupo} onMudou={lerComp}
                 nomeDe={(c, id, nome) => pessoas.find((p) => chaveReal(p.chave) === chaveDe(c, id))?.nome ?? nomeProprio(nome)} />
@@ -805,8 +799,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 // Menu do "Baixar PDF": todos os setores da tela ou um setor só (09/11/2026, pedido do dono)
-function MenuPdf({ setores, x, y, onTodos, onSetor, onFechar }: {
-  x: number; y: number;
+function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar }: {
+  quando: string; x: number; y: number;
   setores: { local: string; setor: string; pessoas: number; dias: number }[];
   onTodos: () => void; onSetor: (x: { local: string; setor: string }) => void; onFechar: () => void;
 }) {
@@ -825,14 +819,14 @@ function MenuPdf({ setores, x, y, onTodos, onSetor, onFechar }: {
   return createPortal(
     <div ref={caixa} className="ep-menu-pdf" role="menu" aria-label="O que imprimir" style={{ left, top: y }}>
       <button role="menuitem" className="ep-menu-pdf-todos" onClick={onTodos} disabled={!comAlgo}>
-        <b>Todos os setores</b><small>{comAlgo} {comAlgo === 1 ? "setor" : "setores"} com escala nesta semana · cada casa numa folha</small>
+        <b>Todos os setores</b><small>{comAlgo} {comAlgo === 1 ? "setor" : "setores"} com escala {quando} · cada casa numa folha</small>
       </button>
       {locais.map((l) => (
         <div key={l} className="ep-menu-pdf-casa">
           {locais.length > 1 && <span>{l}</span>}
           {setores.filter((s) => s.local === l).map((s) => (
-            <button key={s.setor} role="menuitem" onClick={() => onSetor(s)} disabled={!s.dias} title={s.dias ? "" : "Nada planejado nesta semana"}>
-              <b>{s.setor || l}</b><small>{s.dias ? `${s.pessoas} ${s.pessoas === 1 ? "pessoa" : "pessoas"}` : "sem escala nesta semana"}</small>
+            <button key={s.setor} role="menuitem" onClick={() => onSetor(s)} disabled={!s.dias} title={s.dias ? "" : `Nada planejado ${quando}`}>
+              <b>{s.setor || l}</b><small>{s.dias ? `${s.pessoas} ${s.pessoas === 1 ? "pessoa" : "pessoas"}` : `sem escala ${quando}`}</small>
             </button>
           ))}
         </div>

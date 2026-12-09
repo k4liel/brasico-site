@@ -1,4 +1,5 @@
-// PDF da escala da semana (09/11/2026, pedido do dono: "profissional, com cores bem marcantes e título").
+// PDF da escala da semana ou do mês inteiro (mês: 09/12/2026, pedido do dono: "baixar o PDF do mês inteiro, profissional,
+// sem ficar cortado, no mesmo padrão"). Semana (09/11/2026, pedido do dono: "profissional, com cores bem marcantes e título").
 // Montado no navegador com pdf-lib (a mesma biblioteca da DANFE), sem a impressão do navegador: sai um arquivo
 // .pdf pronto para mandar no grupo. A4 deitado; cada casa (local) começa numa folha nova, com a logo e o título
 // nas cores da marca; cabeçalho dos dias em todas as folhas; setores em faixas; cada dia é um bloquinho colorido —
@@ -15,6 +16,9 @@ export type EntradaPdf = { titulo?: string; periodo: string[]; linhas: LinhaPdf[
 const W = 841.89, H = 595.28, M = 24;
 const LARG = W - 2 * M;
 const COL_NOME = 156, COL_HORAS = 52;
+// Mês: 28 a 31 colunas na mesma folha A4 deitada; nome mais estreito e duas colunas de totais (horas e folgas)
+const COL_NOME_MES = 118, COL_HORAS_MES = 40, COL_FOLGAS_MES = 36;
+const SEMANA_CURTA = ["D", "S", "T", "Q", "Q", "S", "S"];
 const hex = (h: string): RGB => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 const BRANCO = rgb(1, 1, 1);
 const TINTA = hex("#1d2230");
@@ -63,6 +67,8 @@ const TURNOS = [
   { nome: "Noite", ate: 24 * 60, fundo: "#d9e0ff", tinta: "#24338c", barra: "#4a5fd9" },
 ];
 const minutos = (h?: string | null) => (h && /^\d{1,2}:\d{2}/.test(h) ? Number(h.slice(0, h.indexOf(":"))) * 60 + Number(h.slice(h.indexOf(":") + 1, h.indexOf(":") + 3)) : null);
+// No mês o quadradinho é pequeno: só a sigla
+const SIGLA: Record<string, string> = { LIC: "LI" };
 const turnoDe = (d: DiaPlano) => TURNOS.find((t) => (minutos(d.entrada) ?? 0) < t.ate) ?? TURNOS[0];
 
 const SEMANA = ["DOMINGO", "SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO"];
@@ -116,12 +122,48 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const f: Fontes = { normal: await doc.embedFont(StandardFonts.Helvetica), negrito: await doc.embedFont(StandardFonts.HelveticaBold) };
   const dias = e.periodo;
-  const colDia = (LARG - COL_NOME - COL_HORAS) / dias.length;
-  const xDia = (i: number) => M + COL_NOME + i * colDia;
+  const mes = dias.length > 7;
+  const colNome = mes ? COL_NOME_MES : COL_NOME;
+  const colTotais = mes ? COL_HORAS_MES + COL_FOLGAS_MES : COL_HORAS;
+  const colDia = (LARG - colNome - colTotais) / dias.length;
+  const xDia = (i: number) => M + colNome + i * colDia;
   const faixa = dias.length ? faixaPorExtenso(dias[0], dias[dias.length - 1]) : "";
+  // Título do período: "Semana de 7 a 13 de dezembro de 2026" ou "Dezembro de 2026"
+  const mesInteiro = mes && dias.length ? (() => { const [y, m] = dias[Math.floor(dias.length / 2)].split("-").map(Number); return `${MESES[m - 1][0].toUpperCase()}${MESES[m - 1].slice(1)} de ${y}`; })() : "";
+  const tituloPeriodo = mes ? mesInteiro : `Semana de ${faixa}`;
   const agora = new Date();
   const gerada = `${agora.toLocaleDateString("pt-BR")} às ${agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
   const usados = new Set<string>();
+
+  // Quadradinho do mês: turno em tom claro com a entrada e a saída em duas linhas; folgas e ausências em cor forte
+  // com a sigla (a legenda no rodapé diz o que cada sigla é). Split: as duas jornadas viram "1ª entrada / 2ª saída"
+  // com um ponto no canto. O posto (Cozinha/Produção) não cabe no quadradinho: fica no PDF da semana.
+  const celulaMes = (p: PDFPage, dd: DiaPlano | undefined, x: number, yy: number, w: number, h: number, k: number) => {
+    if (!dd?.codigo) {
+      p.drawLine({ start: { x: x + w / 2 - 3, y: yy + h / 2 }, end: { x: x + w / 2 + 3, y: yy + h / 2 }, thickness: 0.7, color: hex("#c9cdd8") });
+      return;
+    }
+    if (dd.codigo === "T") {
+      const t = turnoDe(dd);
+      usados.add(t.nome);
+      caixa(p, x, yy, w, h, 2.5, hex(t.fundo));
+      p.drawRectangle({ x, y: yy + 2, width: 1.6, height: h - 4, color: hex(t.barra) });
+      const sp = partesSplit(dd);
+      const ent = sp ? sp.e1 : dd.entrada, sai = sp ? sp.s2 : dd.saida;
+      const tam = Math.min(6.4, (w - 2) / 3.1) * Math.max(k, 0.85);
+      if (ent && sai) {
+        texto(p, ent, x + 1, yy + h / 2 + 1.2, tam, f.negrito, hex(t.tinta), { larg: w, alinhar: "centro" });
+        texto(p, sai, x + 1, yy + h / 2 - tam - 0.2, tam, f.normal, hex(t.tinta), { larg: w, alinhar: "centro" });
+      } else texto(p, "T", x, yy + h / 2 - 2.5, 7, f.negrito, hex(t.tinta), { larg: w, alinhar: "centro" });
+      if (sp) { p.drawCircle({ x: x + w - 2, y: yy + h - 2, size: 1.1, color: hex(t.barra) }); usados.add("split"); }
+      return;
+    }
+    const c = CODIGO[dd.codigo];
+    if (!c) return;
+    usados.add(dd.codigo);
+    caixa(p, x, yy, w, h, 2.5, hex(c.cor));
+    texto(p, SIGLA[dd.codigo] ?? dd.codigo, x, yy + h / 2 - 2.6, 7.2 * Math.max(k, 0.85), f.negrito, BRANCO, { larg: w, alinhar: "centro" });
+  };
 
   // Locais na ordem da grade; casa sem nada planejado na semana não entra
   const locais = [...new Set(e.linhas.map((l) => l.local))].filter((loc) => e.linhas.some((l) => l.local === loc && dias.some((d) => l.dias[d]?.codigo)));
@@ -139,10 +181,10 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
     // Setor sem nada planejado na semana fica de fora
     const setores = [...new Set(doLocal.map((l) => l.setor))].filter((s) => doLocal.some((l) => l.setor === s && dias.some((d) => l.dias[d]?.codigo)));
     const linhas = doLocal.filter((l) => setores.includes(l.setor));
-    const altBase = linhas.some((l) => dias.some((d) => l.dias[d]?.codigo === "T" && (l.dias[d]?.posto || partesSplit(l.dias[d])))) ? 38 : 30;
+    const altBase = mes ? 24 : linhas.some((l) => dias.some((d) => l.dias[d]?.codigo === "T" && (l.dias[d]?.posto || partesSplit(l.dias[d])))) ? 38 : 30;
     // Setor nunca se corta entre folhas (15/11/2026, pedido do dono): se não cabe no resto da folha, vai inteiro
     // para a próxima; se não cabe nem numa folha inteira, as linhas ficam mais baixas (até ALT_MIN) para caber.
-    const ALT_SETOR = 20, ALT_CAB = 32, RODAPE = 40, ALT_MIN = 15;
+    const ALT_SETOR = 20, ALT_CAB = 32, RODAPE = 40, ALT_MIN = mes ? 14 : 15;
     let p!: PDFPage, y = 0, cont = false, vazia = true, altLinha = altBase;
 
     const novaFolha = () => {
@@ -165,12 +207,12 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
         // Um setor só: o setor vai no título, ao lado da casa
         const so = setores.length === 1 && setores[0] && setores[0] !== local ? setores[0] : "";
         texto(p, so ? `${local} · ${so}` : local || e.titulo || "Escala", xt + 4, topo - 44, 26, f.negrito, cor, { larg: LARG * 0.6 - (xt - M) });
-        texto(p, `Semana de ${faixa}`, W - M, topo - 24, 13, f.negrito, cor, { alinhar: "dir" });
+        texto(p, tituloPeriodo, W - M, topo - 24, 13, f.negrito, cor, { alinhar: "dir" });
         const n = linhas.length;
-        texto(p, `${n} ${n === 1 ? "pessoa" : "pessoas"} · ${setores.length} ${setores.length === 1 ? "setor" : "setores"}`, W - M, topo - 40, 9, f.normal, CINZA, { alinhar: "dir" });
+        texto(p, `${mes ? `${faixa} · ` : ""}${n} ${n === 1 ? "pessoa" : "pessoas"} · ${setores.length} ${setores.length === 1 ? "setor" : "setores"}`, W - M, topo - 40, 9, f.normal, CINZA, { alinhar: "dir" });
       } else {
         texto(p, `${local}${setores.length === 1 && setores[0] && setores[0] !== local ? ` · ${setores[0]}` : ""}  ·  continuação`, xt + 4, topo - 18, 13, f.negrito, cor);
-        texto(p, `Semana de ${faixa}`, W - M, topo - 18, 10, f.negrito, cor, { alinhar: "dir" });
+        texto(p, tituloPeriodo, W - M, topo - 18, 10, f.negrito, cor, { alinhar: "dir" });
       }
       y = topo - altLogo - 8;
       p.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 1.2, color: destaque });
@@ -182,11 +224,21 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
       dias.forEach((d, i) => {
         const fer = e.feriados.get(d);
         const x = xDia(i);
+        if (mes) {
+          // Mês: a letra do dia e o número; domingo em tom mais claro, feriado em vermelho
+          if (fer || dow(d) === 0) caixa(p, x + 1, yc + 3, colDia - 2, ALT_CAB - 6, 3, fer ? hex("#d32f2f") : misturar(cor, 0.16));
+          texto(p, SEMANA_CURTA[dow(d)], x, yc + 18, 7, f.negrito, fer ? BRANCO : misturar(cor, 0.62), { larg: colDia, alinhar: "centro" });
+          texto(p, String(Number(d.slice(8, 10))), x, yc + 7, 9.5, f.negrito, BRANCO, { larg: colDia, alinhar: "centro" });
+          return;
+        }
         if (fer || dow(d) === 0) caixa(p, x + 2, yc + 3, colDia - 4, ALT_CAB - 6, 4, fer ? hex("#d32f2f") : misturar(cor, 0.16));
         texto(p, SEMANA[dow(d)], x, yc + (fer ? 19 : 17), 8.5, f.negrito, BRANCO, { larg: colDia, alinhar: "centro", espaco: 0.4 });
         texto(p, fer ? `${br(d)} · FERIADO` : br(d), x, yc + (fer ? 8 : 7), fer ? 6.8 : 8, fer ? f.negrito : f.normal, fer ? BRANCO : misturar(cor, 0.7), { larg: colDia, alinhar: "centro" });
       });
-      texto(p, "SEMANA", M + LARG - COL_HORAS, yc + 13, 7.5, f.negrito, misturar(cor, 0.62), { larg: COL_HORAS, alinhar: "centro", espaco: 0.5 });
+      if (mes) {
+        texto(p, "HORAS", M + LARG - colTotais, yc + 13, 7, f.negrito, misturar(cor, 0.62), { larg: COL_HORAS_MES, alinhar: "centro", espaco: 0.4 });
+        texto(p, "FOLGAS", M + LARG - COL_FOLGAS_MES, yc + 13, 6.5, f.negrito, misturar(cor, 0.62), { larg: COL_FOLGAS_MES + 4, alinhar: "centro" });
+      } else texto(p, "SEMANA", M + LARG - COL_HORAS, yc + 13, 7.5, f.negrito, misturar(cor, 0.62), { larg: COL_HORAS, alinhar: "centro", espaco: 0.5 });
       y = yc - 6;
       cont = true;
       vazia = true;
@@ -222,10 +274,13 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
         p.drawLine({ start: { x: M, y }, end: { x: M + LARG, y }, thickness: 0.5, color: LINHA });
         // Nome e cargo
         const temCargo = !!l.cargo && k >= 0.6; // linha muito apertada: só o nome
-        texto(p, l.nome, M + 10, y + altLinha / 2 + (temCargo ? 1.5 : -3.5) * k, 10 * Math.max(k, 0.8), f.negrito, TINTA, { larg: COL_NOME - 14 });
-        if (temCargo) texto(p, l.cargo!, M + 10, y + altLinha / 2 - 9 * k, 7 * Math.max(k, 0.8), f.normal, CINZA, { larg: COL_NOME - 14 });
+        texto(p, l.nome, M + 10, y + altLinha / 2 + (temCargo ? 1.5 : -3.5) * k, (mes ? 9 : 10) * Math.max(k, 0.8), f.negrito, TINTA, { larg: colNome - 14 });
+        if (temCargo) texto(p, l.cargo!, M + 10, y + altLinha / 2 - 9 * k, 7 * Math.max(k, 0.8), f.normal, CINZA, { larg: colNome - 14 });
+        // Mês: uma linha fina antes de cada domingo separa as semanas
+        if (mes) dias.forEach((d, j) => { if (j > 0 && dow(d) === 0) p.drawLine({ start: { x: xDia(j), y }, end: { x: xDia(j), y: y + altLinha }, thickness: 0.5, color: hex("#cfd4de") }); });
         // Dias
         dias.forEach((d, j) => {
+          if (mes) return celulaMes(p, l.dias[d], xDia(j) + 1, y + 2 * k, colDia - 2, altLinha - 4 * k, k);
           const x = xDia(j) + 2.5, w = colDia - 5, yy = y + 3 * k, h = altLinha - 6 * k;
           const dd = l.dias[d];
           if (!dd?.codigo) {
@@ -276,6 +331,12 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
         });
         // Horas e folgas da semana
         const folgas = dias.filter((d) => ["F", "DM", "FC", "BH"].includes(l.dias[d]?.codigo ?? "")).length;
+        if (mes) {
+          const xh = M + LARG - colTotais;
+          texto(p, l.minutos ? horasTxt(l.minutos) : "—", xh, y + altLinha / 2 - 3, 8.5 * Math.max(k, 0.85), f.negrito, TINTA, { larg: COL_HORAS_MES, alinhar: "centro" });
+          texto(p, String(folgas), xh + COL_HORAS_MES, y + altLinha / 2 - 3, 8.5 * Math.max(k, 0.85), f.normal, CINZA, { larg: COL_FOLGAS_MES, alinhar: "centro" });
+          return;
+        }
         const xh = M + LARG - COL_HORAS;
         texto(p, l.minutos ? horasTxt(l.minutos) : "—", xh, y + altLinha / 2 + (k >= 0.6 ? 1 * k : -3), 9.5 * Math.max(k, 0.8), f.negrito, TINTA, { larg: COL_HORAS, alinhar: "centro" });
         if (k >= 0.6) texto(p, `${folgas} ${folgas === 1 ? "folga" : "folgas"}`, xh, y + altLinha / 2 - 9 * k, 7 * Math.max(k, 0.8), f.normal, CINZA, { larg: COL_HORAS, alinhar: "centro" });
@@ -286,10 +347,13 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
 
   // Rodapé de todas as folhas: legenda, data e página
   const folhas = doc.getPages();
-  const legenda: { nome: string; fundo: RGB; barra?: RGB }[] = [
+  const legenda: { nome: string; fundo: RGB; barra?: RGB; sigla?: string }[] = [
     ...TURNOS.filter((t) => usados.has(t.nome)).map((t) => ({ nome: `${t.nome}`, fundo: hex(t.fundo), barra: hex(t.barra) })),
-    ...Object.entries(CODIGO).filter(([k]) => usados.has(k)).map(([, c]) => ({ nome: c.legenda, fundo: hex(c.cor) })),
+    ...Object.entries(CODIGO).filter(([k]) => usados.has(k)).map(([k, c]) => ({ nome: c.legenda, fundo: hex(c.cor), sigla: mes ? SIGLA[k] ?? k : undefined })),
   ];
+  const notaFinal = mes
+    ? ["entrada em cima, saída embaixo", ...(usados.has("split") ? ["• = dois turnos (split)"] : [])].join("  ·  ")
+    : "desc. = horário de descanso";
   folhas.forEach((p, i) => {
     const yb = M + 6;
     p.drawLine({ start: { x: M, y: yb + 18 }, end: { x: W - M, y: yb + 18 }, thickness: 0.6, color: LINHA });
@@ -297,12 +361,13 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
     const limite = W - M - f.normal.widthOfTextAtSize(limpo(direita), 7.5) - 16;
     let x = M, ly = yb + 2.5;
     const itens = [...legenda.map((l) => ({ ...l, w: 18 + f.normal.widthOfTextAtSize(limpo(l.nome), 7.5) })),
-      ...(legenda.some((l) => l.barra) ? [{ nome: "desc. = horário de descanso", fundo: undefined, barra: undefined, w: f.normal.widthOfTextAtSize("desc. = horário de descanso", 7.5) }] : [])];
+      ...(legenda.some((l) => l.barra) ? [{ nome: notaFinal, fundo: undefined, barra: undefined, sigla: undefined, w: f.normal.widthOfTextAtSize(limpo(notaFinal), 7.5) }] : [])];
     for (const l of itens) {
       if (x + l.w > limite && x > M) { x = M; ly -= 11; }
       if (l.fundo) {
         caixa(p, x, ly - 1.5, 14, 9, 2, l.fundo);
         if (l.barra) p.drawRectangle({ x, y: ly - 0.5, width: 2, height: 7, color: l.barra });
+        if (l.sigla) texto(p, l.sigla, x, ly + 0.4, 5.6, f.negrito, BRANCO, { larg: 14, alinhar: "centro" });
         texto(p, l.nome, x + 18, ly, 7.5, f.normal, TINTA);
       } else texto(p, l.nome, x, ly, 7.5, f.normal, CINZA);
       x += l.w + 12;

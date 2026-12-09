@@ -31,13 +31,19 @@ function useVerPonto() {
   return [ver, mudar] as const;
 }
 
-// Interruptor: de um lado a escala editável (o normal), do outro o ponto oficial do RHiD, atualizado a cada minuto
+// Seletor do modo (09/12/2026: segmentado, no lugar do interruptor): de um lado a escala editável (o normal), do
+// outro o ponto oficial do RHiD, atualizado a cada minuto. As abas das casas são as mesmas nos dois (EscalaCasas.tsx).
 function ChaveVerPonto({ ver, onMudar, soVer = false }: { ver: boolean; onMudar: (v: boolean) => void; soVer?: boolean }) {
   return (
-    <div className="ep-toggle">
-      <button className={!ver ? "on" : ""} onClick={() => onMudar(false)}>{soVer ? "Escala" : "Escala editável"}</button>
-      <button role="switch" aria-checked={ver} aria-label="Ver o ponto oficial do RHiD" className={`ep-toggle-chave${ver ? " ligada" : ""}`} onClick={() => onMudar(!ver)}><i /></button>
-      <button className={ver ? "on" : ""} onClick={() => onMudar(true)}>Ponto oficial (RHiD) <small>ao vivo</small></button>
+    <div className="ep-modos" role="tablist" aria-label="O que ver">
+      <button role="tab" aria-selected={!ver} className={!ver ? "on" : ""} onClick={() => onMudar(false)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2.5" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4" /></svg>
+        {soVer ? "Escala" : "Escala editável"}
+      </button>
+      <button role="tab" aria-selected={ver} className={ver ? "on" : ""} onClick={() => onMudar(true)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+        Ponto oficial <small>RHiD</small><i className="ep-modos-vivo" aria-label="ao vivo" />
+      </button>
     </div>
   );
 }

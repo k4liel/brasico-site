@@ -4,7 +4,8 @@
 // lidos uma vez pela página do RH (usePonto, components/PontoDados.ts) e cada aba mostra a sua parte:
 // Escala (a grade na página toda), Início (hoje no ponto), Equipe (ponto do mês), Ausências e contratos
 // (justificativas) e Folha e governo (ponto × eSocial e relógios). Só leitura.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import AbasCasas, { casaGuardada, ordenarCasas } from "./EscalaCasas";
 import { cpfVisivel, dataBR, somarDias } from "@/lib/esocial/rh";
 import PontoEscala, { AFASTADOS, ordemDaGrade, setoresDaCasa, type Alvo, type OrdemSetores, type PessoaEscala } from "./PontoEscala";
 import {
@@ -60,10 +61,18 @@ export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], grupo
   const [estado, setEstado] = useState<Estado | "">("");
   const [busca, setBusca] = useState("");
   const [organizar, setOrganizar] = useState(!!organizarFixo);
+  // Casas nas mesmas abas (e na mesma ordem) da escala editável, com a escolha guardada no aparelho
+  const casas = ordenarCasas([...new Set([...ponto.vistas.map((l) => l.local || "Sem local"), ...extras.map((x) => x.local || "Sem local")])]
+    .map((u) => ({ local: u, pessoas: ponto.vistas.filter((l) => (l.local || "Sem local") === u).length + extras.filter((x) => (x.local || "Sem local") === u).length })));
+  const abaPronta = useRef(false);
+  useEffect(() => {
+    if (abaPronta.current || casas.length < 2) return;
+    abaPronta.current = true;
+    setLocal(casaGuardada(casas.map((c) => c.local)));
+  }, [casas]);
   if (!pronto(ponto)) return <Aguarde ponto={ponto} />;
 
   const { vistas } = ponto;
-  const locais = [...new Set([...vistas.map((l) => l.local || "Sem local"), ...extras.map((x) => x.local || "Sem local")])].sort();
   const doLocal = vistas.filter((l) => !local || (l.local || "Sem local") === local);
   const setores = [...new Set(doLocal.map((l) => l.setor).filter(Boolean))].sort();
   const termo = busca.trim().toLowerCase();
@@ -163,31 +172,29 @@ export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], grupo
   return (
     <section className="es-bloco pt-escala-bloco">
       {ponto.erro && <p className="tv-alerta">{ponto.erro}</p>}
-      <div className="pt-agora" role="group" aria-label="Situação de hoje">
-        <button className={estado === "" ? "on" : ""} onClick={() => setEstado("")}><b>{filtradas.length}</b> todos</button>
-        {ESTADOS.map((e) => {
-          const n = filtradas.filter((l) => l.estado === e).length;
-          return n ? (
-            <button key={e} className={estado === e ? "on" : ""} onClick={() => setEstado(estado === e ? "" : e)}>
-              <i className={`pe-agora ${BOLINHA[e]}`} aria-hidden="true" /><b>{n}</b> {e.toLowerCase()}
-            </button>
-          ) : null;
-        })}
-        <span className="pt-agora-hora muted">agora, {ponto.relogio}</span>
-      </div>
-      <div className="pt-filtros">
-        <input type="search" value={busca} onChange={(v) => setBusca(v.target.value)} placeholder="Buscar por nome, cargo ou CPF" aria-label="Buscar na escala" />
-        {locais.length > 1 && (
-          <div className="tv-unidades" role="group" aria-label="Local">
-            <button className={local === "" ? "botao-painel on" : "botao-painel"} onClick={() => { setLocal(""); setSetor(""); }}>Todos os locais</button>
-            {locais.map((u) => (
-              <button key={u} className={local === u ? "botao-painel on" : "botao-painel"} onClick={() => { setLocal(u); setSetor(""); }}>
-                {u} <span className="muted">{vistas.filter((l) => (l.local || "Sem local") === u).length}</span>
+      <AbasCasas casas={casas} valor={local} onMudar={(u) => { setLocal(u); setSetor(""); }} total={vistas.length + extras.length} />
+      <div className="ep-ferramentas">
+        <div className="pt-agora" role="group" aria-label="Situação de agora">
+          <button className={estado === "" ? "on" : ""} onClick={() => setEstado("")}><b>{filtradas.length}</b> todos</button>
+          {ESTADOS.map((e) => {
+            const n = filtradas.filter((l) => l.estado === e).length;
+            return n ? (
+              <button key={e} className={estado === e ? "on" : ""} onClick={() => setEstado(estado === e ? "" : e)}>
+                <i className={`pe-agora ${BOLINHA[e]}`} aria-hidden="true" /><b>{n}</b> {e.toLowerCase()}
               </button>
-            ))}
-          </div>
-        )}
-        <FiltroUnidade unidades={setores} valor={setor} onMudar={setSetor} rotulo="setores" contar={(u) => doLocal.filter((l) => l.setor === u).length} />
+            ) : null;
+          })}
+        </div>
+        <div className="ep-ferramentas-dir">
+          <input type="search" className="ep-busca" value={busca} onChange={(v) => setBusca(v.target.value)} placeholder="Buscar nome, cargo ou CPF" aria-label="Buscar na escala" />
+          {setores.length > 1 && (
+            <select className="es-filtro-select" value={setor} onChange={(v) => setSetor(v.target.value)} aria-label="Setor">
+              <option value="">Todos os setores</option>
+              {setores.map((u) => <option key={u} value={u}>{u} ({doLocal.filter((l) => l.setor === u).length})</option>)}
+            </select>
+          )}
+          <span className="ep-ao-vivo" title={atualizadoEm(ponto)}><i aria-hidden="true" />{ponto.lendo ? "Lendo o RHiD…" : `Ao vivo · ${ponto.relogio}`}</span>
+        </div>
       </div>
       {organizar && (
         <p className="pt-organizar">

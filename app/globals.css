@@ -2569,7 +2569,7 @@ body.pe-arrastando, body.pe-arrastando * { cursor: grabbing !important; user-sel
 .ep-apelido-form input { flex: 1; min-width: 0; }
 /* Escala: botões com ícone no canto, painéis laterais (compensas, sem ponto) e líderes na grade (09/11/2026) */
 .ep-icone-botao { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--panel); font-size: 13px; font-weight: 600; color: var(--strong); white-space: nowrap; transition: border-color .15s ease, transform .15s ease; }
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 13px; font-weight: 600; color: var(--strong); white-space: nowrap; transition: border-color .15s ease, transform .15s ease; }
 .ep-icone-botao:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-1px); }
 .ep-icone-botao:disabled { opacity: .5; cursor: default; }
 .ep-icone-botao:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -2778,15 +2778,16 @@ button.ep-fc-cartao:hover, button.ep-fc-cartao:focus-visible { outline: 2px soli
 .ep-lid-alcance, .ep-lid-setores { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .ep-lid-alcance label, .ep-lid-setores label { display: inline-flex; align-items: center; gap: 6px; }
 .ep-lid-acoes { display: flex; justify-content: flex-end; gap: 6px; }
-.ep-toggle { display: inline-flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); }
-.ep-toggle > button:not(.ep-toggle-chave) { all: unset; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
-.ep-toggle > button.on { color: var(--strong); }
-.ep-toggle > button small { font-size: 11px; font-weight: 600; color: #2fa36b; margin-left: 4px; }
-.ep-toggle-chave { all: unset; cursor: pointer; position: relative; width: 44px; height: 24px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 55%, var(--seg)); transition: background .18s ease; }
-.ep-toggle-chave i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .18s ease; }
-.ep-toggle-chave.ligada { background: #2fa36b; }
-.ep-toggle-chave.ligada i { transform: translateX(20px); }
-.ep-toggle-chave:focus-visible, .ep-toggle > button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* Modo da página Escala (09/12/2026): seletor segmentado Escala editável | Ponto oficial */
+.ep-modos { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--seg); border: 1px solid var(--border); }
+.ep-modos button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 9px;
+  font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color .12s ease, background .12s ease, box-shadow .12s ease; }
+.ep-modos button:hover { color: var(--strong); }
+.ep-modos button.on { background: var(--panel); color: var(--strong); box-shadow: 0 1px 2px var(--shadow), 0 0 0 1px var(--border); }
+.ep-modos button.on svg { color: var(--gold); }
+.ep-modos button small { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.ep-modos button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.ep-modos-vivo { width: 7px; height: 7px; border-radius: 50%; background: #2fa36b; box-shadow: 0 0 0 3px color-mix(in srgb, #2fa36b 22%, transparent); }
 .ep-topo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
 .ep-topo-acoes .ep-casas { margin: 0; }
 .ep-topo-acoes .ep-topo-dir { margin-left: auto; display: flex; gap: 8px; align-items: center; }
@@ -5048,6 +5049,34 @@ a.cp-menu-item:hover { color: var(--strong); background: var(--hover-bg); border
 .ep-abas-locais button.on { color: var(--strong); border-bottom-color: var(--gold); }
 .ep-abas-locais button.on span { background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--gold); }
 .ep-abas-locais .ep-aba-todas { margin-left: auto; font-weight: 500; }
+
+/* Escala · um cabeçalho só (09/12/2026, pedido do dono: "o cabeçalho das unidades muda quando mudo para o ponto").
+   Os dois modos têm, nesta ordem: abas das casas (EscalaCasas.tsx) → barra de ferramentas (.ep-ferramentas) → grade. */
+.pt-escala-bloco .ep-abas-locais { margin: -4px 0 14px; }
+.ep-abas-locais button { font-size: 14.5px; padding: 10px 14px 12px; }
+.ep-ferramentas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin: 0 0 16px; padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--seg) 45%, var(--panel)); }
+.ep-ferramentas-dica { font-size: 12.5px; color: var(--muted); min-width: 0; }
+.ep-ferramentas-dir { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.ep-ferramentas .pt-agora { margin: 0; gap: 4px; }
+.ep-ferramentas .pt-agora button { height: 30px; padding: 0 11px; font-size: 13px; }
+.ep-ferramentas .ep-icone-botao, .ep-ferramentas .ep-avisos-botao, .ep-ferramentas .es-filtro-select, .ep-ferramentas .ep-busca { height: 34px; }
+.ep-ferramentas .ep-icone-botao { background: var(--panel); }
+.ep-ferramentas .ep-avisos-botao { padding: 0 14px; border-radius: 10px; font-weight: 600; }
+.ep-ferramentas .es-filtro-select { padding: 0 10px; border: 1px solid var(--border); }
+.ep-busca { width: 220px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; }
+.ep-ao-vivo { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 4px 0 6px; font-size: 12.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ep-ao-vivo i { width: 7px; height: 7px; border-radius: 50%; background: #2fa36b; box-shadow: 0 0 0 3px color-mix(in srgb, #2fa36b 22%, transparent); animation: ep-pulso 2.4s ease-in-out infinite; }
+@keyframes ep-pulso { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, #2fa36b 8%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .ep-ao-vivo i { animation: none; } }
+@media (max-width: 760px) {
+  .ep-ferramentas { padding: 10px; }
+  .ep-ferramentas-dica { display: none; }
+  .ep-ferramentas-dir { margin-left: 0; justify-content: flex-start; width: 100%; }
+  .ep-busca { flex: 1 1 160px; width: auto; }
+  .ep-modos button { padding: 0 10px; font-size: 13px; }
+  .ep-modos button small { display: none; }
+}
 
 .us-botoes { display: flex; gap: 8px; align-items: center; }
 .us-avatar.admin { background: color-mix(in srgb, var(--navy) 22%, var(--seg)); }
