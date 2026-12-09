@@ -24,6 +24,7 @@ export const AREAS: { id: string; nome: string; texto: string }[] = [
   { id: "op_sempre_vivo", nome: "Operação · Sempre Vivo", texto: "área de criação: editar = o Claude cria tabelas e telas" },
   { id: "totvs", nome: "Vendas", texto: "faturamento das casas (TOTVS)" },
   { id: "operacao", nome: "Operação", texto: "notas, compras, fichas, câmara fria" },
+  { id: "camara_fria", nome: "Câmara fria", texto: "só a câmara fria (entradas, saídas e contagens), sem o resto da Operação" },
   { id: "rh", nome: "RH e escala", texto: "equipe, ponto, folha e escala" },
   { id: "receita", nome: "Fiscal", texto: "Receita Federal, dívidas e certidões" },
   { id: "whatsapp", nome: "WhatsApp", texto: "conversas e resumos dos grupos" },

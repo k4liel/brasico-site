@@ -170,14 +170,14 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
           {ve("hoteis") && <Item href="/avaliacoes" on={ativo === "avaliacoes"} vis={aberto} icone={I.avaliacoes}>Avaliações</Item>}
           {/* Operação: compras, índice de preços, fichas, menus e câmara fria. Menus (todas as casas: editar na tela, PDFs para
               imprimir e o link público) entrou aqui em 27/11/2026, pedido do dono; quem só tem a área de hotéis também vê */}
-          {(ve("operacao") || ve("hoteis")) && (<>
+          {(ve("operacao") || ve("hoteis") || ve("camara_fria")) && (<>
             <Pasta id="menu-operacao" on={OPERACAO.includes(ativo ?? "")} aberta={opAberta} alternar={() => setOpAberta((o) => !o)} vis={aberto} icone={I.operacao}>Operação</Pasta>
             <div id="menu-operacao" className={opAberta ? "menu-sub aberto" : "menu-sub"}><div>
               {ve("operacao") && <Item href="/compras" on={ativo === "compras"} vis={aberto && opAberta} icone={I.compras}>Compras</Item>}
               {ve("operacao") && <Item href="/precos" on={ativo === "precos"} vis={aberto && opAberta} icone={I.precos}>Índice de preços</Item>}
               {ve("operacao") && <Item href="/fichas" on={ativo === "fichas"} vis={aberto && opAberta} icone={I.fichas}>Fichas técnicas</Item>}
               <Item href="/cardapios" on={ativo === "cardapios"} vis={aberto && opAberta} icone={I.cardapios}>Menus</Item>
-              {ve("operacao") && <Item href="/estoque" on={ativo === "estoque"} vis={aberto && opAberta} icone={I.estoque}>Câmara fria</Item>}
+              {(ve("operacao") || ve("camara_fria")) && <Item href="/estoque" on={ativo === "estoque"} vis={aberto && opAberta} icone={I.estoque}>Câmara fria</Item>}
             </div></div>
           </>)}
 
