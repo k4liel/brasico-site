@@ -62,3 +62,7 @@ create or replace view public.receita_respostas with (security_invoker = true) a
      cross join lateral jsonb_array_elements((x.resultado -> 'respostas')) with ordinality r(v, i)
   where x.tipo = 'servico' and x.ambiente = 'producao' and ((r.v ->> 'ok'))::boolean
   order by x.empresa_id, (r.v ->> 'servico'), coalesce((r.v ->> 'dados_pedido'), ''), x.created_at desc;
+
+-- Catálogo: as 4 emissões passam a "em uso" (sob pedido, na aba do CNPJ)
+update public.receita_servicos set situacao = 'em_uso', rotina = 'Sob pedido, na aba do CNPJ (Guias e documentos)'
+ where (id_sistema, id_servico) in (('PAGTOWEB','COMPARRECADACAO72'),('DCTFWEB','GERARGUIA31'),('PGDASD','GERARDAS12'),('PARCSN','GERARDAS161'));
