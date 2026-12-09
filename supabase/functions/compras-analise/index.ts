@@ -607,13 +607,39 @@ async function revisar(entrega: { listas: Lista[] }, d: Dados, porItem: Map<stri
 // Com PDF ou foto no pedido não há texto para comparar, e a conferência 1 não roda.
 const PALAVRAS_VAZIAS = new Set(["para", "com", "sem", "kg", "und", "unid", "caixa", "caixas", "pacote", "pacotes", "litro", "litros", "gramas", "tipo", "marca", "fardo", "fardos"]);
 const palavras = (t: string) => normal(t).replace(/[^a-z ]+/g, " ").split(" ").filter((w) => w.length >= 4 && !PALAVRAS_VAZIAS.has(w));
-const aparece = (ws: string[], fonte: string) => ws.some((w) => fonte.includes(w.slice(0, Math.min(w.length, 5))));
+// Distância de edição (letras trocadas, faltando ou sobrando): aceita erros de digitação
+// do pedido ("esparguete" = espaguete, "vargem" = vagem, "brocoles" = brócolis).
+function distancia(a: string, b: string) {
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(ant[j] + 1, cur[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    ant = cur;
+  }
+  return ant[b.length];
+}
+const parecida = (w: string, f: string) => {
+  if (f.startsWith(w.slice(0, 5)) || w.startsWith(f.slice(0, 5)) && f.length >= 5) return true;
+  if (Math.abs(w.length - f.length) > 2) return false;
+  // Palavra curta: só uma letra a mais ou a menos (vagem/vargem), nunca trocada (peito ≠ pesto).
+  if (Math.min(w.length, f.length) < 6) return w.length !== f.length && distancia(w, f) === 1;
+  // Duas letras de diferença só em palavra longa (brocolis/brocoles); frango ≠ branco.
+  return distancia(w, f) <= (Math.min(w.length, f.length) >= 8 ? 2 : 1);
+};
+const aparece = (ws: string[], fonte: string) => {
+  const fs = fonte.split(" ").filter((f) => f.length >= 3);
+  return ws.some((w) => fonte.includes(w.slice(0, Math.min(w.length, 5))) || fs.some((f) => parecida(w, f)));
+};
 function conferirComPedido(listas: { itens: Item[] }[], d: Dados) {
   const alertas: { tipo: string; chave: string; titulo: string; detalhe: string }[] = [];
   const fonte = normal(d.fonte ?? d.pedido ?? "").replace(/[^a-z0-9 ]+/g, " ");
   if (d.so_texto !== false && fonte.trim()) {
     for (const l of listas) for (const i of l.itens) {
       const ws = [...palavras(String(i.pedido_item ?? "")), ...palavras(String(i.nome ?? ""))];
+      // nome curto do jeito que veio no grupo ("4 mel", "2 gin", "rum"): vale a palavra inteira (09/12/2026)
+      const curtas = normal(String(i.pedido_item ?? "")).replace(/[^a-z ]+/g, " ").split(" ").filter((w) => w.length === 3);
+      const fs = ` ${fonte.replace(/\s+/g, " ")} `;
+      if (curtas.some((w) => fs.includes(` ${w} `))) continue;
       if (!ws.length || aparece(ws, fonte)) continue;
       i.confianca = "baixa";
       i.motivo = ["⚠ Não achei este item no pedido: só compre se a pessoa pediu.", i.motivo].filter(Boolean).join(" ");
