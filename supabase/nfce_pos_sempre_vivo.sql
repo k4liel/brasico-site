@@ -15,6 +15,34 @@
 -- 'sempre-vivo', unidade 'sempre_vivo' em nfce_notas) e manda em p_info.canceladas as chaves que o POS marca como
 -- canceladas: o XML exportado é o da autorização e não traz o evento de cancelamento.
 
+-- Canceladas (09/12/2026, pedido do dono): para nota cancelada o POS exporta só o XML do evento de cancelamento, sem a nota.
+-- O robô manda em p_info.canceladas_dados [{chave, data, valor}] (da lista do POS) e a nota entra em nfce_notas como
+-- cancelada, só com o cabeçalho (sem itens); o evento já guardado em nfce_pms_xml completa os dados do cancelamento.
+create or replace function public.nfce_pos_canceladas(p_dados jsonb)
+returns int language plpgsql security definer set search_path = '' as $$
+declare d jsonb; v_ch text; v_n int := 0; v_ev text; v_quando timestamp;
+begin
+  for d in select * from jsonb_array_elements(coalesce(p_dados, '[]')) loop
+    v_ch := d->>'chave';
+    continue when v_ch !~ '^\d{44}$';
+    v_quando := nullif(d->>'data', '')::timestamp;
+    insert into public.nfce_notas (unidade_id, chave_venda, dia, emissao, chave, emitente_cnpj, numero, serie, modelo,
+        status_nfce, situacao, valor, itens, pagamentos, atualizado_em)
+    values ('sempre_vivo', 'pms:' || v_ch, v_quando::date, v_quando at time zone 'America/Fortaleza', v_ch,
+        substr(v_ch, 7, 14), substr(v_ch, 26, 9)::bigint, coalesce(nullif(ltrim(substr(v_ch, 23, 3), '0'), ''), '0'), 2,
+        2, 'cancelada', nullif(d->>'valor', '')::numeric, '[]', '[]', now())
+    on conflict (unidade_id, chave_venda) do nothing;
+    if found then
+      v_n := v_n + 1;
+      select chave into v_ev from public.nfce_pms_xml
+       where hotel_id = 'sempre-vivo' and tipo = 'evento' and xml like '%<chNFe>' || v_ch || '</chNFe>%' limit 1;
+      if v_ev is not null then perform public.nfce_pms_processar('sempre-vivo', v_ev); end if;
+    end if;
+  end loop;
+  return v_n;
+end $$;
+revoke all on function public.nfce_pos_canceladas(jsonb) from public, anon, authenticated;
+
 create or replace function public.pms_nfce_robo_gravar(p_segredo text, p_hotel text, p_ini date, p_fim date,
   p_xmls jsonb, p_info jsonb default null, p_final boolean default true)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -40,6 +68,9 @@ begin
        and chave in (select jsonb_array_elements_text(p_info->'canceladas'));
     get diagnostics v_canc = row_count;
   end if;
+  if p_hotel = 'sempre-vivo' and jsonb_typeof(p_info->'canceladas_dados') = 'array' then
+    v_canc := v_canc + public.nfce_pos_canceladas(p_info->'canceladas_dados');
+  end if;
   if p_final then
     v_status := case when coalesce(p_info->>'erro', '') <> '' then 'falha'
                      when coalesce((p_info->>'total_xmls')::int, v_xmls) > 0 then 'ok' else 'vazio' end;
@@ -52,3 +83,4 @@ end $$;
 
 revoke all on function public.pms_nfce_robo_gravar(text, text, date, date, jsonb, jsonb, boolean) from public;
 grant execute on function public.pms_nfce_robo_gravar(text, text, date, date, jsonb, jsonb, boolean) to anon;
+

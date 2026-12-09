@@ -197,6 +197,7 @@ async function nfcePos({ ctx, h, rpc, segredo, log }) {
     const recebidas = new Set(xmls.map((x) => (x.xml.match(/Id="NFe(\d{44})"/) ?? x.xml.match(/<chNFe>(\d{44})<\/chNFe>/) ?? [])[1]));
     Object.assign(info, { lista: r.lista.length, total_xmls: xmls.length, valor_zero: r.zeradas, falhas_download: r.falhas,
       canceladas: r.lista.filter((x) => x.st === 6).map((x) => x.chave),
+      canceladas_dados: r.lista.filter((x) => x.st === 6).map((x) => ({ chave: x.chave, data: x.data, valor: x.valor })),
       faltando: r.lista.filter((x) => !recebidas.has(x.chave)).map((x) => x.chave) });
     let notas = 0;
     for (let i = 0; ; i += LOTE) {
