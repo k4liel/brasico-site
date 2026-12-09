@@ -51,12 +51,21 @@ export const LIBERADOS: Record<string, { endpoint: Endpoint; sistema: string; se
   // Última declaração do PGDAS-D de um mês, com o recibo
   "PGDASD/CONSULTIMADECREC14": { endpoint: "Consultar", sistema: "PGDASD", servico: "CONSULTIMADECREC14", versao: "1.0" },
   "REGIMEAPURACAO/CONSULTAROPCAOREGIME103": { endpoint: "Consultar", sistema: "REGIMEAPURACAO", servico: "CONSULTAROPCAOREGIME103", versao: "1.0" },
+  // Emissões (08/12/2026, área do e-CAC na aba de cada CNPJ): só geram o PDF de guia ou comprovante, nada é
+  // declarado nem transmitido. Comprovante de um pagamento ({numeroDocumento}), guia da DCTFWeb de um mês (o mesmo
+  // pedido do recibo: {categoria, anoPA, mesPA}), DAS do mês do Simples ({periodoApuracao: "AAAAMM"}) e DAS de uma
+  // parcela do parcelamento do Simples ({parcelaParaEmitir: AAAAMM}).
+  "PAGTOWEB/COMPARRECADACAO72": { endpoint: "Emitir", sistema: "PAGTOWEB", servico: "COMPARRECADACAO72", versao: "1.0" },
+  "DCTFWEB/GERARGUIA31": { endpoint: "Emitir", sistema: "DCTFWEB", servico: "GERARGUIA31", versao: "1.0" },
+  "PGDASD/GERARDAS12": { endpoint: "Emitir", sistema: "PGDASD", servico: "GERARDAS12", versao: "1.0" },
+  "PARCSN/GERARDAS161": { endpoint: "Emitir", sistema: "PARCSN", servico: "GERARDAS161", versao: "1.0" },
 };
 // Campos muito grandes (PDF e XML em base64) não vão para o banco: fica só o tamanho
 // PDFs (recibos, declarações, extratos) ficam inteiros até ~300 mil caracteres; outros textos grandes saem
 const CAMPOS_PDF = /pdf/i;
 function enxugar(v: unknown, chave = ""): unknown {
-  if (typeof v === "string") return v.length > (CAMPOS_PDF.test(chave) ? 300000 : 20000) ? `[${v.length} caracteres omitidos]` : v;
+  // PDF em base64 começa com "JVBER" (%PDF): fica inteiro qualquer que seja o nome do campo (as emissões usam nomes diferentes)
+  if (typeof v === "string") return v.length > (CAMPOS_PDF.test(chave) || v.startsWith("JVBER") ? 300000 : 20000) ? `[${v.length} caracteres omitidos]` : v;
   if (Array.isArray(v)) return v.map((x) => enxugar(x, chave));
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enxugar(x, k)]));
   return v;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { lerSitfis, type Sitfis } from "@/lib/receita/sitfis";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import Topo from "./Topo";
 import Gaveta from "./Gaveta";
 import PainelDividas, { type Divida, ORGAOS, SITUACOES } from "./PainelDividas";
@@ -93,11 +94,11 @@ type Leitura = {
   inscricoesPgfn: { numero: string; receita: string; inscrita: string | null; ajuizada: boolean }[];
   ultimaParcelaPaga: { mes: string; em: string | null } | null;
   // Parcelas do parcelamento do Simples que ainda podem ser emitidas = as que faltam pagar (PARCSN 162)
-  parcelasAbertas: { mes: string; valor: number }[];
-  naoLidas: Mensagem[]; importantes: Mensagem[];
+  parcelasAbertas: { mes: string; valor: number; codigo: number }[];
+  naoLidas: Mensagem[]; importantes: Mensagem[]; mensagens: Mensagem[];
   pagamentos: Pagamento[]; pago12m: number; ultimoPagamento: string | null;
   dctf: { mes: string; entregue: boolean; resposta: Resposta }[];
-  mit: { periodo: string; valor: number; encerrada: boolean }[];
+  mit: { periodo: string; valor: number; encerrada: boolean; encerramento: string | null }[];
   simples: { periodo: string; declaracoes: number; dasEmAberto: number }[];
   parcelamentos: { sistema: string; numero: string; situacao: string; desde: string | null; detalhe?: string }[];
   dte: string | null;
@@ -294,11 +295,11 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       const pags = pagamentos.filter((p) => p.empresa_id === raiz);
       const resp = respostas.filter((r) => r.empresa_id === raiz);
       const dctf = resp.filter((r) => r.servico === "DCTFWEB/CONSRECIBO32")
-        .map((r) => ({ mes: `${(r.pedido as { anoPA?: string })?.anoPA}-${(r.pedido as { mesPA?: string })?.mesPA}`, entregue: r.tem_pdf, resposta: r }))
+        .map((r) => ({ mes: `${(r.pedido as { anoPA?: string })?.anoPA}-${String((r.pedido as { mesPA?: string })?.mesPA ?? "").padStart(2, "0")}`, entregue: r.tem_pdf, resposta: r }))
         .sort((a, b) => b.mes.localeCompare(a.mes));
       const mit = resp.filter((r) => r.servico === "MIT/LISTAAPURACOES317")
-        .flatMap((r) => ((r.dados?.Apuracoes as { periodoApuracao: number; valorTotalApurado: number; situacao: number }[]) ?? []))
-        .map((a) => ({ periodo: String(a.periodoApuracao), valor: Number(a.valorTotalApurado ?? 0), encerrada: a.situacao === 3 }))
+        .flatMap((r) => ((r.dados?.Apuracoes as { periodoApuracao: number; valorTotalApurado: number; situacao: number; dataEncerramento?: string }[]) ?? []))
+        .map((a) => ({ periodo: String(a.periodoApuracao), valor: Number(a.valorTotalApurado ?? 0), encerrada: a.situacao === 3, encerramento: a.dataEncerramento ? String(a.dataEncerramento) : null }))
         .sort((a, b) => b.periodo.localeCompare(a.periodo));
       type Op = { tipoOperacao: string; indiceDas: { dasPago: boolean } | null; indiceDeclaracao: unknown };
       const simples = resp.filter((r) => r.servico === "PGDASD/CONSDECLARACAO13")
@@ -317,7 +318,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       const pagas = (det?.demonstrativoPagamentos ?? []).slice().sort((a, b) => String(b.mesDaParcela).localeCompare(String(a.mesDaParcela)));
       const ultimaParcelaPaga = pagas[0] ? { mes: competencia(pagas[0].mesDaParcela), em: yyyymmdd(pagas[0].dataDeArrecadacao) } : null;
       const parcelasAbertas = (((resp.find((r) => r.servico === "PARCSN/PARCELASPARAGERAR162")?.dados?.listaParcelas) as { parcela: number; valor: number }[] | undefined) ?? [])
-        .slice().sort((a, b) => a.parcela - b.parcela).map((x) => ({ mes: competencia(x.parcela), valor: Number(x.valor ?? 0) }));
+        .slice().sort((a, b) => a.parcela - b.parcela).map((x) => ({ mes: competencia(x.parcela), valor: Number(x.valor ?? 0), codigo: x.parcela }));
       const abertasTexto = parcelasAbertas.length
         ? ` · ${plural(parcelasAbertas.length, "parcela", "parcelas")} em aberto (${parcelasAbertas[0].mes} a ${parcelasAbertas[parcelasAbertas.length - 1].mes}), ${reais(parcelasAbertas.reduce((x, a) => x + a.valor, 0))}`
         : "";
@@ -330,7 +331,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
       out.set(raiz, {
         sit, sitEm: ultSit?.created_at ?? null, relatorio: relatorios.find((r) => r.empresa_id === raiz) ?? null,
         parcelasAtraso, valorAtraso, atrasos, transacoesPendentes, inscricoesPgfn, ultimaParcelaPaga, parcelasAbertas,
-        naoLidas: msgs.filter((m) => !m.lida_na_receita),
+        naoLidas: msgs.filter((m) => !m.lida_na_receita), mensagens: msgs,
         importantes: msgs.filter((m) => temas(m.assunto).some((t) => t.nivel === "erro")),
         pagamentos: pags, pago12m: pags12.reduce((s, p) => s + Number(p.valor_total ?? 0), 0), ultimoPagamento: pags[0]?.data_arrecadacao ?? null,
         dctf, mit, simples, parcelamentos, dte,
@@ -538,7 +539,8 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
             {focoAba ? (
               <FocoEmpresa e={focoAba.e} l={e2l(focoAba.e)} ligada={ligadas.has(focoAba.e.raiz)}
                 dividas={dividas.filter((d) => d.cnpj === focoAba.e.cnpj)} alertas={focoAba.pontos} empresas={empresas}
-                abrir={abrir} />
+                abrir={abrir} respostas={respostas.filter((r) => r.empresa_id === focoAba.e.raiz)} pedir={pedir}
+                abrirRecibo={abrirRecibo} rodando={rodando(focoAba.e.raiz)} />
             ) : (<>
             <PainelDividas dividas={dividas} empresas={empresas} irPara={irPara} />
 
@@ -722,9 +724,11 @@ const TEXTO_SITUACAO: Record<Divida["situacao"], (n: number) => string> = {
   parcelado: (n) => plural(n, "parcelado em dia", "parcelados em dia"),
 };
 const COR_ORGAO_FOCO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)", Estado: "var(--dv-5)" };
-function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir }: {
+function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir, respostas, pedir, abrirRecibo, rodando }: {
   e: FiscalEmpresa; l: Leitura | null; ligada: boolean; dividas: Divida[]; alertas: Alerta[]; empresas: FiscalEmpresa[];
-  abrir: (cnpj: string | null, aba?: string) => void;
+  abrir: (cnpj: string | null, aba?: string) => void; respostas: Resposta[];
+  pedir: (empresa: string, tipo: Tipo, parametros: Record<string, unknown>, titulo: string, custo: string) => void;
+  abrirRecibo: (r: Resposta) => void; rodando: boolean;
 }) {
   const hoje = hojeSP();
   const matriz = e.cnpj.slice(8, 12) === "0001";
@@ -829,10 +833,256 @@ function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir }: {
         </div>
       </div>
 
+      {matriz && ligada && l && <Ecac e={e} l={l} respostas={respostas} pedir={pedir} abrirRecibo={abrirRecibo} rodando={rodando} />}
+
       {total > 0 || dividas.length > 0
         ? <PainelDividas dividas={dividas} empresas={empresas} rotulo="Total devido por este CNPJ" umCnpj />
         : <p className="es-tudo-certo">✓ Nenhuma dívida registrada para este CNPJ.</p>}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// e-CAC na aba do CNPJ (08/12/2026, o dono juntou as prévias A e B): a grade mês a mês (DCTFWeb, MIT ou Simples, o que
+// foi pago e a caixa postal) e, embaixo, os painéis "apurado × pago", caixa postal, parcelamentos e guias e documentos.
+// As guias e comprovantes são emissões do Integra Contador (R$ 0,32 cada, com confirmação), lote tipo "servico".
+// ---------------------------------------------------------------------
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const rotuloMes = (m: string) => `${MESES_CURTOS[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
+const CUSTO_EMISSAO = "R$ 0,32";
+const milCurto = (v: number) => (v >= 1e6 ? `${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : v >= 1e3 ? `${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : v ? v.toLocaleString("pt-BR", { maximumFractionDigits: 0 }) : "0");
+
+function Ecac({ e, l, respostas, pedir, abrirRecibo, rodando }: {
+  e: FiscalEmpresa; l: Leitura; respostas: Resposta[];
+  pedir: (empresa: string, tipo: Tipo, parametros: Record<string, unknown>, titulo: string, custo: string) => void;
+  abrirRecibo: (r: Resposta) => void; rodando: boolean;
+}) {
+  const [mesPago, setMesPago] = useState<string | null>(null);
+  // As 13 últimas competências, até o mês passado
+  const hoje = hojeSP();
+  const meses: string[] = [];
+  for (let i = 13; i >= 1; i--) {
+    const d = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1 - i, 1));
+    meses.push(d.toISOString().slice(0, 7));
+  }
+  const ultimo = meses[meses.length - 1];
+  const chaveMes = (p: string) => `${p.slice(0, 4)}-${p.slice(4, 6)}`;
+  const dctf = new Map(l.dctf.map((d) => [d.mes, d]));
+  const mit = new Map<string, Leitura["mit"][number]>();
+  for (const a of l.mit) {
+    const k = chaveMes(a.periodo), x = mit.get(k);
+    if (!x || (a.encerramento ?? "") > (x.encerramento ?? "")) mit.set(k, a);
+  }
+  const simples = new Map(l.simples.map((s) => [chaveMes(s.periodo), s]));
+  const pagosMes = new Map<string, Pagamento[]>();
+  for (const p of l.pagamentos) {
+    const k = (p.data_arrecadacao ?? "").slice(0, 7);
+    if (k) pagosMes.set(k, [...(pagosMes.get(k) ?? []), p]);
+  }
+  const somaPagos = (k: string) => (pagosMes.get(k) ?? []).reduce((s, p) => s + Number(p.valor_total ?? 0), 0);
+  const msgsMes = new Map<string, Mensagem[]>();
+  for (const m of l.mensagens) {
+    const k = (m.enviada_em ?? "").slice(0, 7);
+    if (k) msgsMes.set(k, [...(msgsMes.get(k) ?? []), m]);
+  }
+  const temMit = l.mit.length > 0, temSimples = l.simples.length > 0;
+  const grafico = meses.map((m) => ({ mes: rotuloMes(m), apurado: mit.get(m)?.valor ?? 0, pago: somaPagos(m) }));
+  const totApurado = grafico.reduce((s, x) => s + x.apurado, 0), totPago = grafico.reduce((s, x) => s + x.pago, 0);
+
+  // Guias e comprovantes: a resposta já emitida (abre o PDF) ou o pedido novo (com confirmação do custo)
+  const achar = (servico: string, dados: unknown) => respostas.find((r) => r.servico === servico && JSON.stringify(r.pedido) === JSON.stringify(dados) && r.tem_pdf);
+  const emitir = (servico: string, dados: unknown, titulo: string) => pedir(e.raiz, "servico", { itens: [{ servico, dados }] }, `${titulo} · ${e.apelido}`, CUSTO_EMISSAO);
+  function BotaoPdf({ servico, dados, titulo, rotulo = "Gerar" }: { servico: string; dados: unknown; titulo: string; rotulo?: string }) {
+    const r = achar(servico, dados);
+    return r ? (
+      <span className="fxe-bt-dupla">
+        <button className="small" onClick={() => abrirRecibo(r)}>Abrir PDF</button>
+        <button className="ghost small" disabled={rodando} onClick={() => emitir(servico, dados, titulo)} title={`Gerar de novo (${CUSTO_EMISSAO})`}>↻</button>
+      </span>
+    ) : <button className="small" disabled={rodando} onClick={() => emitir(servico, dados, titulo)}>{rodando ? "Consultando…" : `${rotulo} · ${CUSTO_EMISSAO}`}</button>;
+  }
+
+  const dctfGuias = l.dctf.filter((d) => d.resposta.pedido).slice(0, 12);
+  const [guiaDctf, setGuiaDctf] = useState(dctfGuias[0]?.mes ?? "");
+  const dctfSel = dctfGuias.find((d) => d.mes === guiaDctf);
+  const periodosSn = l.simples.slice(0, 12);
+  const [dasMes, setDasMes] = useState(periodosSn[0]?.periodo ?? "");
+  const [parcela, setParcela] = useState(l.parcelasAbertas[0]?.codigo ?? 0);
+  const ultimasMsgs = l.mensagens.slice(0, 5);
+  const rescindidos = l.parcelamentos.filter((p) => /rescis|exclu|cancel/i.test(p.situacao));
+  const ativos = l.parcelamentos.filter((p) => /ativo|em dia|parcelamento/i.test(p.situacao) && !/rescis|exclu|cancel|encerr/i.test(p.situacao));
+
+  return (
+    <section className="fxe" aria-label="e-CAC">
+      <div className="fx-bloco-cabeca"><h2>e-CAC mês a mês</h2><span className="muted">lido pelo SERPRO{l.sitEm ? ` · situação fiscal de ${dataHora(l.sitEm)}` : ""}</span></div>
+      <div className="fxe-grade-caixa">
+        <table className="fxe-grade">
+          <thead><tr><th scope="col">Competência</th>{meses.map((m) => <th key={m} scope="col" className={m === ultimo ? "agora" : ""}>{rotuloMes(m)}</th>)}</tr></thead>
+          <tbody>
+            {l.dctf.length > 0 && (
+              <tr><th scope="row"><b>DCTFWeb</b><small>INSS e retenções</small></th>
+                {meses.map((m) => {
+                  const d = dctf.get(m);
+                  return <td key={m} className={m === ultimo ? "agora" : ""}>{d?.entregue
+                    ? <button className="fxe-ok" title={`Entregue · abrir o recibo de ${rotuloMes(m)}`} onClick={() => abrirRecibo(d.resposta)}>✓</button>
+                    : d ? <span className={m === ultimo ? "fxe-espera" : "fxe-falta"} title={m === ultimo ? "Ainda sem recibo (mês no prazo)" : "Sem recibo da declaração"}>{m === ultimo ? "…" : "!"}</span>
+                    : <span className="fxe-nada" title="Ainda não lido">·</span>}</td>;
+                })}
+              </tr>
+            )}
+            {temMit && (
+              <tr><th scope="row"><b>MIT · apurado</b><small>IRPJ, CSLL, PIS e Cofins</small></th>
+                {meses.map((m) => { const a = mit.get(m); return <td key={m} className={`fxe-v${a ? "" : " z"}${m === ultimo ? " agora" : ""}`} title={a ? `${reais(a.valor)}${a.encerrada ? " · encerrada" : " · em aberto"}` : ""}>{a ? milCurto(a.valor) : "—"}</td>; })}
+              </tr>
+            )}
+            {temSimples && (
+              <tr><th scope="row"><b>Simples (PGDAS-D)</b><small>declaração e DAS</small></th>
+                {meses.map((m) => {
+                  const sn = simples.get(m);
+                  return <td key={m} className={m === ultimo ? "agora" : ""}>{!sn ? <span className="fxe-nada">·</span>
+                    : !sn.declaracoes ? <span className="fxe-falta" title="Sem declaração">!</span>
+                    : sn.dasEmAberto ? <span className="fxe-espera" title="Declarado, DAS em aberto">DAS</span>
+                    : <span className="fxe-ok" title="Declarado e DAS pago">✓</span>}</td>;
+                })}
+              </tr>
+            )}
+            <tr><th scope="row"><b>Pago no mês</b><small>DARF e DAS arrecadados · clique</small></th>
+              {meses.map((m) => {
+                const v = somaPagos(m);
+                return <td key={m} className={`fxe-v${v ? "" : " z"}${m === ultimo ? " agora" : ""}${mesPago === m ? " sel" : ""}`}>
+                  {v ? <button className="fxe-pago" onClick={() => setMesPago(mesPago === m ? null : m)} aria-expanded={mesPago === m} title={`${pagosMes.get(m)?.length ?? 0} pagamentos · ${reais(v)}`}>{milCurto(v)}</button> : "0"}
+                </td>;
+              })}
+            </tr>
+            <tr><th scope="row"><b>Caixa postal</b><small>mensagens recebidas</small></th>
+              {meses.map((m) => {
+                const ms = msgsMes.get(m) ?? [];
+                return <td key={m} className={m === ultimo ? "agora" : ""} title={ms.map((x) => x.assunto).join("\n")}>
+                  {ms.slice(0, 4).map((x, i) => <i key={i} className={`fxe-msg${!x.lida_na_receita ? " nova" : temas(x.assunto).some((t) => t.nivel === "erro") ? " grave" : ""}`} />)}
+                  {ms.length > 4 && <small className="fxe-mais">+{ms.length - 4}</small>}
+                </td>;
+              })}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {mesPago && (
+        <div className="fxe-pagos">
+          <div className="fxe-pagos-cab"><strong>Pagamentos de {rotuloMes(mesPago)}</strong><span className="muted">{plural(pagosMes.get(mesPago)?.length ?? 0, "documento", "documentos")} · {reais(somaPagos(mesPago))}</span><button className="ghost small" onClick={() => setMesPago(null)}>Fechar</button></div>
+          <ul>
+            {(pagosMes.get(mesPago) ?? []).map((p) => (
+              <li key={p.numero_documento}>
+                <span className="fxe-pg-dia">{diaCurto(p.data_arrecadacao)}</span>
+                <span className="fxe-pg-txt"><strong>{p.descricao_receita || `Código ${p.codigo_receita}`}</strong><small>{/SIMPLES/i.test(p.tipo_documento) ? "DAS" : "DARF"}{p.periodo_apuracao ? ` · período ${p.periodo_apuracao.slice(5, 7)}/${p.periodo_apuracao.slice(0, 4)}` : ""} · nº {p.numero_documento}</small></span>
+                <b>{reais(p.valor_total)}</b>
+                <BotaoPdf servico="PAGTOWEB/COMPARRECADACAO72" dados={{ numeroDocumento: p.numero_documento }} titulo={`Comprovante do pagamento ${p.numero_documento}`} rotulo="Comprovante" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="fxe-paineis">
+        <div className="fxe-painel">
+          <div className="fxe-painel-cab"><h3>{temMit ? "Apurado × pago" : "Pago por mês"}</h3><span className="muted">13 meses</span></div>
+          <div className="fxe-grafico" role="img" aria-label={temMit ? `Apurado ${reais(totApurado)} e pago ${reais(totPago)} em 13 meses` : `Pago ${reais(totPago)} em 13 meses`}>
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={grafico} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke="var(--border)" />
+                <XAxis dataKey="mes" tickLine={false} axisLine={false} interval={0} tick={{ fill: "var(--muted)", fontSize: 10.5 }} tickFormatter={(v: string) => v.slice(0, 3)} />
+                <YAxis width={44} tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 10.5 }} tickFormatter={(v: number) => milCurto(v)} />
+                <Tooltip cursor={{ fill: "var(--hover-bg)" }} contentStyle={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 12.5 }}
+                  labelStyle={{ color: "var(--strong)", fontWeight: 600 }} formatter={(v, n) => [reais(Number(v ?? 0)), n === "apurado" ? "Apurado no MIT" : "Pago"]} />
+                {temMit && <Bar dataKey="apurado" fill="var(--dv-1)" radius={[3, 3, 0, 0]} maxBarSize={18} />}
+                <Bar dataKey="pago" fill="var(--ok)" radius={[3, 3, 0, 0]} maxBarSize={18} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="fxe-legenda">
+            {temMit && <span><i style={{ background: "var(--dv-1)" }} />apurado no MIT {reais(totApurado)}</span>}
+            <span><i style={{ background: "var(--ok)" }} />pago {reais(totPago)}</span>
+            {temMit && totApurado > totPago && <span className="fxe-dif">diferença {reais(totApurado - totPago)}</span>}
+          </p>
+        </div>
+
+        <div className="fxe-painel">
+          <div className="fxe-painel-cab"><h3>Caixa postal</h3><span className={l.naoLidas.length ? "fxf-pill atencao" : "muted"}>{l.naoLidas.length ? `${l.naoLidas.length} sem ler` : "tudo lido"}</span></div>
+          {ultimasMsgs.length === 0 ? <p className="muted fxf-vazio">Nenhuma mensagem lida ainda.</p> : (
+            <ul className="fxe-lista">
+              {ultimasMsgs.map((m) => {
+                const grave = temas(m.assunto).find((t) => t.nivel === "erro");
+                return (
+                  <li key={m.isn}>
+                    <span className={!m.lida_na_receita ? "fxf-pill atencao" : grave ? "fxf-pill erro" : "fxf-pill"}>{!m.lida_na_receita ? "nova" : grave ? grave.rotulo.toLowerCase() : "lida"}</span>
+                    <span className="fxe-lista-txt"><strong>{m.assunto}</strong><small>{!m.lida_na_receita && m.ciencia_em ? `ciência automática em ${diaCurto(m.ciencia_em)}` : m.remetente}</small></span>
+                    <span className="fxe-lista-dia">{diaCurto(m.enviada_em)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div className="fxe-painel">
+          <div className="fxe-painel-cab"><h3>Parcelamentos</h3><span className="muted">3 parcelas em atraso rescindem</span></div>
+          {l.atrasos.length === 0 && rescindidos.length === 0 && ativos.length === 0 ? <p className="muted fxf-vazio">Nenhum parcelamento no relatório.</p> : (
+            <ul className="fxe-lista">
+              {l.atrasos.map((p, i) => (
+                <li key={`a${i}`}>
+                  <span className="fxe-lista-txt"><strong>{p.sistema}{p.numero ? ` ${p.numero}` : ""}</strong>
+                    <span className="fxe-risco" role="img" aria-label={`${p.parcelas} de 3 parcelas em atraso`}>{[0, 1, 2].map((k) => <i key={k} className={k < p.parcelas ? "on" : ""} />)}<small>{plural(p.parcelas, "parcela atrasada", "parcelas atrasadas")}</small></span>
+                  </span>
+                  <span className={`fxe-lista-dia${p.parcelas >= 2 ? " ruim" : ""}`}>{p.valor ? reais(p.valor) : ""}</span>
+                </li>
+              ))}
+              {rescindidos.map((p) => (
+                <li key={`r${p.sistema}${p.numero}`}>
+                  <span className="fxe-lista-txt"><strong>{p.sistema} nº {p.numero}</strong><small>{p.situacao.toLowerCase()}{p.desde ? ` em ${dia(p.desde)}` : ""}</small></span>
+                  <span className="fxf-pill erro">rescindido</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="fxe-painel">
+          <div className="fxe-painel-cab"><h3>Guias e documentos</h3><span className="muted">{CUSTO_EMISSAO} cada, com confirmação</span></div>
+          <ul className="fxe-guias">
+            {dctfGuias.length > 0 && (
+              <li>
+                <span className="fxe-lista-txt"><strong>Guia da DCTFWeb</strong><small>INSS e retenções do mês</small></span>
+                <select value={guiaDctf} onChange={(ev) => setGuiaDctf(ev.target.value)} aria-label="Mês da guia da DCTFWeb">
+                  {dctfGuias.map((d) => <option key={d.mes} value={d.mes}>{rotuloMes(d.mes)}</option>)}
+                </select>
+                {dctfSel && <BotaoPdf servico="DCTFWEB/GERARGUIA31" dados={dctfSel.resposta.pedido} titulo={`Guia da DCTFWeb de ${rotuloMes(dctfSel.mes)}`} />}
+              </li>
+            )}
+            {periodosSn.length > 0 && (
+              <li>
+                <span className="fxe-lista-txt"><strong>DAS do mês</strong><small>guia do Simples declarado</small></span>
+                <select value={dasMes} onChange={(ev) => setDasMes(ev.target.value)} aria-label="Mês do DAS">
+                  {periodosSn.map((p) => <option key={p.periodo} value={p.periodo}>{rotuloMes(chaveMes(p.periodo))}{p.dasEmAberto ? " · em aberto" : ""}</option>)}
+                </select>
+                {dasMes && <BotaoPdf servico="PGDASD/GERARDAS12" dados={{ periodoApuracao: dasMes }} titulo={`DAS de ${rotuloMes(chaveMes(dasMes))}`} />}
+              </li>
+            )}
+            {l.parcelasAbertas.length > 0 && (
+              <li>
+                <span className="fxe-lista-txt"><strong>DAS da parcela</strong><small>parcelamento do Simples</small></span>
+                <select value={parcela} onChange={(ev) => setParcela(Number(ev.target.value))} aria-label="Parcela">
+                  {l.parcelasAbertas.map((p) => <option key={p.codigo} value={p.codigo}>{p.mes} · {reais(p.valor)}</option>)}
+                </select>
+                {parcela > 0 && <BotaoPdf servico="PARCSN/GERARDAS161" dados={{ parcelaParaEmitir: parcela }} titulo={`DAS da parcela ${competencia(parcela)}`} />}
+              </li>
+            )}
+            <li>
+              <span className="fxe-lista-txt"><strong>Comprovante de pagamento</strong><small>clique no valor de um mês em &ldquo;Pago no mês&rdquo;</small></span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
   );
 }
 
