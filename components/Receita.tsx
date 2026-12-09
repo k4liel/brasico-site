@@ -902,7 +902,8 @@ function Ecac({ e, l, respostas, pedir, abrirRecibo, rodando }: {
     ) : <button className="small" disabled={rodando} onClick={() => emitir(servico, dados, titulo)}>{rodando ? "Consultando…" : `${rotulo} · ${CUSTO_EMISSAO}`}</button>;
   }
 
-  const dctfGuias = l.dctf.filter((d) => d.resposta.pedido).slice(0, 12);
+  // Guia só de declaração transmitida (com recibo)
+  const dctfGuias = l.dctf.filter((d) => d.entregue && d.resposta.pedido).slice(0, 12);
   const [guiaDctf, setGuiaDctf] = useState(dctfGuias[0]?.mes ?? "");
   const dctfSel = dctfGuias.find((d) => d.mes === guiaDctf);
   const periodosSn = l.simples.slice(0, 12);
