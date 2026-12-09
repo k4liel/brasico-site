@@ -55,6 +55,8 @@ export const LIBERADOS: Record<string, { endpoint: Endpoint; sistema: string; se
   // declarado nem transmitido. Comprovante de um pagamento ({numeroDocumento}), guia da DCTFWeb de um mês (o mesmo
   // pedido do recibo: {categoria, anoPA, mesPA}), DAS do mês do Simples ({periodoApuracao: "AAAAMM"}) e DAS de uma
   // parcela do parcelamento do Simples ({parcelaParaEmitir: AAAAMM}).
+  // Apoio do Sicalc (grátis): o nome de um código de receita ({codigoReceita}), para dar nome aos pagamentos
+  "SICALC/CONSULTAAPOIORECEITAS52": { endpoint: "Apoiar", sistema: "SICALC", servico: "CONSULTAAPOIORECEITAS52", versao: "2.9" },
   "PAGTOWEB/COMPARRECADACAO72": { endpoint: "Emitir", sistema: "PAGTOWEB", servico: "COMPARRECADACAO72", versao: "1.0" },
   "DCTFWEB/GERARGUIA31": { endpoint: "Emitir", sistema: "DCTFWEB", servico: "GERARGUIA31", versao: "1.0" },
   "PGDASD/GERARDAS12": { endpoint: "Emitir", sistema: "PGDASD", servico: "GERARDAS12", versao: "1.0" },
