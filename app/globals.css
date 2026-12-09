@@ -2582,7 +2582,7 @@ body.pe-arrastando, body.pe-arrastando * { cursor: grabbing !important; user-sel
 .ep-topo-dir { flex-wrap: wrap; justify-content: flex-end; }
 
 /* Painéis laterais */
-.cmp-numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 28px 14px; }
+.cmp-numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 28px 14px; }
 .cmp-numeros > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
 .cmp-numeros span { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .cmp-numeros b { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--strong); }
@@ -2617,9 +2617,30 @@ body.pe-arrastando, body.pe-arrastando * { cursor: grabbing !important; user-sel
 .cmp-historico { list-style: none; margin: 0; padding: 0; display: grid; }
 .cmp-historico li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .cmp-data { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--strong); }
-.cmp-lancar label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
-.cmp-lancar-linha { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; }
-.cmp-lancar > button { justify-self: end; }
+.cmp-barra { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding-right: 28px; }
+.cmp-barra .fx-abas { border-bottom: 0; flex: 1; min-width: 0; }
+.cmp-novo { margin-bottom: 8px; white-space: nowrap; }
+.cmp-feito { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: #2fa36b; background: color-mix(in srgb, #2fa36b 12%, var(--panel)); }
+.cmp-direita { display: inline-flex; align-items: center; gap: 6px; }
+.cmp-mais { all: unset; cursor: pointer; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; font-size: 18px; font-weight: 700; color: var(--muted); border: 1px dashed var(--border); }
+.cmp-mais:hover { color: var(--strong); border-color: var(--gold); background: var(--hover-bg); }
+.cmp-add { display: grid; gap: 12px; }
+.cmp-add-topo { display: flex; justify-content: space-between; align-items: center; }
+.cmp-add-topo b { font-size: 18px; color: var(--strong); }
+.cmp-passo { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+.cmp-passo.off { opacity: .5; }
+.cmp-passo-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; font-weight: 800; background: var(--gold); color: #fff; }
+.cmp-passo-corpo { display: grid; gap: 10px; min-width: 0; }
+.cmp-passo-corpo > b { font-size: 15px; color: var(--strong); line-height: 28px; }
+.cmp-passo-corpo input { width: 100%; }
+.cmp-busca { font-size: 15px; }
+.cmp-escolher { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 300px; overflow-y: auto; }
+.cmp-escolher button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; }
+.cmp-escolher button:hover, .cmp-escolher button:focus-visible { background: var(--hover-bg); }
+.cmp-escolhida { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--gold) 12%, var(--seg)); }
+.cmp-data-campo { max-width: 200px; font-size: 15px; }
+.cmp-add-fim { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+.cmp-add-fim button { font-size: 14.5px; padding: 10px 18px; }
 /* Escala · histórico (quem mudou o quê; components/EscalaHistorico.tsx) */
 .eh-periodo { font-size: 18px !important; }
 .eh-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 28px 14px; border-bottom: 1px solid var(--border); }
@@ -2660,7 +2681,8 @@ body.pe-arrastando, body.pe-arrastando * { cursor: grabbing !important; user-sel
 .ct-ok { color: var(--ok, #23945a); font-size: 13px; margin: 0; }
 .ct-acoes { display: grid; gap: 6px; justify-items: end; }
 @media (max-width: 640px) {
-  .cmp-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px 12px; }
+  .cmp-numeros { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0 16px 12px; }
+  .cmp-barra { padding-right: 12px; flex-wrap: wrap; }
   .ct-pessoa, .cmp-cartao li { grid-template-columns: 34px minmax(0, 1fr); }
   .ct-acoes, .cmp-acoes { grid-column: 1 / -1; justify-items: start; }
 }

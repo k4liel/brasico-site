@@ -3,7 +3,8 @@
 // Banco de compensas (09/11/2026; supabase/escala_compensas.sql). Uma compensa nasce quando se marca que a pessoa
 // trabalhou num feriado (vale 60 dias); a folga compensada (FC) da escala usa a mais antiga e só grava se houver
 // compensa em aberto. Na escala fica só um botão com o número (no canto da barra); ele abre um painel lateral com
-// os números, os feriados a confirmar, o saldo de cada pessoa, o histórico e (sócios) o lançamento de saldo antigo.
+// os números, o saldo de cada pessoa (Em aberto), as já dadas e o "+ Adicionar compensa" (quem gerencia). Os feriados
+// a confirmar saíram do painel em 09/12/2026 (pedido do dono): marca-se no bloquinho do feriado.
 import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Gaveta from "./Gaveta";
@@ -29,7 +30,8 @@ function textoPrazo(c: Compensa, hoje: string) {
   return n < 0 ? `venceu há ${-n} ${-n === 1 ? "dia" : "dias"}` : n === 0 ? "vence hoje" : `${n} ${n === 1 ? "dia" : "dias"} · até ${br(c.vence_em)}`;
 }
 
-type Aba = "confirmar" | "aberto" | "historico" | "lancar";
+type Aba = "aberto" | "historico" | "adicionar";
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudou }: {
   supabase: SupabaseClient; dados: CompDados; local: string;
@@ -38,37 +40,58 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
   const [aberto, setAberto] = useState(false);
   const [aba, setAba] = useState<Aba>("aberto");
   const [erro, setErro] = useState("");
+  const [feito, setFeito] = useState("");
   const [ocupado, setOcupado] = useState("");
-  const [lancar, setLancar] = useState({ chave: "", qtd: "1", motivo: "" });
+  // Adicionar compensa (uma por vez): quem (cliente:id), a data e o motivo
+  const [novo, setNovo] = useState({ chave: "", busca: "", dia: "", motivo: "" });
   const gerencia = dados.gerencia ?? dados.socio;
   const nomeFer = new Map(dados.feriados.map((f) => [f.dia, f.nome]));
   const pessoas = dados.pessoas.filter((p) => !local || p.local === local || !!p.tambem?.includes(local));
+  const nome = (p: PessoaComp) => nomeDe(p.cliente_id, p.id, p.nome);
+  const chaveP = (p: PessoaComp) => `${p.cliente_id}:${p.id}`;
+  const saldoDe = (p: PessoaComp) => p.compensas.filter((c) => c.situacao === "aberta").length;
   const abertas = pessoas.flatMap((p) => p.compensas.filter((c) => c.situacao === "aberta").map((c) => ({ p, c })));
   const vencidas = abertas.filter((x) => prazo(x.c, dados.hoje) === "vencida");
   const vencendo = abertas.filter((x) => prazo(x.c, dados.hoje) === "vencendo");
-  const confirmar = pessoas.flatMap((p) => p.a_confirmar.map((a) => ({ p, a })));
   const dadas = pessoas.flatMap((p) => p.compensas.filter((c) => c.situacao === "usada").map((c) => ({ p, c })))
     .sort((a, b) => (b.c.usada_dia ?? "").localeCompare(a.c.usada_dia ?? ""));
-  // Feriados a confirmar agrupados por feriado
-  const porFeriado = [...new Set(confirmar.map((x) => x.a.dia))].sort().reverse().map((dia) => ({ dia, lista: confirmar.filter((x) => x.a.dia === dia) }));
   // Saldo de cada pessoa com compensa em aberto (as vencidas primeiro)
   const comSaldo = pessoas.map((p) => ({ p, ab: p.compensas.filter((c) => c.situacao === "aberta") })).filter((x) => x.ab.length)
     .sort((a, b) => Number(b.ab.some((c) => prazo(c, dados.hoje) === "vencida")) - Number(a.ab.some((c) => prazo(c, dados.hoje) === "vencida"))
       || (a.ab[0].vence_em ?? "9").localeCompare(b.ab[0].vence_em ?? "9"));
-  const alerta = vencidas.length ? "erro" : confirmar.length || vencendo.length ? "aviso" : "";
+  const alerta = vencidas.length ? "erro" : vencendo.length ? "aviso" : "";
+  const escolhida = pessoas.find((p) => chaveP(p) === novo.chave);
+  const achadas = pessoas.filter((p) => !novo.busca.trim() || semAcento(`${nome(p)} ${p.nome} ${p.setor} ${p.local}`).includes(semAcento(novo.busca.trim())))
+    .sort((a, b) => (a.setor || a.local).localeCompare(b.setor || b.local) || nome(a).localeCompare(nome(b)));
 
-  async function rpc(chave: string, nome: string, args: Record<string, unknown>) {
+  async function rpc(chave: string, fn: string, args: Record<string, unknown>) {
     setOcupado(chave);
     setErro("");
-    const { error } = await supabase.rpc(nome, args);
+    const { error } = await supabase.rpc(fn, args);
     setOcupado("");
     if (error) { setErro(error.message); return false; }
     onMudou();
     return true;
   }
   function abrir() {
-    setAba(confirmar.length ? "confirmar" : "aberto");
+    setAba("aberto");
+    setErro("");
+    setFeito("");
     setAberto(true);
+  }
+  function adicionarPara(p?: PessoaComp) {
+    setNovo({ chave: p ? chaveP(p) : "", busca: "", dia: dados.hoje, motivo: nomeFer.get(dados.hoje) ?? "" });
+    setErro("");
+    setFeito("");
+    setAba("adicionar");
+  }
+  async function salvarNova() {
+    if (!escolhida || !novo.dia || !novo.motivo.trim()) return;
+    if (await rpc("adicionar", "escala_compensa_adicionar", { p_cliente: escolhida.cliente_id, p_pessoa: escolhida.id, p_dia: novo.dia, p_motivo: novo.motivo.trim() })) {
+      setFeito(`✓ Compensa adicionada para ${nome(escolhida)}: ${novo.motivo.trim()} (${br(novo.dia)}).`);
+      setNovo({ chave: "", busca: "", dia: "", motivo: "" });
+      setAba("aberto");
+    }
   }
 
   return (
@@ -77,7 +100,6 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4" /><path d="m9 15 2 2 4-4" /></svg>
         Compensas
         <b>{abertas.length}</b>
-        {confirmar.length > 0 && <em title="Feriados a confirmar">{confirmar.length}</em>}
       </button>
 
       {aberto && (
@@ -88,54 +110,36 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                 <div><span>Em aberto</span><b>{abertas.length}</b></div>
                 <div className={vencendo.length ? "aviso" : ""}><span>Vencendo</span><b>{vencendo.length}</b><small>em até 10 dias</small></div>
                 <div className={vencidas.length ? "erro" : ""}><span>Vencidas</span><b>{vencidas.length}</b></div>
-                <div className={confirmar.length ? "aviso" : ""}><span>A confirmar</span><b>{confirmar.length}</b><small>feriados</small></div>
               </div>
-              <nav className="fx-abas" role="tablist">
-                {([["confirmar", `A confirmar${confirmar.length ? ` (${confirmar.length})` : ""}`], ["aberto", "Em aberto"], ["historico", "Já dadas"],
-                  ...(gerencia ? [["lancar", "Lançar saldo"]] : [])] as [Aba, string][]).map(([v, t]) => (
-                  <button key={v} role="tab" aria-selected={aba === v} className={aba === v ? "on" : ""} onClick={() => setAba(v)}>{t}</button>
-                ))}
-              </nav>
+              <div className="cmp-barra">
+                <nav className="fx-abas" role="tablist">
+                  {([["aberto", "Em aberto"], ["historico", "Já dadas"]] as [Aba, string][]).map(([v, t]) => (
+                    <button key={v} role="tab" aria-selected={aba === v} className={aba === v ? "on" : ""} onClick={() => { setAba(v); setErro(""); }}>{t}</button>
+                  ))}
+                </nav>
+                {gerencia && aba !== "adicionar" && <button className="small cmp-novo" onClick={() => adicionarPara()}>+ Adicionar compensa</button>}
+              </div>
             </>
           }>
           {erro && <p className="tv-alerta">{erro}</p>}
-
-          {aba === "confirmar" && (porFeriado.length === 0
-            ? <p className="cmp-vazio">Nenhum feriado a confirmar. Quando alguém estiver na escala trabalhando num feriado, ele aparece aqui depois do dia.</p>
-            : porFeriado.map(({ dia, lista }) => (
-              <section key={dia} className="cmp-cartao">
-                <header><b>{nomeFer.get(dia) ?? "Feriado"}</b><span>{br(dia)}</span></header>
-                <ul>
-                  {lista.map(({ p, a }) => {
-                    const k = `${p.cliente_id}:${p.id}:${a.dia}`;
-                    return (
-                      <li key={k}>
-                        <i className="cmp-avatar">{iniciais(nomeDe(p.cliente_id, p.id, p.nome))}</i>
-                        <span className="cmp-quem"><b>{nomeDe(p.cliente_id, p.id, p.nome)}</b><small>{p.setor || p.local}{a.entrada ? ` · estava ${a.entrada}–${a.saida}` : ""}</small></span>
-                        <span className="cmp-acoes">
-                          <button className="small" disabled={ocupado === k} onClick={() => rpc(k, "escala_compensa_feriado", { p_cliente: p.cliente_id, p_pessoa: p.id, p_feriado: a.dia, p_trabalhou: true })}>Trabalhou</button>
-                          <button className="ghost small" disabled={ocupado === k} onClick={() => rpc(k, "escala_compensa_feriado", { p_cliente: p.cliente_id, p_pessoa: p.id, p_feriado: a.dia, p_trabalhou: false })}>Não</button>
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )))}
+          {feito && aba === "aberto" && <p className="cmp-feito">{feito}</p>}
 
           {aba === "aberto" && (comSaldo.length === 0
-            ? <p className="cmp-vazio">Ninguém com compensa em aberto. A compensa nasce quando você marca, no bloquinho de um feriado (ou em “A confirmar”), que a pessoa trabalhou.</p>
+            ? <p className="cmp-vazio">Ninguém com compensa em aberto. A compensa nasce quando você marca, no bloquinho de um feriado, que a pessoa trabalhou{gerencia ? ", ou pelo botão “+ Adicionar compensa”" : ""}.</p>
             : (
               <ul className="cmp-pessoas">
                 {comSaldo.map(({ p, ab }) => (
-                  <li key={`${p.cliente_id}:${p.id}`} className="cmp-pessoa">
-                    <i className="cmp-avatar">{iniciais(nomeDe(p.cliente_id, p.id, p.nome))}</i>
-                    <span className="cmp-quem"><b>{nomeDe(p.cliente_id, p.id, p.nome)}</b><small>{p.setor || p.local}</small></span>
-                    <span className="cmp-saldo" title="Compensas em aberto">{ab.length}</span>
+                  <li key={chaveP(p)} className="cmp-pessoa">
+                    <i className="cmp-avatar">{iniciais(nome(p))}</i>
+                    <span className="cmp-quem"><b>{nome(p)}</b><small>{p.setor || p.local}</small></span>
+                    <span className="cmp-direita">
+                      {gerencia && <button className="cmp-mais" onClick={() => adicionarPara(p)} title={`Adicionar compensa para ${nome(p)}`} aria-label={`Adicionar compensa para ${nome(p)}`}>+</button>}
+                      <span className="cmp-saldo" title="Compensas em aberto">{ab.length}</span>
+                    </span>
                     <ul className="cmp-itens">
                       {ab.map((c) => (
                         <li key={c.id} className={`cmp-item p-${prazo(c, dados.hoje)}`}>
-                          <span>{c.origem === "feriado" && c.feriado ? <>{nomeFer.get(c.feriado) ?? "Feriado"} <small>{br(c.feriado)}</small></> : <>Saldo antigo <small>{c.motivo}</small></>}</span>
+                          <span>{c.origem === "feriado" && c.feriado ? <>{nomeFer.get(c.feriado) ?? "Feriado"} <small>{br(c.feriado)}</small></> : <>{c.motivo || "Compensa"}{c.feriado && <small>{br(c.feriado)}</small>}</>}</span>
                           <em>{textoPrazo(c, dados.hoje)}</em>
                           {gerencia && (
                             <button onClick={() => { if (confirm("Cancelar esta compensa? Ela sai do saldo da pessoa.")) rpc(`c${c.id}`, "escala_compensa_cancelar", { p_id: c.id }); }} disabled={ocupado === `c${c.id}`} title="Cancelar esta compensa" aria-label="Cancelar compensa">×</button>
@@ -155,33 +159,77 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                 {dadas.map(({ p, c }) => (
                   <li key={c.id}>
                     <span className="cmp-data">{c.usada_dia ? br(c.usada_dia) : "—"}</span>
-                    <span className="cmp-quem"><b>{nomeDe(p.cliente_id, p.id, p.nome)}</b><small>{p.setor || p.local}</small></span>
-                    <span className="muted small">folga do {c.feriado ? `${nomeFer.get(c.feriado) ?? "feriado"} (${br(c.feriado)})` : `saldo antigo (${c.motivo})`}</span>
+                    <span className="cmp-quem"><b>{nome(p)}</b><small>{p.setor || p.local}</small></span>
+                    <span className="muted small">folga do {c.feriado ? `${nomeFer.get(c.feriado) ?? "feriado"} (${br(c.feriado)})` : `${c.motivo}${c.feriado ? ` (${br(c.feriado)})` : ""}`}</span>
                   </li>
                 ))}
               </ul>
             ))}
 
-          {aba === "lancar" && gerencia && (
-            <section className="cmp-cartao cmp-lancar">
-              <header><b>Lançar saldo antigo</b><span>compensas que a pessoa já tinha antes do Brasico</span></header>
-              <label>Pessoa
-                <select value={lancar.chave} onChange={(e) => setLancar({ ...lancar, chave: e.target.value })}>
-                  <option value="">Escolha…</option>
-                  {pessoas.map((p) => <option key={`${p.cliente_id}:${p.id}`} value={`${p.cliente_id}:${p.id}`}>{nomeDe(p.cliente_id, p.id, p.nome)} · {p.setor || p.local}</option>)}
-                </select>
-              </label>
-              <div className="cmp-lancar-linha">
-                <label>Quantas<input type="number" min={1} max={30} value={lancar.qtd} onChange={(e) => setLancar({ ...lancar, qtd: e.target.value })} /></label>
-                <label className="cmp-motivo">Motivo<input value={lancar.motivo} onChange={(e) => setLancar({ ...lancar, motivo: e.target.value })} placeholder="Ex.: saldo de outubro" /></label>
+          {/* Adicionar compensa (09/12/2026, pedido do dono: "bem intuitivo: adicionar compensa, escolhe a pessoa e lança") */}
+          {aba === "adicionar" && gerencia && (
+            <section className="cmp-add">
+              <header className="cmp-add-topo">
+                <b>Adicionar compensa</b>
+                <button className="ghost small" onClick={() => setAba("aberto")}>Cancelar</button>
+              </header>
+
+              <div className="cmp-passo">
+                <span className="cmp-passo-n">1</span>
+                <div className="cmp-passo-corpo">
+                  <b>Para quem?</b>
+                  {escolhida ? (
+                    <div className="cmp-escolhida">
+                      <i className="cmp-avatar">{iniciais(nome(escolhida))}</i>
+                      <span className="cmp-quem"><b>{nome(escolhida)}</b><small>{escolhida.setor || escolhida.local} · tem {saldoDe(escolhida)} em aberto</small></span>
+                      <button className="ghost small" onClick={() => setNovo({ ...novo, chave: "" })}>Trocar</button>
+                    </div>
+                  ) : (
+                    <>
+                      <input className="cmp-busca" autoFocus value={novo.busca} onChange={(e) => setNovo({ ...novo, busca: e.target.value })} placeholder="Procure pelo nome ou setor…" />
+                      <ul className="cmp-escolher">
+                        {achadas.length === 0 && <li className="muted small">Ninguém com esse nome.</li>}
+                        {achadas.map((p) => (
+                          <li key={chaveP(p)}>
+                            <button onClick={() => setNovo({ ...novo, chave: chaveP(p), busca: "" })}>
+                              <i className="cmp-avatar">{iniciais(nome(p))}</i>
+                              <span className="cmp-quem"><b>{nome(p)}</b><small>{p.setor || p.local}</small></span>
+                              {saldoDe(p) > 0 && <span className="cmp-saldo" title="Compensas em aberto">{saldoDe(p)}</span>}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
               </div>
-              <button className="small" disabled={!lancar.chave || !lancar.motivo.trim() || ocupado === "lancar"} onClick={async () => {
-                const [c, id] = lancar.chave.split(":").map(Number);
-                if (await rpc("lancar", "escala_compensa_lancar", { p_cliente: c, p_pessoa: id, p_qtd: Number(lancar.qtd) || 1, p_motivo: lancar.motivo })) {
-                  setLancar({ chave: "", qtd: "1", motivo: "" });
-                  setAba("aberto");
-                }
-              }}>Lançar</button>
+
+              <div className={`cmp-passo${escolhida ? "" : " off"}`}>
+                <span className="cmp-passo-n">2</span>
+                <div className="cmp-passo-corpo">
+                  <b>Qual a data?</b>
+                  <input type="date" className="cmp-data-campo" disabled={!escolhida} value={novo.dia} max={dados.hoje}
+                    onChange={(e) => { const dia = e.target.value; const fer = nomeFer.get(dia);
+                      setNovo({ ...novo, dia, motivo: fer && (!novo.motivo.trim() || [...nomeFer.values()].includes(novo.motivo)) ? fer : novo.motivo }); }} />
+                  {novo.dia && nomeFer.get(novo.dia) && <small className="muted">É feriado: {nomeFer.get(novo.dia)}.</small>}
+                </div>
+              </div>
+
+              <div className={`cmp-passo${escolhida ? "" : " off"}`}>
+                <span className="cmp-passo-n">3</span>
+                <div className="cmp-passo-corpo">
+                  <b>Motivo</b>
+                  <input disabled={!escolhida} value={novo.motivo} onChange={(e) => setNovo({ ...novo, motivo: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === "Enter") salvarNova(); }} placeholder="Ex.: Proclamação da República, domingo trabalhado…" />
+                </div>
+              </div>
+
+              <footer className="cmp-add-fim">
+                <small className="muted">Vale 60 dias a partir da data, como a do feriado.</small>
+                <button disabled={!escolhida || !novo.dia || !novo.motivo.trim() || ocupado === "adicionar"} onClick={salvarNova}>
+                  {ocupado === "adicionar" ? "Adicionando…" : !escolhida ? "Escolha a pessoa" : !novo.dia ? "Escolha a data" : !novo.motivo.trim() ? "Escreva o motivo" : `Adicionar compensa para ${nome(escolhida).split(" ")[0]}`}
+                </button>
+              </footer>
             </section>
           )}
         </Gaveta>
