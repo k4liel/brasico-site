@@ -6502,8 +6502,8 @@ a.cp-hamb-item:hover { color: var(--strong); background: var(--seg); }
    Fiscal · uma empresa por vez (08/12/2026, prévia C escolhida pelo dono)
    Abas do topo (Todas juntas + um CNPJ por vez) e a tela de cada CNPJ (FocoEmpresa em components/Receita.tsx).
    ===================================================================== */
-.fxf-abas { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 10px; margin: 4px 0 24px; scroll-snap-type: x proximity; }
-.fxf-abas > button { all: unset; box-sizing: border-box; cursor: pointer; scroll-snap-align: start; flex: 0 0 auto; width: 210px; display: flex; flex-direction: column; gap: 2px;
+.fxf-abas { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: thin; padding: 2px 2px 10px; margin: 4px 0 24px; scroll-snap-type: x proximity; }
+.fxf-abas > button { all: unset; box-sizing: border-box; cursor: pointer; scroll-snap-align: start; flex: 1 0 170px; max-width: 230px; min-width: 0; display: flex; flex-direction: column; gap: 2px;
   padding: 13px 15px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); transition: border-color .15s, background .15s; }
 .fxf-abas > button:hover { border-color: var(--line-strong); background: var(--hover-bg); }
 .fxf-abas > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -6547,4 +6547,4 @@ a.cp-hamb-item:hover { color: var(--strong); background: var(--seg); }
 .fxf-prazo-txt small { color: var(--muted); font-size: 12px; }
 .fxf .dv { margin-top: 8px; }
 @media (max-width: 1000px) { .fxf-orgaos { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fxf-duas { grid-template-columns: 1fr; } }
-@media (max-width: 640px) { .fxf-orgaos { grid-template-columns: 1fr 1fr; } .fxf-abas > button { width: 178px; } .fxf-cabeca h2 { font-size: 22px; } }
+@media (max-width: 640px) { .fxf-orgaos { grid-template-columns: 1fr 1fr; } .fxf-abas > button { flex-basis: 168px; } .fxf-cabeca h2 { font-size: 22px; } }

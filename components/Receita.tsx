@@ -715,6 +715,12 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
 // a Receita (só a matriz: os federais das filiais são apurados nela) e o painel de dívidas só deste CNPJ.
 // ---------------------------------------------------------------------
 const NOME_ORGAO: Record<string, string> = { "Receita Federal": "Receita Federal", PGFN: "PGFN · dívida ativa", Estado: "Estado · SEFAZ-RN", Prefeitura: "Prefeitura", FGTS: "FGTS" };
+const TEXTO_SITUACAO: Record<Divida["situacao"], (n: number) => string> = {
+  vencido: (n) => plural(n, "lançamento vencido", "lançamentos vencidos"),
+  parcela_atraso: (n) => plural(n, "acordo com parcela atrasada", "acordos com parcela atrasada"),
+  a_vencer: (n) => plural(n, "a vencer", "a vencer"),
+  parcelado: (n) => plural(n, "parcelado em dia", "parcelados em dia"),
+};
 const COR_ORGAO_FOCO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)", Estado: "var(--dv-5)" };
 function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir }: {
   e: FiscalEmpresa; l: Leitura | null; ligada: boolean; dividas: Divida[]; alertas: Alerta[]; empresas: FiscalEmpresa[];
@@ -744,8 +750,8 @@ function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir }: {
           </button>
         </div>
       </header>
-      {filial && <p className="fxf-nota">Filial: os impostos federais (Receita e PGFN) são apurados e cobrados na matriz, {filial.papel}. Aqui ficam o Estado, a prefeitura e o FGTS deste CNPJ.</p>}
-      {e.observacao && !matriz && <p className="fxf-nota">{e.observacao}</p>}
+      {/* Filial: uma nota só (a da inscrição baixada, ou a de que os federais ficam na matriz) */}
+      {filial && <p className="fxf-nota">{e.situacao && e.situacao !== "ATIVA" && e.observacao ? e.observacao : `Filial: os impostos federais (Receita e PGFN) são apurados e cobrados na matriz, ${filial.papel}. Aqui ficam o Estado, a prefeitura e o FGTS deste CNPJ.`}</p>}
 
       {/* Um cartão por órgão: quanto deve, em que situação e de quando é a leitura */}
       <div className="fxf-orgaos">
@@ -765,7 +771,7 @@ function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir }: {
               <span className="fxf-orgao-sub">
                 {naMatriz ? "apurado e cobrado no CNPJ da matriz"
                   : inscr.length ? `${inscr.filter((x) => x.ajuizada).length} já na Justiça · valores no Regularize`
-                  : sit.length ? sit.map((x) => `${x.n} ${x.nome.toLowerCase()}`).join(" · ")
+                  : sit.length ? sit.map((x) => TEXTO_SITUACAO[x.id](x.n)).join(" · ")
                   : "nada registrado"}
               </span>
               {!naMatriz && (ds.length > 0 || inscr.length > 0) && (
