@@ -227,8 +227,8 @@ export default function NotasConsumidor() {
 
       {(<>
       {(!unidade || unidade === "sempre_vivo") && pdvSv && pdvSv.total > 0 && (() => {
-        // O PDV do Sempre Vivo emite NFC-e pela LAIF (visto na UVT em 01/12/2026); o robô do PMS baixa os XMLs pela tela
-        // "Download XML NFC-e" (robos/pms-navegador/extras.mjs, supabase/nfce_pms.sql) e eles entram como a casa sempre_vivo.
+        // O restaurante do Sempre Vivo vende pelo POS da TOTVS (Thex POS), que emite as NFC-e pela LAIF; o robô do PMS lê os XMLs
+        // na aba do POS (robos/pms-navegador/extras.mjs, supabase/nfce_pos_sempre_vivo.sql) e eles entram como a casa sempre_vivo.
         const sv = meses.filter((m) => m.mes === mes && m.unidade_id === "sempre_vivo");
         const notasSv = sv.reduce((s, m) => s + m.notas, 0);
         const valorSv = sv.reduce((s, m) => s + Number(m.valor ?? 0), 0);
@@ -238,8 +238,8 @@ export default function NotasConsumidor() {
             <p>
               <strong>Sempre Vivo · PDV do hotel: {brl(pdvSv.total)} vendidos neste mês ({num(pdvSv.itens)} itens, com os 10%).</strong>{" "}
               {notasSv > 0
-                ? <>As NFC-e saem pela LAIF: {num(notasSv)} autorizadas, {brl(valorSv)} (sem os 10%), lidas do PMS e mostradas como a casa &ldquo;Sempre Vivo (PDV do hotel)&rdquo;.</>
-                : <>O PDV emite NFC-e pela LAIF. O robô do PMS baixa os XMLs a cada rodada; as notas deste mês ainda não chegaram.</>}
+                ? <>As NFC-e saem pela LAIF: {num(notasSv)} autorizadas, {brl(valorSv)} (sem os 10%), lidas do POS da TOTVS e mostradas como a casa &ldquo;Sempre Vivo (PDV do hotel)&rdquo;.</>
+                : <>O PDV emite NFC-e pela LAIF. O robô lê os XMLs no POS da TOTVS a cada rodada (precisa do login do POS aberto no computador do escritório); as notas deste mês ainda não chegaram.</>}
             </p>
           </div>
         );

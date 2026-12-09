@@ -38,7 +38,7 @@ export function abrirZip(buf) {
 }
 
 // Abre ZIPs dentro de ZIPs e devolve só os XMLs
-function xmlsDe(buf, nome = "download") {
+export function xmlsDe(buf, nome = "download") {
   // ZIP vazio (só o fim do diretório, 22 bytes): o período não tem nota
   if (buf.length >= 4 && buf.readUInt32LE(0) === 0x06054b50) return [];
   if (buf.length >= 4 && buf.readUInt32LE(0) === 0x04034b50) {
@@ -121,6 +121,97 @@ async function nfcePdv({ page, h, token, rpc, segredo, log }) {
   log(`${h.id}: NFC-e do PDV · ${resumo.join(" · ")}`);
 }
 
+// NFC-e do restaurante do Sempre Vivo pelo POS da TOTVS (09/12/2026; supabase/nfce_pos_sempre_vivo.sql). O restaurante
+// vende pelo Thex POS (admin.thexpos.net), não pelo PMS. Uma pessoa entra no POS numa aba do mesmo Chrome do robô (o login
+// fica em localStorage "pos.token" e vale ~24 h, sem renovação); o robô só lê: lista as notas do período e usa a
+// exportação da própria tela (ZIP com os XMLs). O POS recusa o lote inteiro se alguma nota tiver valor zero e às vezes
+// dá erro interno numa nota antiga: as de valor zero ficam de fora e, se um lote falhar, baixa nota por nota.
+const POS_API = "https://api.thexpos.net/olympus/api/payment/fiscaldocument";
+const LAIF = "50639716000101";
+
+export async function lerPos(pos, ini, fim) {
+  return pos.evaluate(async ([api, ini, fim]) => {
+    const h = { Authorization: `Bearer ${localStorage.getItem("pos.token")}`, Accept: "application/json" };
+    const lr = await fetch(`${api}/simplified-getinvoice?initialDate=${ini}&endDate=${fim}`, { headers: h });
+    if (!lr.ok) return { erro: `lista ${lr.status}` };
+    const lista = await lr.json();
+    const baixa = async (ids) => {
+      const e = await fetch(`${api}/generatexmldanfe`, { method: "POST", headers: { ...h, "Content-Type": "application/json" },
+        body: JSON.stringify({ fiscalDocumentId: ids }) });
+      const u = new Uint8Array(await e.arrayBuffer());
+      if (e.status !== 200 || u[0] !== 0x50 || u[1] !== 0x4b) return null;
+      let s = "";
+      for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768));
+      return btoa(s);
+    };
+    const comValor = lista.filter((x) => x.amount > 0);
+    const zips = [];
+    // Até jan/2025 o POS não exporta nenhum XML (erro interno em todas as notas): 5 falhas seguidas sem nenhum sucesso
+    // no período = desiste dele (o resto conta como falha de download).
+    let falhas = 0, seguidas = 0, algum = false;
+    for (let i = 0; i < comValor.length; i += 50) {
+      const lote = comValor.slice(i, i + 50);
+      const z = await baixa(lote.map((x) => x.id));
+      if (z) { zips.push(z); algum = true; continue; }
+      for (const x of lote) {
+        if (!algum && seguidas >= 5) { falhas++; continue; }
+        const z1 = await baixa([x.id]);
+        if (z1) { zips.push(z1); algum = true; seguidas = 0; } else { falhas++; seguidas++; }
+      }
+    }
+    return { zips, falhas, zeradas: lista.length - comValor.length,
+      lista: lista.map((x) => ({ chave: x.fiscalInvoiceKey, st: x.fiscalStatus, data: x.fiscalDocumentDate, valor: x.amount })) };
+  }, [POS_API, ini, fim]);
+}
+
+async function nfcePos({ ctx, h, rpc, segredo, log }) {
+  if (h.id !== "sempre-vivo" || typeof ctx?.pages !== "function") return;
+  const pos = ctx.pages().find((p) => p.url().startsWith("https://admin.thexpos.net"));
+  if (!pos) return; // na VPS (e sem a aba aberta) não há POS: nada a fazer
+  const sessao = await pos.evaluate(() => {
+    const t = localStorage.getItem("pos.token");
+    if (!t) return null;
+    try {
+      const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      return { exp: p.exp * 1000, cnpj: String(p.CompanyCnpj ?? "") };
+    } catch { return { exp: 0, cnpj: "" }; }
+  }).catch(() => null);
+  if (!sessao || sessao.exp < Date.now() + 60000) {
+    log(`${h.id}: NFC-e do POS · login do POS vencido ou ausente: alguém precisa entrar de novo na aba do POS`);
+    return;
+  }
+  if (sessao.cnpj.replace(/\D/g, "") !== LAIF) { log(`${h.id}: NFC-e do POS · a aba do POS está em outra empresa`); return; }
+  const periodos = (await rpc("pms_nfce_robo_pedir", { p_segredo: segredo, p_hotel: h.id })) ?? [];
+  const resumo = [];
+  for (const per of periodos) try {
+    const r = await lerPos(pos, per.ini, per.fim);
+    const info = { motivo: per.motivo, origem: "pos" };
+    if (r.erro) {
+      await rpc("pms_nfce_robo_gravar", { p_segredo: segredo, p_hotel: h.id, p_ini: per.ini, p_fim: per.fim, p_xmls: [],
+        p_info: { ...info, erro: r.erro }, p_final: true });
+      resumo.push(`${per.ini}..${per.fim} ${r.erro}`);
+      continue;
+    }
+    const xmls = r.zips.flatMap((z) => xmlsDe(Buffer.from(z, "base64")));
+    // nota cancelada vem só com o XML do evento de cancelamento (chNFe)
+    const recebidas = new Set(xmls.map((x) => (x.xml.match(/Id="NFe(\d{44})"/) ?? x.xml.match(/<chNFe>(\d{44})<\/chNFe>/) ?? [])[1]));
+    Object.assign(info, { lista: r.lista.length, total_xmls: xmls.length, valor_zero: r.zeradas, falhas_download: r.falhas,
+      canceladas: r.lista.filter((x) => x.st === 6).map((x) => x.chave),
+      faltando: r.lista.filter((x) => !recebidas.has(x.chave)).map((x) => x.chave) });
+    let notas = 0;
+    for (let i = 0; ; i += LOTE) {
+      const final = i + LOTE >= xmls.length;
+      const g = await rpc("pms_nfce_robo_gravar", { p_segredo: segredo, p_hotel: h.id, p_ini: per.ini, p_fim: per.fim,
+        p_xmls: xmls.slice(i, i + LOTE), p_info: final ? { ...info, notas_antes: notas } : null, p_final: final });
+      notas += g?.notas ?? 0;
+      if (final) break;
+    }
+    resumo.push(`${per.ini}..${per.fim} ${r.lista.length} no POS, ${notas} gravadas${info.faltando.length ? `, ${info.faltando.length} sem XML` : ""}`);
+  } catch (e) { resumo.push(`${per.ini}..${per.fim} erro: ${e.message.split(/\r?\n/)[0].slice(0, 120)}`); }
+  if (resumo.length) log(`${h.id}: NFC-e do POS · ${resumo.join(" · ")}`);
+}
+
 export async function porHotel(ctx) {
   try { await nfcePdv(ctx); } catch (e) { ctx.log(`${ctx.h.id}: NFC-e do PDV falhou: ${e.message.split("\n")[0]}`); }
+  try { await nfcePos(ctx); } catch (e) { ctx.log(`${ctx.h.id}: NFC-e do POS falhou: ${e.message.split("\n")[0]}`); }
 }
