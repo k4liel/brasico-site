@@ -6665,7 +6665,6 @@ button.fxe-ok { cursor: pointer; } button.fxe-ok:hover { background: color-mix(i
    Escala de evento (12/12/2026, Let's Pipa; components/EscalaEvento.tsx): dias no topo, gente por hora,
    linha do tempo do dia (06:00 → 10:00 do dia seguinte) e a semana por pessoa. Classes ev-*.
    ===================================================================== */
-.ep-modos.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ev, .fx-gaveta {
   --ev-wel: #4fa58a; --ev-bea: #4b92c8; --ev-res: #d27a3e; --ev-rev: #b8924f; --ev-piz: #c95a50; --ev-cafe: #8a75c9; --ev-pre: #7f8796; --ev-ros: #c8628f;
   --ev-nome: 236px; --ev-linha: 1px solid var(--border); --ev-faixa-bg: color-mix(in srgb, var(--panel) 92%, var(--bg));
@@ -6951,7 +6950,14 @@ button.fxe-ok { cursor: pointer; } button.fxe-ok:hover { background: color-mix(i
   .ev { --ev-nome: 150px; }
   .ev-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ev-dias { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 140px; overflow-x: auto; padding-bottom: 4px; }
-  .ep-modos.tres { grid-template-columns: 1fr; }
   .ev-busca { width: 140px; }
   .ev-p-bloco { padding: 4px 16px 16px; }
 }
+
+/* Aba do evento ao lado das casas (12/12/2026): mesma aba, com a etiqueta "evento" em verde-mar */
+.ep-abas-locais .ep-aba-evento { position: relative; margin-left: 10px; }
+.ep-abas-locais .ep-aba-evento::before { content: ""; position: absolute; left: -6px; top: 12px; bottom: 12px; width: 1px; background: var(--border); }
+.ep-abas-locais .ep-aba-evento span { text-transform: uppercase; letter-spacing: .06em; font-size: 10.5px; background: color-mix(in srgb, #2a9d8f 16%, transparent); color: #2a9d8f; }
+.ep-abas-locais .ep-aba-evento.on { border-bottom-color: #2a9d8f; }
+.ep-abas-locais .ep-aba-evento.on span { background: color-mix(in srgb, #2a9d8f 26%, transparent); color: #2a9d8f; }
+.es-bloco .ev-cab h2 { display: block; }

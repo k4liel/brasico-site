@@ -4,8 +4,9 @@
 // lidos uma vez pela página do RH (usePonto, components/PontoDados.ts) e cada aba mostra a sua parte:
 // Escala (a grade na página toda), Início (hoje no ponto), Equipe (ponto do mês), Ausências e contratos
 // (justificativas) e Folha e governo (ponto × eSocial e relógios). Só leitura.
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import AbasCasas, { casaGuardada, ordenarCasas } from "./EscalaCasas";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import AbasCasas, { AbaEventoContexto, casaGuardada, ordenarCasas } from "./EscalaCasas";
+import EscalaEvento from "./EscalaEvento";
 import { cpfVisivel, dataBR, somarDias } from "@/lib/esocial/rh";
 import PontoEscala, { AFASTADOS, ordemDaGrade, setoresDaCasa, type Alvo, type OrdemSetores, type PessoaEscala } from "./PontoEscala";
 import {
@@ -61,6 +62,7 @@ export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], grupo
   const [estado, setEstado] = useState<Estado | "">("");
   const [busca, setBusca] = useState("");
   const [organizar, setOrganizar] = useState(!!organizarFixo);
+  const abaEvento = useContext(AbaEventoContexto);
   // Casas nas mesmas abas (e na mesma ordem) da escala editável, com a escolha guardada no aparelho
   const casas = ordenarCasas([...new Set([...ponto.vistas.map((l) => l.local || "Sem local"), ...extras.map((x) => x.local || "Sem local")])]
     .map((u) => ({ local: u, pessoas: ponto.vistas.filter((l) => (l.local || "Sem local") === u).length + extras.filter((x) => (x.local || "Sem local") === u).length })));
@@ -169,6 +171,13 @@ export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], grupo
     soltar(k, { chave: alvo.chave, lado: (direcao === -1) === mesmo ? "antes" : "depois" });
   }
 
+  // Aba do evento aberta (só sócios, EscalaCasas.tsx): as mesmas abas e a escala do evento no lugar da grade
+  if (abaEvento?.ativo && !organizar) return (
+    <section className="es-bloco pt-escala-bloco">
+      <AbasCasas casas={casas} valor={local} onMudar={(u) => { setLocal(u); setSetor(""); }} total={vistas.length + extras.length} />
+      <EscalaEvento supabase={abaEvento.supabase} />
+    </section>
+  );
   return (
     <section className="es-bloco pt-escala-bloco">
       {ponto.erro && <p className="tv-alerta">{ponto.erro}</p>}

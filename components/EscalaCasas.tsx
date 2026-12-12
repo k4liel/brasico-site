@@ -4,7 +4,15 @@
 // ponto, deve ficar num padrão só"). A escala editável (EscalaPlanejada) e o ponto oficial (EscalaSecao, do sócio)
 // usam estas mesmas abas, na mesma ordem e com a mesma escolha guardada no aparelho (brasico-escala-aba): trocar de
 // modo mantém a casa aberta.
+import { createContext, useContext } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { casaDoLocal } from "@/lib/escala/casas";
+
+// Aba do evento (12/12/2026, pedido do dono: "a escala é pra ficar nos cabeçalhos das escalas, não separado"): só
+// para os sócios, a escala de evento (Let's Pipa, components/EscalaEvento.tsx) é mais uma aba ao lado das casas.
+// Quem tem o evento põe este contexto em volta da escala; sem ele a aba não aparece.
+export type AbaEvento = { nome: string; ativo: boolean; abrir: () => void; fechar: () => void; supabase: SupabaseClient };
+export const AbaEventoContexto = createContext<AbaEvento | null>(null);
 
 export type AbaCasa = { local: string; pessoas: number; dica?: string };
 export const TODAS = "";
@@ -39,18 +47,26 @@ export function guardarCasa(local: string) {
 export default function AbasCasas({ casas, valor, onMudar, total }: {
   casas: AbaCasa[]; valor: string; onMudar: (local: string) => void; total: number;
 }) {
-  if (casas.length < 2) return null;
+  const ev = useContext(AbaEventoContexto);
+  if (casas.length < 2 && !ev) return null;
+  const naCasa = !ev?.ativo;
   return (
     <div className="ep-abas-locais" role="tablist" aria-label="Casa">
       {casas.map((c) => (
-        <button key={c.local} role="tab" aria-selected={valor === c.local} className={valor === c.local ? "on" : ""}
-          onClick={() => { guardarCasa(c.local); onMudar(c.local); }}
+        <button key={c.local} role="tab" aria-selected={naCasa && valor === c.local} className={naCasa && valor === c.local ? "on" : ""}
+          onClick={() => { ev?.fechar(); guardarCasa(c.local); onMudar(c.local); }}
           title={[nomeDaAba(c.local) !== c.local ? c.local : "", c.dica ?? ""].filter(Boolean).join(" · ") || undefined}>
           {nomeDaAba(c.local)} <span>{c.pessoas}</span>
         </button>
       ))}
-      <button role="tab" aria-selected={valor === TODAS} className={`ep-aba-todas${valor === TODAS ? " on" : ""}`}
-        onClick={() => { guardarCasa(TODAS); onMudar(TODAS); }}>
+      {ev && (
+        <button role="tab" aria-selected={ev.ativo} className={`ep-aba-evento${ev.ativo ? " on" : ""}`} onClick={ev.abrir}
+          title="Escala de evento: dias, operações e horários">
+          {ev.nome} <span>evento</span>
+        </button>
+      )}
+      <button role="tab" aria-selected={naCasa && valor === TODAS} className={`ep-aba-todas${naCasa && valor === TODAS ? " on" : ""}`}
+        onClick={() => { ev?.fechar(); guardarCasa(TODAS); onMudar(TODAS); }}>
         Todas <span>{total}</span>
       </button>
     </div>
