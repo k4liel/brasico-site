@@ -76,6 +76,7 @@ export function classificarDia(dia: string, hoje: string, r: DiaRelogio | undefi
   if (AFASTA[codigo]) return { ...base, tipo: "afa", rotulo: AFASTA[codigo] };
   if (FOLGAS[codigo]) return { ...base, tipo: "fol", rotulo: FOLGAS[codigo] };
   if (FORA[codigo]) return { ...base, tipo: "fora", rotulo: FORA[codigo] };
+  if (codigo === "TR") return dia >= hoje ? { ...base, tipo: dia === hoje ? "hoje" : "prev", rotulo: "Treinamento" } : { ...base, tipo: "fora", rotulo: "Treinamento" };
   if (codigo === "FX") return dia >= hoje ? { ...base, tipo: dia === hoje ? "hoje" : "prev", rotulo: "Flexível" } : { ...base, tipo: "fora", rotulo: "Flexível (sem horário certo)" };
   if (dia > hoje) {
     if (r?.folga && !codigo) return { ...base, tipo: "fol", rotulo: "Folga" };

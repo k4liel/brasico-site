@@ -444,6 +444,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     // Quem vem de outra casa: vale a casa onde trabalha no dia (a parte depois do @)
     return ks.length > 0 && ks.every((k) => casaDoLocal(eVindo(k) ? k.split("@")[1] : grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "") === "cicchetti-centro");
   }
+  // Treinamento só no Cicchetti João Pessoa (12/12/2026, pedido do dono)
+  function treinoDe(celulas: Celula[]) {
+    const ks = [...new Set(celulas.map((c) => c.chave))];
+    return ks.length > 0 && ks.every((k) => casaDoLocal(eVindo(k) ? k.split("@")[1] : grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "") === "cicchetti-joao-pessoa");
+  }
   function postosDe(celulas: Celula[]) {
     const listas = [...new Set(celulas.map((c) => c.chave))].map((k) => grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.postos ?? []);
     if (!listas.length || listas.some((l) => !l.length)) return [];
@@ -783,7 +788,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
       {editor && (
         <EditorDia celulas={editor.celulas} x={editor.x} y={editor.y} horarios={pinceisHorario} outro={outro} setOutro={setOutro} emprestimo={editor.emprestimo}
-          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
+          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} treino={treinoDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
           nomeFeriado={(d) => comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
           atual={editor.celulas.length === 1 ? (editor.emprestimo ? paraEstaCasa(planoTela.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) ?? { codigo: "" } : plano.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) : undefined}
           compensas={editor.celulas.length === 1 ? abertasNoDia(editor.celulas[0].chave, editor.celulas[0].dia) : undefined}
@@ -872,9 +877,9 @@ function textoCompensa(c: Compensa, nomeFeriado?: (d: string) => string) {
   return { titulo, motivo, prazo: c.vence_em ? `vale até ${br(c.vence_em)}` : "sem prazo" };
 }
 
-function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, fcSemSaldo = [], feriadosDia = [], nomeFeriado, onFeriado,
+function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, treino = false, fcSemSaldo = [], feriadosDia = [], nomeFeriado, onFeriado,
   compensas, compensaUsada = null, hojeComp, emprestimo }: {
-  celulas: Celula[]; x: number; y: number; horarios: Pincel[]; split?: boolean; postos?: string[];
+  celulas: Celula[]; x: number; y: number; horarios: Pincel[]; split?: boolean; treino?: boolean; postos?: string[];
   // Dias de quem vem de outra casa (o nome da casa de origem): aqui se escolhe tudo, menos mandar para outra casa
   emprestimo?: string;
   compensas?: Compensa[]; compensaUsada?: Compensa | null; hojeComp?: string;
@@ -922,7 +927,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
   // Abas da janelinha (14/11/2026, pedido do dono: "organizar, deixar mais fluido"): abre na do que o dia já é
   const foraCodigos = new Set(CODIGOS.filter((c) => c.trabalha && !c.flexivel).map((c) => c.codigo as string));
   const [aba, setAba] = useState<"trabalha" | "fora" | "nao">(
-    !atual?.codigo || atual.codigo === "T" || atual.codigo === "FX" ? "trabalha" : foraCodigos.has(atual.codigo) ? "fora" : "nao");
+    !atual?.codigo || atual.codigo === "T" || atual.codigo === "FX" || atual.codigo === "TR" ? "trabalha" : foraCodigos.has(atual.codigo) ? "fora" : "nao");
   const normais = horarios.filter((x) => !partesSplit(x));
   // O editor de horário abre sozinho quando o horário do dia não está entre os prontos
   const mesmoHorario = (x: Pincel) => atual?.codigo === "T" && atual.entrada === x.entrada && atual.saida === x.saida && (atual.intervalo ?? undefined) === x.intervalo;
@@ -1041,6 +1046,12 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
           <button className={`ep-ed-codigo ep-ed-flex c-FX${atual?.codigo === "FX" ? " on" : ""}`} onClick={() => onEscolher({ codigo: "FX", rotulo: "Flexível", posto: posto || undefined })}>
             <b>FX</b><span>Flexível</span><small>Trabalha, sem horário certo</small>
           </button>
+          {/* Treinamento (12/12/2026, pedido do dono): só em João Pessoa */}
+          {(treino || atual?.codigo === "TR") && (
+            <button className={`ep-ed-codigo ep-ed-flex c-TR${atual?.codigo === "TR" ? " on" : ""}`} onClick={() => onEscolher({ codigo: "TR", rotulo: "Treinamento", posto: posto || undefined })}>
+              <b>TR</b><span>Treinamento</span><small>Dia de treinamento</small>
+            </button>
+          )}
 
           <button className={`ep-ed-outro-botao${editando ? " on" : ""}`} onClick={() => setEditando((v) => !v)} aria-expanded={editando}>
             <span>{editando ? "▾" : "▸"}</span> Outro horário

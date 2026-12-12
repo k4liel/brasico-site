@@ -60,6 +60,7 @@ const CODIGO: Record<string, { cor: string; linhas: string[]; legenda: string }>
   SV: { cor: "#8a6a2c", linhas: ["SEMPRE", "VIVO"], legenda: "Sempre Vivo" },
   JP: { cor: "#1f5f8b", linhas: ["JOÃO", "PESSOA"], legenda: "Cicchetti João Pessoa" },
   FX: { cor: "#c2185b", linhas: ["FLEXÍVEL"], legenda: "Flexível (sem horário certo)" },
+  TR: { cor: "#2e7d6b", linhas: ["TREINA-", "MENTO"], legenda: "Treinamento" },
 };
 // Turnos de trabalho: tom claro com o horário na cor escura
 const TURNOS = [
