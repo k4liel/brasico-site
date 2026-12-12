@@ -4,11 +4,12 @@ import Topo from "@/components/Topo";
 
 export const dynamic = "force-dynamic";
 
-// Precificação (menu; 12/12/2026, pedido do dono): uma página por precificação. Hoje só os vinhos do RN;
-// João Pessoa (PB) vem depois. Só os admins (precificacao_pode no banco).
-const PRECIFICACOES = [
-  { href: "/precificacao/vinhos", nome: "Vinhos · RN", texto: "Natal e Tibau do Sul. A conta da planilha Simulador Preço, vinho a vinho, com o custo das notas de compra.", pronto: true },
-  { href: null, nome: "Vinhos · PB", texto: "Cicchetti João Pessoa. Outro estado, outra conta.", pronto: false },
+// Precificação (menu; 12/12/2026, pedido do dono): uma página por precificação. Vinhos: RN e PB na mesma página,
+// em abas, com uma aba de doses (pedido do dono). Só os admins (precificacao_pode no banco).
+const PRECIFICACOES: { href: string | null; nome: string; texto: string; pronto: boolean }[] = [
+  { href: "/precificacao/vinhos#rn", nome: "Vinhos · RN", texto: "Natal e Tibau do Sul. A conta da planilha Simulador Preço, vinho a vinho, com o custo das notas de compra.", pronto: true },
+  { href: "/precificacao/vinhos#pb", nome: "Vinhos · PB", texto: "Cicchetti João Pessoa. A mesma planilha adaptada: o vinho vem com ICMS-ST e não paga ICMS na venda.", pronto: true },
+  { href: "/precificacao/vinhos#doses", nome: "Doses", texto: "Valor da garrafa, ml da garrafa e ml da dose: o custo de cada dose, com o CMV quando há preço de venda.", pronto: true },
 ];
 
 export default async function PrecificacaoPage() {

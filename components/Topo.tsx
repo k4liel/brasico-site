@@ -188,7 +188,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
           {areas === null && (<>
             <Pasta id="menu-precificacao" on={PRECIFICACAO.includes(ativo ?? "")} aberta={precAberta} alternar={() => setPrecAberta((o) => !o)} vis={aberto} icone={I.precificacao}>Precificação</Pasta>
             <div id="menu-precificacao" className={precAberta ? "menu-sub aberto" : "menu-sub"}><div>
-              <Item href="/precificacao/vinhos" on={ativo === "precificacao"} vis={aberto && precAberta} icone={I.vinho}>Vinhos · RN</Item>
+              <Item href="/precificacao/vinhos" on={ativo === "precificacao"} vis={aberto && precAberta} icone={I.vinho}>Vinhos e doses</Item>
             </div></div>
           </>)}
 

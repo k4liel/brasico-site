@@ -170,3 +170,102 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- Vinhos · PB (12/12/2026): João Pessoa na mesma página, numa aba. A planilha adaptada troca o ICMS da venda pela ST:
+-- base da ST = (custo + IPI) × (1 + MVA), ST = base × alíquota (25% + 2% FUNCEP) − ICMS interestadual (4%).
+-- MVA 65,17% e 27% conferidos com o orçamento de João Pessoa de 08/12/2026 (quatro vinhos batem no centavo).
+alter table public.precificacao_vinhos_parametros add column if not exists mva numeric, add column if not exists icms_st numeric;
+insert into public.precificacao_vinhos_parametros (regiao, ipi, icms_compra, icms, imp_federal, margem, mva, icms_st)
+values ('pb', 6.5, 4, 0, 6.9, 70, 65.17, 27) on conflict (regiao) do nothing;
+
+create or replace function public.precificacao_vinhos_parametros_salvar(p_regiao text, p_dados jsonb)
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare v_antes jsonb; v_depois jsonb;
+begin
+  if not public.precificacao_pode(auth.uid()) then raise exception 'Só os sócios mudam a precificação.'; end if;
+  select to_jsonb(p) into v_antes from public.precificacao_vinhos_parametros p where regiao = p_regiao for update;
+  if v_antes is null then raise exception 'Região % não existe.', p_regiao; end if;
+  update public.precificacao_vinhos_parametros set
+    ipi = coalesce((p_dados->>'ipi')::numeric, ipi),
+    icms_compra = coalesce((p_dados->>'icms_compra')::numeric, icms_compra),
+    icms = coalesce((p_dados->>'icms')::numeric, icms),
+    imp_federal = coalesce((p_dados->>'imp_federal')::numeric, imp_federal),
+    margem = coalesce((p_dados->>'margem')::numeric, margem),
+    mva = coalesce((p_dados->>'mva')::numeric, mva),
+    icms_st = coalesce((p_dados->>'icms_st')::numeric, icms_st),
+    atualizado_em = now(), atualizado_por = auth.uid()
+  where regiao = p_regiao
+  returning to_jsonb(precificacao_vinhos_parametros.*) into v_depois;
+  if v_antes - 'atualizado_em' - 'atualizado_por' is distinct from v_depois - 'atualizado_em' - 'atualizado_por' then
+    insert into public.precificacao_historico (tabela, registro, antes, depois, por)
+    values ('precificacao_vinhos_parametros', p_regiao, v_antes, v_depois, auth.uid());
+  end if;
+  return v_depois;
+end $$;
+
+-- Doses (12/12/2026, pedido do dono): terceira aba da página, ao lado de Vinhos RN e PB.
+-- Valor da garrafa, ml da garrafa e ml da dose → custo da dose; preço de venda opcional (CMV e lucro na tela).
+create table if not exists public.precificacao_doses (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  categoria text,
+  valor_garrafa numeric not null default 0 check (valor_garrafa >= 0),
+  ml_garrafa numeric not null default 750 check (ml_garrafa > 0),
+  ml_dose numeric not null default 50 check (ml_dose > 0),
+  preco_venda numeric check (preco_venda is null or preco_venda >= 0),
+  observacao text,
+  arquivado_em timestamptz,
+  criado_em timestamptz not null default now(),
+  criado_por uuid default auth.uid(),
+  atualizado_em timestamptz not null default now(),
+  atualizado_por uuid default auth.uid()
+);
+alter table public.precificacao_doses enable row level security;
+drop policy if exists "precificacao le" on public.precificacao_doses;
+create policy "precificacao le" on public.precificacao_doses for select to authenticated using (public.precificacao_pode(auth.uid()));
+revoke insert, update, delete on public.precificacao_doses from anon, authenticated;
+
+create or replace function public.precificacao_doses_dados()
+returns jsonb language plpgsql stable security definer set search_path to 'public' as $$
+begin
+  if not public.precificacao_pode(auth.uid()) then raise exception 'Só os sócios veem a precificação.'; end if;
+  return coalesce((select jsonb_agg(to_jsonb(d) order by lower(d.nome)) from public.precificacao_doses d), '[]'::jsonb);
+end $$;
+
+create or replace function public.precificacao_dose_salvar(p_id uuid, p_dados jsonb)
+returns jsonb language plpgsql security definer set search_path to 'public' as $$
+declare v_antes jsonb; v_depois jsonb; v_nome text := nullif(trim(p_dados->>'nome'), '');
+begin
+  if not public.precificacao_pode(auth.uid()) then raise exception 'Só os sócios mudam a precificação.'; end if;
+  if p_id is null then
+    if v_nome is null then raise exception 'Dê um nome à bebida.'; end if;
+    insert into public.precificacao_doses (nome, categoria, valor_garrafa, ml_garrafa, ml_dose, preco_venda, observacao)
+    values (v_nome, nullif(trim(p_dados->>'categoria'), ''), coalesce((p_dados->>'valor_garrafa')::numeric, 0),
+            coalesce((p_dados->>'ml_garrafa')::numeric, 750), coalesce((p_dados->>'ml_dose')::numeric, 50),
+            nullif(p_dados->>'preco_venda', '')::numeric, nullif(trim(p_dados->>'observacao'), ''))
+    returning to_jsonb(precificacao_doses.*) into v_depois;
+  else
+    select to_jsonb(d) into v_antes from public.precificacao_doses d where id = p_id for update;
+    if v_antes is null then raise exception 'Bebida não encontrada.'; end if;
+    update public.precificacao_doses set
+      nome = coalesce(case when p_dados ? 'nome' then v_nome end, nome),
+      categoria = case when p_dados ? 'categoria' then nullif(trim(p_dados->>'categoria'), '') else categoria end,
+      valor_garrafa = case when p_dados ? 'valor_garrafa' then coalesce((p_dados->>'valor_garrafa')::numeric, 0) else valor_garrafa end,
+      ml_garrafa = case when p_dados ? 'ml_garrafa' then (p_dados->>'ml_garrafa')::numeric else ml_garrafa end,
+      ml_dose = case when p_dados ? 'ml_dose' then (p_dados->>'ml_dose')::numeric else ml_dose end,
+      preco_venda = case when p_dados ? 'preco_venda' then nullif(p_dados->>'preco_venda', '')::numeric else preco_venda end,
+      observacao = case when p_dados ? 'observacao' then nullif(trim(p_dados->>'observacao'), '') else observacao end,
+      arquivado_em = case when p_dados ? 'arquivar' then (case when (p_dados->>'arquivar')::boolean then now() end) else arquivado_em end,
+      atualizado_em = now(), atualizado_por = auth.uid()
+    where id = p_id
+    returning to_jsonb(precificacao_doses.*) into v_depois;
+  end if;
+  insert into public.precificacao_historico (tabela, registro, antes, depois, por)
+  values ('precificacao_doses', (v_depois->>'id'), v_antes, v_depois, auth.uid());
+  return v_depois;
+end $$;
+
+revoke all on function public.precificacao_doses_dados() from public, anon;
+revoke all on function public.precificacao_dose_salvar(uuid, jsonb) from public, anon;
+grant execute on function public.precificacao_doses_dados() to authenticated;
+grant execute on function public.precificacao_dose_salvar(uuid, jsonb) to authenticated;
