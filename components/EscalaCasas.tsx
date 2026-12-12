@@ -10,8 +10,9 @@ export type AbaCasa = { local: string; pessoas: number; dica?: string };
 export const TODAS = "";
 const CHAVE = "brasico-escala-aba";
 
-// Ordem das abas (14/11/2026, pedido do dono): Cicchetti Centro, Ponta Negra, Filha da Lua, Sempre Vivo e as outras
-const PRIORIDADE = ["cicchetti-centro", "cicchetti-ponta-negra", "filha-da-lua", "sempre-vivo"];
+// Ordem das abas (14/11/2026, pedido do dono): Cicchetti Centro, Ponta Negra, João Pessoa (12/12/2026), Filha da Lua,
+// Sempre Vivo e as outras
+const PRIORIDADE = ["cicchetti-centro", "cicchetti-ponta-negra", "cicchetti-joao-pessoa", "filha-da-lua", "sempre-vivo"];
 const prioridade = (local: string) => { const i = PRIORIDADE.indexOf(casaDoLocal(local)); return i < 0 ? 9 : i; };
 export const ordenarCasas = <T extends { local: string }>(lista: T[]) =>
   lista.slice().sort((a, b) => prioridade(a.local) - prioridade(b.local) || a.local.localeCompare(b.local, "pt-BR"));
