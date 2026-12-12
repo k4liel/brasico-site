@@ -354,7 +354,7 @@ function FragmentoProduto({ l, total, aberto, alternar }: {
 function Precos({ cadastro, notas, itensDa, busca }: { cadastro: Produto[]; notas: Nota[]; itensDa: Map<number, Item[]>; busca: string }) {
   const [inativos, setInativos] = useState(false);
   const vendas = useMemo(() => {
-    const m = new Map<string, { ultimo: number; quando: string; cliente: string; min: number; max: number; unidade: string; vezes: number }>();
+    const m = new Map<string, { ultimo: number; quando: string; cliente: string; min: number; max: number; unidade: string; vezes: number; ncm: string | null }>();
     const aut = notas.filter((n) => n.situacao === "autorizada").sort((a, b) => (a.emitida_em ?? "").localeCompare(b.emitida_em ?? ""));
     for (const n of aut) {
       for (const i of itensDa.get(n.id) ?? []) {
@@ -362,8 +362,8 @@ function Precos({ cadastro, notas, itensDa, busca }: { cadastro: Produto[]; nota
         const k = nomeProduto(i.nome);
         const v = Number(i.valor_unitario);
         const l = m.get(k);
-        if (!l) m.set(k, { ultimo: v, quando: n.emitida_em ?? "", cliente: casa(n), min: v, max: v, unidade: i.unidade ?? "", vezes: 1 });
-        else { l.ultimo = v; l.quando = n.emitida_em ?? ""; l.cliente = casa(n); l.min = Math.min(l.min, v); l.max = Math.max(l.max, v); l.unidade = i.unidade ?? l.unidade; l.vezes++; }
+        if (!l) m.set(k, { ultimo: v, quando: n.emitida_em ?? "", cliente: casa(n), min: v, max: v, unidade: i.unidade ?? "", vezes: 1, ncm: i.ncm });
+        else { l.ultimo = v; l.quando = n.emitida_em ?? ""; l.cliente = casa(n); l.min = Math.min(l.min, v); l.max = Math.max(l.max, v); l.unidade = i.unidade ?? l.unidade; l.vezes++; l.ncm = i.ncm ?? l.ncm; }
       }
     }
     return m;
@@ -394,7 +394,7 @@ function Precos({ cadastro, notas, itensDa, busca }: { cadastro: Produto[]; nota
                     <td className="n">{v ? <>{brl(v.ultimo)}{v.unidade ? <small>por {v.unidade}</small> : null}{difere && <small className="nfx-difere">diferente do cadastro</small>}</> : <span className="muted">sem venda</span>}</td>
                     <td>{v ? <>{dia(v.quando)}<small>{v.cliente} · {v.vezes} {v.vezes === 1 ? "venda" : "vendas"}</small></> : "—"}</td>
                     <td className="n">{v ? (v.min === v.max ? brl(v.min) : `${brl(v.min)} · ${brl(v.max)}`) : "—"}</td>
-                    <td>{p.ncm ?? "—"}</td>
+                    <td>{p.ncm ?? v?.ncm ?? "—"}</td>
                   </tr>
                 );
               })}
