@@ -16,3 +16,16 @@ where local = 'Cicchetti João Pessoa' and setor in ('Gerência', 'Cozinha', 'Sa
 insert into public.escala_setores_ordem (local, setor, posicao)
 select 'Cicchetti João Pessoa', v.setor, v.p from (values ('Gerência', 1), ('Cozinha', 2), ('Salão', 3), ('Bar', 4)) v(setor, p)
 on conflict do nothing;
+
+-- 12/12/2026, com a primeira equipe (pedido do dono, planilha de vagas): setores Hostess, Vigias e Limpeza
+-- e a ordem Gerência, Cozinha, Salão, Hostess, Bar, Vigias, Limpeza. As pessoas e os horários iniciais foram
+-- lançados direto no banco (escala_extras, escala_membros, escala_planejada + histórico); nomes não vêm para o GitHub.
+insert into public.escala_grupos (nome, local, setor, fixo)
+select 'Cicchetti João Pessoa · ' || v.setor, 'Cicchetti João Pessoa', v.setor, true
+from (values ('Hostess'), ('Vigias'), ('Limpeza')) v(setor)
+where not exists (select 1 from public.escala_grupos g where g.local = 'Cicchetti João Pessoa' and g.setor = v.setor);
+
+insert into public.escala_setores_ordem (local, setor, posicao)
+select 'Cicchetti João Pessoa', v.setor, v.p
+from (values ('Gerência', 1), ('Cozinha', 2), ('Salão', 3), ('Hostess', 4), ('Bar', 5), ('Vigias', 6), ('Limpeza', 7)) v(setor, p)
+on conflict (local, setor) do update set posicao = excluded.posicao;
