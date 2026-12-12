@@ -7224,3 +7224,4 @@ a.pv-indice-cartao:hover { border-color: var(--gold); transform: translateY(-2px
   .fg-row { grid-template-columns: 1fr auto; }
   .fg-ult, .fg-qt small { display: none; }
 }
+.fg-erro { color: var(--danger); font-size: 13px; margin: 6px 0; }

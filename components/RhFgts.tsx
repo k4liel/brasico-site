@@ -49,11 +49,10 @@ export default function RhFgts({ supabase, ver, nomeEmpresa, onAbrirPessoa, chav
     (async () => {
       const [c, p, e] = await Promise.all([
         supabase.from("fgts_competencias_v").select("empregador,competencia,situacao,trabalhadores,devido,arrecadado,debitos,lido_em").order("competencia"),
-        supabase.from("fgts_pessoas_v").select("empregador,cpf,nome,vinculo_situacao,admissao,meses_em_aberto,em_aberto,depositado,primeiro_em_aberto,ultimo_em_aberto,ultimo_deposito")
-          .gt("meses_em_aberto", 0).order("em_aberto", { ascending: false }),
+        supabase.rpc("fgts_pessoas_aberto"),
         supabase.from("fgts_empresas_v").select("lido_em").order("lido_em", { ascending: false }).limit(1),
       ]);
-      if (c.error || p.error) setErro(c.error?.message ?? p.error?.message ?? "");
+      if (c.error || p.error) setErro(`Não deu para ler o FGTS: ${c.error?.message ?? p.error?.message ?? ""}`);
       setComps((c.data ?? []) as Comp[]);
       setPessoas(((p.data ?? []) as PessoaF[]).map((x) => ({ ...x, em_aberto: Number(x.em_aberto), depositado: Number(x.depositado) })));
       setLido((e.data?.[0] as { lido_em: string } | undefined)?.lido_em ?? null);
@@ -85,8 +84,8 @@ export default function RhFgts({ supabase, ver, nomeEmpresa, onAbrirPessoa, chav
     const k = `${p.empregador}:${p.cpf}`;
     setAberta((a) => (a === k ? null : k));
     if (meses[k]) return;
-    const { data } = await supabase.from("fgts_pessoas_v").select("meses").eq("empregador", p.empregador).eq("cpf", p.cpf).limit(1);
-    setMeses((m) => ({ ...m, [k]: ((data?.[0] as { meses: Mes[] | null } | undefined)?.meses ?? []) }));
+    const { data } = await supabase.rpc("fgts_pessoa_meses", { p_empregador: p.empregador, p_cpf: p.cpf });
+    setMeses((m) => ({ ...m, [k]: ((data as Mes[] | null) ?? []) }));
   }
 
   if (!carregado) return <section className="fs-card fg"><span className="fs-eyebrow">FGTS</span><p className="muted">Lendo o FGTS Digital…</p></section>;
@@ -122,6 +121,7 @@ export default function RhFgts({ supabase, ver, nomeEmpresa, onAbrirPessoa, chav
         </div>
       </div>
 
+      {erro && <p className="fg-erro">{erro}</p>}
       <div className="fs-lista-cab fg-lista-cab">
         <h3>Quem está com FGTS em aberto · {lista.length}</h3>
         <div className="fs-chips" role="group" aria-label="Quem">
@@ -145,8 +145,8 @@ export default function RhFgts({ supabase, ver, nomeEmpresa, onAbrirPessoa, chav
                   <div className="fg-detalhe">
                     {!meses[k] ? <span className="muted">Lendo…</span> : (
                       <div className="fg-grade">
-                        {meses[k].map((m) => (
-                          <span key={m.c} className={`fg-cel ${m.s.toLowerCase()}`} title={`${comp(m.c)} · ${SIT[m.s] ?? m.s}`}>
+                        {meses[k].map((m, i) => (
+                          <span key={`${m.c}-${i}`} className={`fg-cel ${m.s.toLowerCase()}`} title={`${comp(m.c)} · ${SIT[m.s] ?? m.s}`}>
                             <b>{comp(m.c)}</b><small>{m.s === "IRREGULAR" ? v(m.deb) : m.s === "REGULAR" ? v(m.arr) : "—"}</small>
                           </span>
                         ))}

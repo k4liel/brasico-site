@@ -181,3 +181,68 @@ drop trigger if exists fgts_pendencias_dividas on public.fgts_bruto;
 create trigger fgts_pendencias_dividas after insert or update on public.fgts_bruto
   for each row when (new.caminho = '/certidao/api/pendencias' and new.status = 200)
   execute function public.fgts_bruto_pendencias_gatilho();
+
+-- ===== Funções para a tela (12/12/2026) =====
+-- Pela visão, a trava de acesso linha a linha deixava fgts_pessoas_v com ~11 s para quem está logado
+-- (o banco corta em 8 s). As funções conferem o acesso uma vez e leem fgts_bruto direto.
+create or replace function public.fgts_pessoas_aberto()
+returns table (empregador text, cpf text, nome text, vinculo_situacao text, admissao date, meses_em_aberto int,
+               em_aberto numeric, depositado numeric, primeiro_em_aberto text, ultimo_em_aberto text, ultimo_deposito text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not (public.esocial_pode_ver(auth.uid()) or public.notas_pode_ver(auth.uid())) then
+    raise exception 'sem acesso' using errcode = '42501';
+  end if;
+  return query
+  with v as materialized (
+    select b.empregador, (b.resposta->>'id')::bigint as id, b.resposta->>'nmTrabalhador' as nome,
+           lpad(b.resposta->>'nrCpfTrabalhador', 11, '0') as cpf, b.resposta->>'tpSituacao' as sit,
+           (b.resposta->>'dtAdmissao')::date as adm
+    from public.fgts_bruto b where b.caminho ~ '^/extrato/api/vinculos/[0-9]+$' and b.status = 200
+  ), c as materialized (
+    select b.empregador, substring(b.caminho from '/vinculos/([0-9]+)/')::bigint as vid,
+           substring(b.caminho from '/competencias/([0-9]{6})/resumo$') as comp, b.resposta->>'situacao' as sit,
+           (b.resposta->>'valorArrecadado')::numeric as arr, (b.resposta->>'valorDebitos')::numeric as deb
+    from public.fgts_bruto b
+    where b.caminho ~ '^/extrato/api/v2/empregadores/[0-9]+/vinculos/[0-9]+/competencias/[0-9]{6}/resumo$' and b.status = 200
+  )
+  select v.empregador, v.cpf, max(v.nome),
+         case when bool_or(v.sit = 'ATIVO') then 'ATIVO' when bool_or(v.sit = 'AFASTADO') then 'AFASTADO' else max(v.sit) end,
+         max(v.adm),
+         (count(*) filter (where c.sit = 'IRREGULAR'))::int,
+         coalesce(sum(c.deb) filter (where c.sit = 'IRREGULAR'), 0), coalesce(sum(c.arr), 0),
+         min(c.comp) filter (where c.sit = 'IRREGULAR'), max(c.comp) filter (where c.sit = 'IRREGULAR'),
+         max(c.comp) filter (where c.arr > 0)
+  from v join c on c.empregador = v.empregador and c.vid = v.id
+  group by v.empregador, v.cpf
+  having count(*) filter (where c.sit = 'IRREGULAR') > 0
+  order by 7 desc;
+end $$;
+revoke all on function public.fgts_pessoas_aberto() from public, anon;
+grant execute on function public.fgts_pessoas_aberto() to authenticated;
+
+create or replace function public.fgts_pessoa_meses(p_empregador text, p_cpf text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare r jsonb;
+begin
+  if not (public.esocial_pode_ver(auth.uid()) or public.notas_pode_ver(auth.uid())) then
+    raise exception 'sem acesso' using errcode = '42501';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('c', x.comp, 's', x.r->>'situacao', 'rem', (x.r->>'valorRemuneracao')::numeric,
+           'dev', (x.r->>'valorDevido')::numeric, 'arr', (x.r->>'valorArrecadado')::numeric, 'deb', (x.r->>'valorDebitos')::numeric)
+           order by x.comp), '[]')
+    into r
+  from (
+    select substring(b.caminho from '/competencias/([0-9]{6})/resumo$') as comp, b.resposta as r
+    from public.fgts_bruto b
+    where b.empregador = p_empregador and b.status = 200
+      and b.caminho ~ '^/extrato/api/v2/empregadores/[0-9]+/vinculos/[0-9]+/competencias/[0-9]{6}/resumo$'
+      and substring(b.caminho from '/vinculos/([0-9]+)/')::bigint in (
+        select (v.resposta->>'id')::bigint from public.fgts_bruto v
+        where v.empregador = p_empregador and v.caminho ~ '^/extrato/api/vinculos/[0-9]+$' and v.status = 200
+          and lpad(v.resposta->>'nrCpfTrabalhador', 11, '0') = p_cpf)
+  ) x;
+  return r;
+end $$;
+revoke all on function public.fgts_pessoa_meses(text, text) from public, anon;
+grant execute on function public.fgts_pessoa_meses(text, text) to authenticated;
