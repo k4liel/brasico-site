@@ -5013,6 +5013,16 @@ a.cp-menu-item:hover { color: var(--strong); background: var(--hover-bg); border
 .ep-ed-desc { padding: 6px 0; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); }
 .ep-ed-desc > span { color: var(--gold); }
 .ep-ed-salvar { justify-self: end; }
+/* Horários prontos de cada casa (12/12/2026): cabeçalho com Editar, cartão com × para tirar e Guardar nos prontos */
+.ep-ed-prontos-cabeca { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ep-ed-prontos-cabeca span { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.ep-ed-prontos-cabeca button.on { border-color: var(--gold); color: var(--strong); }
+.ep-ed-prontos-dica { margin: 0 0 6px; }
+.ep-ed-cartao-tirar { position: relative; border-style: dashed; }
+.ep-ed-cartao-tirar i { position: absolute; top: 4px; right: 6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 999px;
+  font-style: normal; font-size: 13px; line-height: 1; color: #fff; background: #c0392b; }
+.ep-ed-cartao-tirar:hover { border-color: #c0392b; background: color-mix(in srgb, #c0392b 10%, transparent); }
+.ep-ed-guardar { justify-self: end; }
 .ep-ed-codigos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .ep-ed-codigo { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 30px 1fr; align-items: center; gap: 0 8px; padding: 8px 10px; border-radius: 10px;
   border: 1px solid transparent; background: var(--hover-bg); color: var(--strong); transition: border-color .12s ease, transform .12s ease; }

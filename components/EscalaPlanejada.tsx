@@ -48,17 +48,12 @@ const paraEstaCasa = (d?: DiaPlano): DiaPlano | undefined => {
   if (!localDoCodigo(d.codigo)) return { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo };
   return d.entrada && d.saida ? { codigo: "T", entrada: d.entrada, saida: d.saida, intervalo: d.intervalo } : undefined;
 };
-// Horários que sempre aparecem na janelinha do bloquinho (09/11/2026, pedido do dono)
-const HORARIOS_FIXOS: { codigo: "T"; entrada: string; saida: string; intervalo: string; rotulo: string }[] = [
-  { codigo: "T", entrada: "14:00", saida: "22:20", intervalo: "17:00-18:00", rotulo: "14:00–22:20" },
-  // Plantões de 12 horas (pedido do dono, 10/11/2026)
-  { codigo: "T", entrada: "07:00", saida: "19:00", intervalo: "12:00-13:00", rotulo: "07:00–19:00" },
-  { codigo: "T", entrada: "08:00", saida: "20:00", intervalo: "12:00-13:00", rotulo: "08:00–20:00" }, // pedido do dono, 30/11/2026
-  { codigo: "T", entrada: "10:00", saida: "18:20", intervalo: "13:00-14:00", rotulo: "10:00–18:20" }, // pedido do dono, 30/11/2026
-  { codigo: "T", entrada: "17:00", saida: "05:00", intervalo: "22:00-23:00", rotulo: "17:00–05:00" },
-];
+// Horários prontos da janelinha do bloquinho: cada casa tem os seus (12/12/2026, pedido do dono: criar e excluir na
+// própria janelinha). Ficam em escala_horarios_prontos (supabase/escala_horarios_prontos.sql); antes eram fixos aqui
+// (HORARIOS_FIXOS) e iguais em todas as casas, mais os 8 horários mais usados da tela.
+type HorarioPronto = { id: number; casa: string; entrada: string; saida: string; intervalo: string | null };
 // O pincel escolhido na paleta
-type Pincel = { codigo: Codigo; entrada?: string; saida?: string; intervalo?: string; rotulo: string; posto?: string; compensa_id?: number };
+type Pincel = { codigo: Codigo; entrada?: string; saida?: string; intervalo?: string; rotulo: string; posto?: string; compensa_id?: number; pronto_id?: number };
 type Toast = { id: number; nivel: "ok" | "aviso" | "erro"; texto: string; detalhes?: string[]; desfazer?: () => void };
 
 const MINUSCULAS = new Set(["de", "da", "do", "das", "dos", "e", "di", "del", "von", "van"]);
@@ -135,6 +130,13 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const [verAvisos, setVerAvisos] = useState(false);
   // Banco de compensas (escala_compensas_dados): saldo de cada pessoa, feriados a confirmar
   const [comp, setComp] = useState<CompDados | null>(null);
+  // Horários prontos de cada casa (escala_horarios_prontos)
+  const [prontos, setProntos] = useState<HorarioPronto[]>([]);
+  const lerProntos = useCallback(async () => {
+    const { data, error } = await supabase.rpc("escala_horarios_prontos_lista");
+    if (!error) setProntos((data ?? []) as HorarioPronto[]);
+  }, [supabase]);
+  useEffect(() => { if (modo === "planejada" && !soVer) lerProntos(); }, [modo, soVer, lerProntos]);
   // Líderes direto na grade: bolinhas no cabeçalho da casa e do setor (só sócios)
   const lid = useLideranca(supabase, !!dados?.socio && modo === "planejada");
   const [lidEditor, setLidEditor] = useState<{ local: string; setor: string | null; x: number; y: number } | null>(null);
@@ -351,29 +353,36 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const atencoes = agrupados.filter((a) => a.nivel === "aviso");
   const planejadosTela = pessoas.reduce((t, p) => t + diasTela.filter((d) => paraEstaCasa(planoTela.get(p.chave)?.get(d))?.codigo).length, 0);
 
-  // Pincéis de horário: os horários mais usados nas pessoas da tela (planejada e RHiD)
-  const pinceisHorario = useMemo(() => {
-    const conta = new Map<string, { n: number; p: Pincel }>();
-    const somar = (e?: string | null, s?: string | null, i?: string | null) => {
-      if (!e || !s) return;
-      const k = `${e}-${s}|${i ?? ""}`;
-      const atual = conta.get(k);
-      if (atual) atual.n++;
-      else conta.set(k, { n: 1, p: { codigo: "T", entrada: e, saida: s, intervalo: i ?? undefined, rotulo: `${e}–${s}` } });
-    };
-    for (const p of pessoas) {
-      for (const d of plano.get(p.chave)?.values() ?? []) if (d.codigo === "T") somar(d.entrada, d.saida, d.intervalo);
-      for (const d of p.dias.values()) {
-        const f = d.horario.match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})(?:\s+(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2}))?/);
-        if (f) somar(f[1].padStart(5, "0"), (f[4] ?? f[2]).padStart(5, "0"), f[3] ? `${f[2].padStart(5, "0")}-${f[3].padStart(5, "0")}` : null);
-      }
-    }
-    // Horários fixos que sempre aparecem (pedido do dono), além dos mais usados
-    // (30/11/2026: compara só com os 8 que aparecem; antes, um fixo usado por poucos sumia da lista — caso do Filha da Lua)
-    const usados = [...conta.values()].sort((a, b) => b.n - a.n).slice(0, 8).map((x) => x.p);
-    const fixos = HORARIOS_FIXOS.filter((f) => !usados.some((x) => x.entrada === f.entrada && x.saida === f.saida && x.intervalo === f.intervalo));
-    return [...usados, ...fixos].sort((a, b) => (a.entrada ?? "").localeCompare(b.entrada ?? ""));
-  }, [pessoas, plano]);
+  // Horários prontos da janelinha: os da casa de cada dia escolhido (quem vem de outra casa: a casa onde trabalha no dia)
+  const casaDaChave = (k: string) => casaDoLocal(eVindo(k) ? k.split("@")[1] : grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "");
+  function casasDe(celulas: Celula[]) {
+    return [...new Set(celulas.map((c) => casaDaChave(c.chave)))];
+  }
+  function horariosDe(celulas: Celula[]): Pincel[] {
+    const casas = new Set(casasDe(celulas));
+    const vistos = new Set<string>();
+    return prontos.filter((h) => casas.has(h.casa)).filter((h) => {
+      const k = `${h.entrada}-${h.saida}|${h.intervalo ?? ""}`;
+      if (vistos.has(k)) return false;
+      vistos.add(k);
+      return true;
+    }).map((h) => ({ codigo: "T" as Codigo, entrada: h.entrada, saida: h.saida, intervalo: h.intervalo ?? undefined, rotulo: `${h.entrada}–${h.saida}`,
+      pronto_id: casas.size === 1 ? h.id : undefined }))
+      .sort((a, b) => (a.entrada ?? "").localeCompare(b.entrada ?? "") || (a.saida ?? "").localeCompare(b.saida ?? ""));
+  }
+  async function criarPronto(casaId: string, h: { entrada: string; saida: string; intervalo?: string }) {
+    const { error } = await supabase.rpc("escala_horario_pronto_criar", { p_casa: casaId, p_entrada: h.entrada, p_saida: h.saida, p_intervalo: h.intervalo ?? null });
+    if (error) return avisar({ nivel: "erro", texto: `Não guardou: ${error.message}` });
+    await lerProntos();
+    avisar({ nivel: "ok", texto: `Horário ${h.entrada}–${h.saida} guardado nos prontos de ${casaPorId(casaId)?.nome ?? "a casa"}` });
+  }
+  async function excluirPronto(id: number) {
+    const h = prontos.find((x) => x.id === id);
+    const { error } = await supabase.rpc("escala_horario_pronto_arquivar", { p_id: id });
+    if (error) return avisar({ nivel: "erro", texto: `Não excluiu: ${error.message}` });
+    setProntos((v) => v.filter((x) => x.id !== id));
+    avisar({ nivel: "ok", texto: `Horário ${h ? `${h.entrada}–${h.saida} ` : ""}tirado dos prontos${h ? ` de ${casaPorId(h.casa)?.nome ?? "a casa"}` : ""}` });
+  }
 
   // ---------- Avisos na tela ----------
   const toastId = useRef(0);
@@ -444,12 +453,12 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   function splitDe(celulas: Celula[]) {
     const ks = [...new Set(celulas.map((c) => c.chave))];
     // Quem vem de outra casa: vale a casa onde trabalha no dia (a parte depois do @)
-    return ks.length > 0 && ks.every((k) => casaDoLocal(eVindo(k) ? k.split("@")[1] : grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "") === "cicchetti-centro");
+    return ks.length > 0 && ks.every((k) => casaDaChave(k) === "cicchetti-centro");
   }
   // Treinamento só no Cicchetti João Pessoa (12/12/2026, pedido do dono)
   function treinoDe(celulas: Celula[]) {
     const ks = [...new Set(celulas.map((c) => c.chave))];
-    return ks.length > 0 && ks.every((k) => casaDoLocal(eVindo(k) ? k.split("@")[1] : grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.local ?? "") === "cicchetti-joao-pessoa");
+    return ks.length > 0 && ks.every((k) => casaDaChave(k) === "cicchetti-joao-pessoa");
   }
   function postosDe(celulas: Celula[]) {
     const listas = [...new Set(celulas.map((c) => c.chave))].map((k) => grupoDe.get(pessoaDe.get(k)?.grupo_id ?? "")?.postos ?? []);
@@ -800,7 +809,9 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       )}
 
       {editor && (
-        <EditorDia celulas={editor.celulas} x={editor.x} y={editor.y} horarios={pinceisHorario} outro={outro} setOutro={setOutro} emprestimo={editor.emprestimo}
+        <EditorDia celulas={editor.celulas} x={editor.x} y={editor.y} horarios={horariosDe(editor.celulas)} outro={outro}
+          casaProntos={(() => { const cs = casasDe(editor.celulas); return cs.length === 1 ? { id: cs[0], nome: casaPorId(cs[0])?.nome ?? cs[0] } : null; })()}
+          onCriarPronto={criarPronto} onExcluirPronto={excluirPronto} setOutro={setOutro} emprestimo={editor.emprestimo}
           postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} treino={treinoDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
           nomeFeriado={(d) => comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
           atual={editor.celulas.length === 1 ? (editor.emprestimo ? paraEstaCasa(planoTela.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) ?? { codigo: "" } : plano.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) : undefined}
@@ -891,8 +902,12 @@ function textoCompensa(c: Compensa, nomeFeriado?: (d: string) => string) {
 }
 
 function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, treino = false, fcSemSaldo = [], feriadosDia = [], nomeFeriado, onFeriado,
-  compensas, compensaUsada = null, hojeComp, emprestimo }: {
-  celulas: Celula[]; x: number; y: number; horarios: Pincel[]; split?: boolean; treino?: boolean; postos?: string[];
+  compensas, compensaUsada = null, hojeComp, emprestimo, casaProntos = null, onCriarPronto, onExcluirPronto }: {
+  celulas: Celula[]; x: number; y: number; horarios: Pincel[];
+  // Horários prontos: a casa dos dias escolhidos (só quando é uma casa só) e criar/excluir
+  casaProntos?: { id: string; nome: string } | null;
+  onCriarPronto?: (casa: string, h: { entrada: string; saida: string; intervalo?: string }) => void;
+  onExcluirPronto?: (id: number) => void; split?: boolean; treino?: boolean; postos?: string[];
   // Dias de quem vem de outra casa (o nome da casa de origem): aqui se escolhe tudo, menos mandar para outra casa
   emprestimo?: string;
   compensas?: Compensa[]; compensaUsada?: Compensa | null; hojeComp?: string;
@@ -942,6 +957,9 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
   const [aba, setAba] = useState<"trabalha" | "fora" | "nao">(
     !atual?.codigo || atual.codigo === "T" || atual.codigo === "FX" || atual.codigo === "TR" ? "trabalha" : foraCodigos.has(atual.codigo) ? "fora" : "nao");
   const normais = horarios.filter((x) => !partesSplit(x));
+  // Editar os horários prontos da casa: cada cartão ganha um × para tirar
+  const [gerindo, setGerindo] = useState(false);
+  const jaPronto = (e: string, s: string, i?: string) => normais.some((x) => x.entrada === e && x.saida === s && (x.intervalo ?? "") === (i ?? ""));
   // O editor de horário abre sozinho quando o horário do dia não está entre os prontos
   const mesmoHorario = (x: Pincel) => atual?.codigo === "T" && atual.entrada === x.entrada && atual.saida === x.saida && (atual.intervalo ?? undefined) === x.intervalo;
   const naLista = !atual?.codigo || atual.codigo !== "T" || normais.some(mesmoHorario) || (!!atualSplit && rotuloSplit(atualSplit) === rotuloSplit(SPLIT_PADRAO));
@@ -1037,8 +1055,18 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
 
       {aba === "trabalha" && (
         <div className="ep-ed-painel">
+          {casaProntos && (
+            <div className="ep-ed-prontos-cabeca">
+              <span>Horários prontos · {casaProntos.nome}</span>
+              {onExcluirPronto && normais.length > 0 && (
+                <button className={`ghost small${gerindo ? " on" : ""}`} onClick={() => setGerindo((v) => !v)}>{gerindo ? "Pronto" : "Editar"}</button>
+              )}
+            </div>
+          )}
+          {gerindo && <p className="muted small ep-ed-prontos-dica">Toque no × para tirar o horário da lista desta casa. Para criar, use Outro horário › Guardar nos prontos.</p>}
+          {!normais.length && !split && <p className="muted small ep-ed-prontos-dica">Nenhum horário pronto{casaProntos ? ` em ${casaProntos.nome}` : ""}. Abra Outro horário, monte o horário e guarde nos prontos.</p>}
           <div className="ep-ed-cartoes">
-            {split && (
+            {split && !gerindo && (
               <button className={`ep-ed-cartao split${atualSplit && rotuloSplit(atualSplit) === rotuloSplit(SPLIT_PADRAO) ? " on" : ""}`}
                 onClick={() => onEscolher(pincelSplit(SPLIT_PADRAO))} title="Duas jornadas no mesmo dia, com o descanso no meio">
                 <em>Split</em>
@@ -1047,7 +1075,17 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
                 <small>desc. {SPLIT_PADRAO.s1}–{SPLIT_PADRAO.e2}</small>
               </button>
             )}
-            {normais.map((x) => (
+            {normais.map((x) => gerindo ? (
+              <button key={`${x.entrada}${x.saida}${x.intervalo}`} className="ep-ed-cartao ep-ed-cartao-tirar" disabled={!x.pronto_id}
+                title={`Tirar ${x.rotulo} dos horários prontos de ${casaProntos?.nome ?? "a casa"}`}
+                onClick={() => {
+                  if (x.pronto_id && window.confirm(`Tirar o horário ${x.rotulo} dos horários prontos de ${casaProntos?.nome ?? "a casa"}? Os dias já marcados com ele não mudam.`)) onExcluirPronto?.(x.pronto_id);
+                }}>
+                <i aria-hidden>×</i>
+                <b>{x.rotulo}</b>
+                <small>{x.intervalo ? `desc. ${x.intervalo.replace("-", "–")}` : "sem descanso"}</small>
+              </button>
+            ) : (
               <button key={`${x.entrada}${x.saida}${x.intervalo}`} className={`ep-ed-cartao${igual(x) ? " on" : ""}`} onClick={() => onEscolher({ ...x, posto: posto || undefined })}>
                 <b>{x.rotulo}</b>
                 <small>{x.intervalo ? `desc. ${x.intervalo.replace("-", "–")}` : "sem descanso"}</small>
@@ -1095,6 +1133,13 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
                     setOutro({ entrada: h.entrada, saida: h.saida, intervalo: intervalo ?? "" });
                     onEscolher({ codigo: "T", entrada: h.entrada, saida: h.saida, intervalo, rotulo: `${h.entrada}–${h.saida}`, posto: posto || undefined });
                   }}>Salvar horário</button>
+                  {casaProntos && onCriarPronto && (
+                    <button className="ghost small ep-ed-guardar" disabled={!h.entrada || !h.saida || (h.desc && (!h.di || !h.df)) || jaPronto(h.entrada, h.saida, h.desc ? `${h.di}-${h.df}` : undefined)}
+                      title={`Este horário passa a aparecer nos prontos de ${casaProntos.nome}`}
+                      onClick={() => onCriarPronto(casaProntos.id, { entrada: h.entrada, saida: h.saida, intervalo: h.desc ? `${h.di}-${h.df}` : undefined })}>
+                      {jaPronto(h.entrada, h.saida, h.desc ? `${h.di}-${h.df}` : undefined) ? "Já está nos prontos" : `Guardar nos prontos de ${casaProntos.nome}`}
+                    </button>
+                  )}
                 </>
               ) : (
                 <>
