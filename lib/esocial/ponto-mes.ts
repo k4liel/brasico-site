@@ -26,7 +26,7 @@ export type DiaMes = {
 export const TOLERANCIA_ATRASO = 10;
 const FOLGAS: Record<string, string> = { F: "Folga", DM: "Domingo do mês", FC: "Folga de compensação", BH: "Folga do banco de horas" };
 const AFASTA: Record<string, string> = { FE: "Férias", AT: "Atestado", LIC: "Licença" };
-const FORA: Record<string, string> = { VN: "Viagem de negócios", HO: "Home office", CC: "No Cicchetti Centro", FL: "Na Filha da Lua", SV: "No Sempre Vivo" };
+const FORA: Record<string, string> = { VN: "Viagem de negócios", HO: "Home office", CC: "No Cicchetti Centro", FL: "Na Filha da Lua", SV: "No Sempre Vivo", JP: "No Cicchetti João Pessoa" };
 
 const min = (hm: string) => { const m = hm.match(/(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const hm = (s: string | null | undefined) => { const m = (s ?? "").match(/(\d{1,2}):(\d{2})/); return m ? `${m[1].padStart(2, "0")}:${m[2]}` : ""; };

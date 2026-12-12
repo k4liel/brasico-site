@@ -9,7 +9,7 @@
 //   feriado ou folga · 12x36 só com acordo escrito.
 // Tudo é calculado na tela, na hora em que a escala é montada; nada é gravado.
 
-export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX";
+export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX" | "JP";
 // posto: onde a pessoa fica no dia, nos grupos que revezam (ex.: Cozinha ou Produção na Cozinha do Sempre Vivo)
 // emprestimo: só na tela, na linha de quem vem de outra casa (29/11/2026): "aqui" = dia que a pessoa trabalha nesta
 // casa (a casa de destino põe o horário); "fora" = dia na escala da casa de origem (só se vê, não se muda)
@@ -21,7 +21,7 @@ export type DiaPlano = { codigo: Codigo; entrada?: string | null; saida?: string
 
 // Trabalha em outra casa (29/11/2026): o código diz o local de destino (escala_grupos.local), onde a pessoa aparece
 // nesses dias para o líder de lá pôr o horário (supabase/escala_emprestimo.sql, escala_local_do_codigo)
-export const OUTRA_CASA: Record<string, string> = { CC: "Cicchetti Pipa", FL: "Filha da Lua", SV: "Sempre Vivo" };
+export const OUTRA_CASA: Record<string, string> = { CC: "Cicchetti Pipa", FL: "Filha da Lua", SV: "Sempre Vivo", JP: "Cicchetti João Pessoa" };
 export const localDoCodigo = (c?: string | null) => (c ? OUTRA_CASA[c] : undefined);
 // Em qual casa o dia está: a do código (FL…) ou a que a casa de destino marcou (folga dada lá continua lá)
 export const casaDoDia = (d?: Pick<DiaPlano, "codigo" | "emprestado_para"> | null) => (d?.codigo ? localDoCodigo(d.codigo) ?? (d.emprestado_para || undefined) : undefined);
@@ -86,6 +86,8 @@ export const CODIGOS: { codigo: Exclude<Codigo, "" | "T">; nome: string; curto: 
   { codigo: "FL", nome: "Filha da Lua", curto: "FL", descanso: false, trabalha: true },
   // Trabalha no Sempre Vivo (14/11/2026, pedido do dono)
   { codigo: "SV", nome: "Sempre Vivo", curto: "SV", descanso: false, trabalha: true },
+  // Trabalha no Cicchetti João Pessoa (12/12/2026, pedido do dono; supabase/escala_codigo_jp.sql)
+  { codigo: "JP", nome: "Cicchetti João Pessoa", curto: "JP", descanso: false, trabalha: true },
   // Flexível: trabalha, mas sem horário certo (23/11/2026, pedido do dono)
   { codigo: "FX", nome: "Flexível", curto: "FX", descanso: false, trabalha: true, flexivel: true },
 ];
