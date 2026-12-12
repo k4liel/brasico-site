@@ -133,7 +133,7 @@ export default function Compras({ userEmail }: { userEmail: string }) {
 }
 
 // Para quem só tem a área de Compras: sem o menu do Brasico
-const ORDEM_AREAS = ["Compras", "Índice de preços", "Notas fiscais", "Fichas técnicas", "Câmara fria", "Escala"];
+const ORDEM_AREAS = ["Compras", "Índice de preços", "Notas fiscais", "Fichas técnicas", "Câmara fria", "Escala", "Precificação"];
 // Quem tem a Operação completa (operacao_pessoas.operacao_completa) vê todas as áreas e os projetos de que é membro.
 // A página Produção saiu do menu em 10/11/2026 (a produção se organiza no projeto Produção Sempre Vivo).
 const AREAS_OPERACAO = [
@@ -146,6 +146,8 @@ export function TopoSimples({ email, nome, area = "Compras", outra }: { email: s
   const [completa, setCompleta] = useState<{ href: string; nome: string }[] | null>(null);
   // Quem monta a escala de alguma casa vê também a Escala no menu
   const [ehLider, setEhLider] = useState(false);
+  // quem tem a Precificação liberada (operacao_pessoas.precificacao) vê também a Precificação
+  const [prec, setPrec] = useState(false);
   // telas da Operação dos hotéis liberadas para a pessoa (op_paginas_pessoas): entram no menu de três linhas
   const [telas, setTelas] = useState<{ href: string; nome: string }[]>([]);
   const [menuAberto, setMenuAberto] = useState(false);
@@ -164,6 +166,7 @@ export function TopoSimples({ email, nome, area = "Compras", outra }: { email: s
       const { data: { user } } = await sb.auth.getUser();
       if (!user) return;
       sb.rpc("escala_eh_lider", { p_user: user.id }).then(({ data }) => setEhLider(!!data));
+      sb.rpc("precificacao_pode", { p_user: user.id }).then(({ data }) => setPrec(!!data));
       // telas da Operação liberadas e a Gestão de hotel liberada (pms_gestao_acesso) entram juntas no menu de três linhas
       Promise.all([sb.rpc("operacao_minhas_telas"), sb.rpc("pms_minha_gestao")]).then(([op, ge]) => {
         const lista = (Array.isArray(op.data) ? op.data : []) as { hotel: string; slug: string; titulo: string }[];
@@ -189,9 +192,9 @@ export function TopoSimples({ email, nome, area = "Compras", outra }: { email: s
   const base = completa
     ? (completa.some((p) => p.nome === area) ? completa : [{ href: "", nome: area }, ...completa])
     : outra ? [{ href: "", nome: area }, ...(Array.isArray(outra) ? outra : [outra])].sort((x, y) => ORDEM_AREAS.indexOf(x.nome) - ORDEM_AREAS.indexOf(y.nome)) : null;
-  const paginas = ehLider && !(base ?? [{ nome: area }]).some((p) => p.nome === "Escala")
-    ? [...(base ?? [{ href: "", nome: area }]), { href: "/escala", nome: "Escala" }]
-    : base;
+  const extras = [ehLider && { href: "/escala", nome: "Escala" }, prec && { href: "/precificacao/vinhos", nome: "Precificação" }]
+    .filter((e): e is { href: string; nome: string } => !!e && !(base ?? [{ nome: area }]).some((p) => p.nome === e.nome));
+  const paginas = extras.length ? [...(base ?? [{ href: "", nome: area }]), ...extras] : base;
   // quem tem telas da Operação liberadas usa o menu de três linhas no canto (pedido do dono, 25/11/2026)
   const todas = telas.length ? [
     ...(paginas ?? [{ href: "", nome: area }]).filter((p) => !(p.href === "" && telas.some((t) => t.nome === area))),

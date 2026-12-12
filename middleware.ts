@@ -110,6 +110,11 @@ export async function middleware(request: NextRequest) {
       const { data: completa } = await supabase.rpc("operacao_completa", { p_user: user.id });
       if (completa) liberadas.push("/fichas", "/projeto");
     }
+    // quem tem a Precificação liberada (operacao_pessoas.precificacao; ex.: o Maicon) abre /precificacao
+    if (destino && path.startsWith("/precificacao")) {
+      const { data: prec } = await supabase.rpc("precificacao_pode", { p_user: user.id });
+      if (prec) liberadas.push("/precificacao");
+    }
     // quem lidera um grupo da escala também abre a Escala
     if (destino && destino !== "/escala" && path.startsWith("/escala")) {
       const { data: lider } = await supabase.rpc("escala_eh_lider", { p_user: user.id });

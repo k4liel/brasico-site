@@ -274,3 +274,16 @@ grant execute on function public.precificacao_dose_salvar(uuid, jsonb) to authen
 -- passa a ser o preço da garrafa na nota (já com IPI e ICMS-ST) e a conta usa só imp. federal e margem (ICMS da venda = 0).
 -- Os 13 vinhos do orçamento de 08/12/2026 foram atualizados para o preço da nota (com histórico).
 update public.precificacao_vinhos_parametros set ipi = 0, icms_compra = 0, icms = 0, mva = null, icms_st = null where regiao = 'pb';
+
+-- 12/12/2026 · Precificação liberada para colaborador (pedido do dono: o Maicon, chefe de bar do Cicchetti Centro).
+-- operacao_pessoas.precificacao = abre /precificacao (com o topo simples da equipe) e pode tudo nela, como os admins.
+alter table public.operacao_pessoas add column if not exists precificacao boolean not null default false;
+comment on column public.operacao_pessoas.precificacao is 'Abre a Precificação (vinhos e doses) mesmo sendo colaborador (12/12/2026, pedido do dono: o Maicon).';
+
+create or replace function public.precificacao_pode(p_user uuid)
+ returns boolean language sql stable security definer set search_path to 'public'
+as $$
+  select (public.notas_pode_ver(p_user) and not exists (select 1 from public.usuario_areas where user_id = p_user))
+      or exists (select 1 from public.operacao_pessoas where user_id = p_user and ativo and precificacao)
+$$;
+-- ligado para o Maicon: update operacao_pessoas set precificacao = true where user_id = <id do login maicon>;

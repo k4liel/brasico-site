@@ -2,10 +2,12 @@
 
 // Precificação → Vinhos e doses (/precificacao/vinhos; 12/12/2026, pedido do dono). Três abas na mesma página (pedido do dono):
 // RN (Natal e Tibau do Sul: a planilha "Simulador Preço"), PB (João Pessoa: a mesma planilha adaptada, com a ST no lugar
-// do ICMS da venda) e Doses (components/PrecificacaoDoses.tsx). Contas em lib/precificacao/vinho.ts. Só os admins (precificacao_pode). CSS no bloco "Precificação" (`pv-*`).
+// do ICMS da venda) e Doses (components/PrecificacaoDoses.tsx). Contas em lib/precificacao/vinho.ts. Só os admins e quem tem operacao_pessoas.precificacao (o Maicon, com o topo simples; precificacao_pode). CSS no bloco "Precificação" (`pv-*`).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
+import { TopoSimples } from "./Compras";
+import type { EquipePrecificacao } from "@/lib/precificacao/equipe";
 import Gaveta from "./Gaveta";
 import PrecificacaoDoses from "./PrecificacaoDoses";
 import { conta, lerNumero, multiplicador, PADRAO, PADRAO_PB, pct, reais, type Conta, type Parametros, type Regiao } from "@/lib/precificacao/vinho";
@@ -62,7 +64,7 @@ const lerParam = (p: Record<string, unknown> | null, padrao: Parametros): Parame
   return { ipi: n("ipi")!, icms_compra: n("icms_compra")!, icms: n("icms")!, imp_federal: n("imp_federal")!, margem: n("margem")!, mva: n("mva"), icms_st: n("icms_st") };
 };
 
-export default function PrecificacaoVinhos({ userEmail }: { userEmail: string }) {
+export default function PrecificacaoVinhos({ userEmail, equipe }: { userEmail: string; equipe?: EquipePrecificacao | null }) {
   // A aba fica no endereço (#rn, #pb, #doses) e é lembrada no aparelho
   const [regiao, setRegiao] = useState<Aba | null>(null);
   useEffect(() => {
@@ -80,7 +82,7 @@ export default function PrecificacaoVinhos({ userEmail }: { userEmail: string })
 
   return (
     <div className="pagina">
-      <Topo email={userEmail} ativo="precificacao" />
+      {equipe ? <TopoSimples email={userEmail} nome={equipe.nome} area="Precificação" outra={equipe.outra} /> : <Topo email={userEmail} ativo="precificacao" />}
       <main className="miolo pv-pagina">
         <header className="pv-cabeca pv-cabeca-abas">
           <div>
