@@ -7,6 +7,7 @@ import { TopoSimples } from "./Compras";
 import NotasServico, { LeituraNfse } from "./NotasServico";
 import NotasConsumidor, { LeituraNfce } from "./NotasConsumidor";
 import NotasFrete, { LeituraCte } from "./NotasFrete";
+import NotasEmitidas from "./NotasEmitidas";
 import ConferenciaCompras from "./ConferenciaCompras";
 import ProdutosTotvs from "./ProdutosTotvs";
 import { VisaoGeralNfce, ImpostosNfce, PendenciasNfce, ReformaNfce } from "./NfcePainel";
@@ -14,7 +15,8 @@ import { VisaoGeralNfce, ImpostosNfce, PendenciasNfce, ReformaNfce } from "./Nfc
 // Notas fiscais (Operação · fase 1): as NF-e recebidas pelas empresas (SEFAZ) e as notas avulsas.
 // Abas: NF-e (produtos: por mês e por CNPJ, com a nota aberta e o PDF), NFS-e (serviços emitidos e tomados, do
 // Ambiente Nacional, com o PDF), NFC-e (vendas dos restaurantes, do caixa TOTVS; components/NotasConsumidor.tsx),
-// CT-e (fretes, do Ambiente Nacional do CT-e; components/NotasFrete.tsx), Nota avulsa e Leituras (SEFAZ, Portal
+// CT-e (fretes, do Ambiente Nacional do CT-e; components/NotasFrete.tsx), NF-e emitidas (vendas para outras empresas,
+// do Emissor NF-e do Sebrae; components/NotasEmitidas.tsx), Nota avulsa e Leituras (SEFAZ, Portal
 // Nacional da NFS-e, caixa TOTVS e CT-e).
 // O PDF (DANFE) é montado do XML oficial em /api/notas/danfe/<chave>. Tabelas e funções em supabase/notas*.sql.
 type Empresa = {
@@ -119,7 +121,7 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
         {!compras && (
           <div className="nt-partes" role="tablist" aria-label="Parte">
             <button role="tab" aria-selected={parte === "notas"} className={parte === "notas" ? "on" : ""} onClick={() => setVista(ultima.current.notas)}>
-              <b>Notas</b><small>NF-e, NFS-e, NFC-e, CT-e e notas avulsas</small>
+              <b>Notas</b><small>NF-e recebidas e emitidas, NFS-e, NFC-e, CT-e e notas avulsas</small>
             </button>
             <button role="tab" aria-selected={parte === "info"} className={parte === "info" ? "on" : ""} onClick={() => setVista(ultima.current.info)}>
               <b>Informações</b><small>visão geral, pendências, produtos, impostos e reforma</small>
@@ -138,6 +140,7 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
             {vista === "nfse:notas" && !compras && <NotasServico />}
             {vista === "nfce:notas" && !compras && <NotasConsumidor />}
             {vista === "cte:notas" && !compras && <NotasFrete />}
+            {vista === "nfe:emitidas" && !compras && <NotasEmitidas />}
             {vista === "avulsa" && <NotaAvulsa empresas={empresas} onPronto={() => setVista("nfe:notas")} />}
           </>
         )}
@@ -181,6 +184,7 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
 type ItemMenu = { id: string; nome: string; titulo?: string; explica: string; compras?: boolean };
 const ABAS: ItemMenu[] = [
   { id: "nfe:notas", nome: "NF-e (produtos)", explica: "", compras: true },
+  { id: "nfe:emitidas", nome: "NF-e emitidas", explica: "" },
   { id: "nfse:notas", nome: "NFS-e (serviços)", explica: "" },
   { id: "nfce:notas", nome: "NFC-e (vendas)", explica: "" },
   { id: "cte:notas", nome: "CT-e (fretes)", explica: "" },
