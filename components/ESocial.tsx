@@ -15,6 +15,7 @@ import { BancoPonto, PontoMes } from "./PontoMes";
 import { EquipeRH, PainelRH, Privacidade, type Filtro } from "./RhPainel";
 import { usePonto } from "./PontoDados";
 import Salarios from "./Salarios";
+import RhFgts from "./RhFgts";
 import { Conferencia, type SaudeRH } from "./RhDados";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -253,6 +254,7 @@ export default function ESocial({ userId, userEmail, cliente }: { userId: string
   const pessoas = useMemo(() => semRepetidos([...montarPessoas(eventos, trabalhadores, pagamentos, salariosFolha), ...pessoasSemRegistro(extrasEscala)]),
     [eventos, trabalhadores, pagamentos, salariosFolha, extrasEscala]);
   const pessoasVistas = daEmpresa(pessoas);
+  const chavesPessoas = useMemo(() => new Set(pessoas.map((p) => p.chave)), [pessoas]);
   const cobertura = montarCobertura(pessoasVistas);
   const competencias = [mesAnterior(), mesAnterior(hoje(), 2)];
   const folhas = montarFolhas(empresasVistas, eventos, execucoes, competencias, pessoas);
@@ -570,6 +572,8 @@ export default function ESocial({ userId, userEmail, cliente }: { userId: string
                 <>
                   <Salarios pessoas={pessoasVistas} empresas={empresas} folhas={folhas} verCpf={verCpf} ver={verValores}
                     onAbrirPessoa={setAberta} nomeEmpresa={nomeEmpresa} />
+                  <div className="fs"><RhFgts supabase={supabase} ver={verValores} nomeEmpresa={nomeEmpresa} onAbrirPessoa={setAberta}
+                    chaves={chavesPessoas} /></div>
                   <section className="es-bloco">
                     <div className="es-bloco-cabeca">
                       <h2><Icone nome="calendario" />Calendário de {nomeMes(hoje().slice(0, 7))}</h2>

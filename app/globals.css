@@ -7182,3 +7182,45 @@ a.pv-indice-cartao:hover { border-color: var(--gold); transform: translateY(-2px
   .pv-notas li { grid-template-columns: minmax(0, 1fr) auto; }
   .pv-notas li > :last-child { grid-column: 1 / -1; justify-self: end; }
 }
+
+/* =====================================================================
+   FGTS no RH (aba Folha e salários, 12/12/2026; components/RhFgts.tsx). Classes fg-*, dentro de .fs.
+   Verde = mês pago, vermelho = em aberto, cinza = sem valor. Só as cores do site.
+   ===================================================================== */
+.fg { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; }
+.fg-topo { display: grid; grid-template-columns: minmax(180px, 220px) 1fr; gap: 18px; align-items: start; margin-bottom: 8px; }
+.fg-grande { display: block; font-family: var(--font-serif), Georgia, serif; font-size: 30px; font-weight: 600; color: var(--strong); margin-top: 6px; }
+.fg-emps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.fg-emp { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--fs-suave); transition: border-color .15s, transform .15s; font-size: 12.5px; }
+.fg-emp:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.fg-emp.on { border-color: var(--fs-ouro); }
+.fg-emp-cab { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.fg-mal { color: var(--danger, #c0392b); font-weight: 600; }
+.fg-bem { color: var(--ok, #2e8b57); font-weight: 600; }
+.fg-meses { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; margin-top: 4px; }
+.fg-m { display: block; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 25%, transparent); }
+.fg-m.regular { background: color-mix(in srgb, var(--ok, #2e8b57) 70%, transparent); }
+.fg-m.irregular { background: color-mix(in srgb, var(--danger, #c0392b) 75%, transparent); }
+.fg-meses-rot { display: flex; justify-content: space-between; font-size: 11px; }
+.fg-lista-cab { padding: 16px 0 10px; border-bottom: 1px solid var(--border); }
+.fg-vazio { padding: 14px 0; }
+.fg-lista { list-style: none; margin: 0; padding: 0; }
+.fg-lista li { border-bottom: 1px solid var(--fs-linha); }
+.fg-row { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: 1.6fr .9fr .8fr .9fr; gap: 12px; align-items: center; padding: 11px 4px; font-size: 13.5px; }
+.fg-row:hover { background: var(--fs-suave); }
+.fg-nome, .fg-qt { display: flex; flex-direction: column; gap: 2px; }
+.fg-nome .muted, .fg-qt small, .fg-ult { font-size: 12px; }
+.fg-valor { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--danger, #c0392b); }
+.fg-detalhe { padding: 4px 4px 14px; display: flex; flex-direction: column; gap: 10px; animation: fs-entra .3s ease both; }
+.fg-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
+.fg-cel { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px; font-size: 11.5px; border: 1px solid var(--border); }
+.fg-cel b { font-weight: 600; color: var(--strong); }
+.fg-cel.regular { border-color: color-mix(in srgb, var(--ok, #2e8b57) 45%, transparent); background: color-mix(in srgb, var(--ok, #2e8b57) 8%, transparent); }
+.fg-cel.irregular { border-color: color-mix(in srgb, var(--danger, #c0392b) 50%, transparent); background: color-mix(in srgb, var(--danger, #c0392b) 9%, transparent); }
+.fg-ficha { all: unset; cursor: pointer; align-self: flex-start; font-size: 12.5px; color: var(--fs-ouro-txt); }
+@media (max-width: 760px) {
+  .fg-topo { grid-template-columns: 1fr; }
+  .fg-row { grid-template-columns: 1fr auto; }
+  .fg-ult, .fg-qt small { display: none; }
+}

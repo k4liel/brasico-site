@@ -37,6 +37,7 @@ const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "o
 const comp = (c: string | null) => {
   if (!c) return "—";
   const m = c.match(/^(\d{4})-(\d{2})$/);
+  if (m && m[2] === "13") return `13º/${m[1]}`;
   if (m) return `${MESES[Number(m[2]) - 1]}/${m[1]}`;
   const t = c.match(/^(\d{4})-T(\d)$/);
   if (t) return `${t[2]}º tri/${t[1]}`;
