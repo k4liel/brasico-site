@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import Gaveta from "./Gaveta";
 import PrecificacaoDoses from "./PrecificacaoDoses";
-import { conta, custoDoOrcamento, lerNumero, multiplicador, PADRAO, PADRAO_PB, pct, reais, type Conta, type Parametros, type Regiao } from "@/lib/precificacao/vinho";
+import { conta, lerNumero, multiplicador, PADRAO, PADRAO_PB, pct, reais, type Conta, type Parametros, type Regiao } from "@/lib/precificacao/vinho";
 
 type Vinho = {
   id: string; nome: string; fornecedor: string | null; custo: number; nota_descricao: string | null; nota_emitente: string | null;
@@ -258,9 +258,9 @@ function Painel({ regiao }: { regiao: Regiao }) {
       <section className="pv-cartao">
         <div className="pv-cartao-cabeca">
           <h2>Simulador</h2>
-          <p className="muted">{regiao === "pb" ? "Digite o preço da garrafa na nota e veja a conta." : "Digite o custo da garrafa (ou o preço do orçamento) e veja a conta."}</p>
+          <p className="muted">{regiao === "pb" ? "Digite o preço da garrafa na nota e veja a conta." : "Digite o custo da garrafa e veja a conta."}</p>
         </div>
-        <CamposCusto regiao={regiao} param={efetivo} valor={simCusto} mudar={setSimCusto} />
+        <CamposCusto regiao={regiao} valor={simCusto} mudar={setSimCusto} />
         <ContaTabela conta={sim} />
       </section>
     </div>
@@ -349,44 +349,19 @@ function Painel({ regiao }: { regiao: Regiao }) {
   </>);
 }
 
-// Custo da garrafa, ou o preço que vem no orçamento do fornecedor (com IPI, e ST na PB): um preenche o outro
-function CamposCusto({ regiao, param, valor, mudar }: { regiao: Regiao; param: Parametros; valor: string; mudar: (v: string) => void }) {
-  const custo = lerNumero(valor);
-  const [nota, setNota] = useState<string | null>(null);
-  const notaMostrada = nota ?? (custo !== null ? num(Math.round(conta(regiao, custo, param).custoNet * 100) / 100) : "");
-  if (regiao === "pb") return (
-    <div className="pv-custos">
-      <label className="pv-sim-custo">
-        <span>Preço da garrafa na nota</span>
-        <span className="pv-campo-caixa grande"><i className="antes">R$</i>
-          <input inputMode="decimal" value={valor} onChange={(e) => mudar(e.target.value)} aria-label="Preço da garrafa na nota" />
-        </span>
-        <small className="muted">o valor que se paga por garrafa, já com IPI e ICMS-ST</small>
-      </label>
-    </div>
-  );
-  const rotuloNota = "Preço no orçamento (com IPI)";
+// Um campo só de preço (pedido do dono: "dois valores ficam confusos"). RN: o custo da garrafa como na planilha (valor
+// unitário na nota, sem IPI; a conta soma IPI e ICMS da compra). PB: o preço da garrafa na nota, já com IPI e ICMS-ST.
+function CamposCusto({ regiao, valor, mudar }: { regiao: Regiao; valor: string; mudar: (v: string) => void }) {
+  const pb = regiao === "pb";
+  const rotulo = pb ? "Preço da garrafa na nota" : "Custo da garrafa";
   return (
     <div className="pv-custos">
       <label className="pv-sim-custo">
-        <span>Custo da garrafa</span>
+        <span>{rotulo}</span>
         <span className="pv-campo-caixa grande"><i className="antes">R$</i>
-          <input inputMode="decimal" value={valor} onChange={(e) => { setNota(null); mudar(e.target.value); }} aria-label="Custo da garrafa" />
+          <input inputMode="decimal" value={valor} onChange={(e) => mudar(e.target.value)} aria-label={rotulo} />
         </span>
-        <small className="muted">valor do vinho na nota, sem impostos</small>
-      </label>
-      <span className="pv-ou">ou</span>
-      <label className="pv-sim-custo">
-        <span>{rotuloNota}</span>
-        <span className="pv-campo-caixa grande"><i className="antes">R$</i>
-          <input inputMode="decimal" value={notaMostrada} aria-label={rotuloNota}
-            onChange={(e) => {
-              setNota(e.target.value);
-              const n = lerNumero(e.target.value);
-              if (n !== null) mudar(num(Math.round(custoDoOrcamento(n, param, regiao) * 10000) / 10000));
-            }} />
-        </span>
-        <small className="muted">o “P. Líquido” do orçamento</small>
+        <small className="muted">{pb ? "o valor que se paga por garrafa, já com IPI e ICMS-ST" : "valor unitário do vinho na nota, sem IPI (a conta soma os impostos)"}</small>
       </label>
     </div>
   );
@@ -432,7 +407,7 @@ function GavetaVinho({ regiao, vinho, param, nota, fechar, salvar }: {
       <div className="pv-form">
         <label><span>Vinho</span><input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Familia Viu Cabernet Sauvignon Reserva 750 ml" /></label>
         <label><span>Fornecedor</span><input value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} /></label>
-        <CamposCusto regiao={regiao} param={param} valor={custo} mudar={setCusto} />
+        <CamposCusto regiao={regiao} valor={custo} mudar={setCusto} />
         {nota && valor !== null && Math.abs(nota.custo - valor) > 0.01 && (
           <div className="pv-nota-aviso">
             <span>Na nota de {data(nota.ultima)} ({nota.emitente_nome}) a garrafa custou <b>{reais(nota.custo)}</b>.</span>
