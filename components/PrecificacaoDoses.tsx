@@ -1,7 +1,8 @@
 "use client";
 
 // Precificação → Doses (terceira aba da página de vinhos; 12/12/2026, pedido do dono): valor da garrafa, ml da garrafa
-// e ml da dose → custo da dose. Preço de venda opcional (CMV, lucro, markup). Conta em lib/precificacao/dose.ts.
+// e ml da dose → custo da dose. Preço de venda = custo da dose × multiplicador (um só para todas as doses, editável
+// no topo; precificacao_ajustes 'doses_multiplicador', precificacao_doses_multiplicador_salvar). Conta em lib/precificacao/dose.ts.
 // Banco: precificacao_doses (precificacao_doses_dados, precificacao_dose_salvar; nada se apaga, arquivado_em).
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -19,10 +20,11 @@ const ML_GARRAFA = [700, 750, 1000];
 const ML_DOSE = [30, 40, 50, 60];
 const num = (n: number, casas = 2) => n.toLocaleString("pt-BR", { maximumFractionDigits: casas });
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const doseDe = (b: Bebida) => calcularDose(+b.valor_garrafa, +b.ml_garrafa, +b.ml_dose, b.preco_venda === null ? null : +b.preco_venda);
+const MULT_PADRAO = 4;
+const doseDe = (b: Bebida, mult: number) => calcularDose(+b.valor_garrafa, +b.ml_garrafa, +b.ml_dose, mult);
 
-type Form = { valor: string; garrafa: string; dose: string; preco: string };
-const lerForm = (f: Form) => calcularDose(lerNumero(f.valor) ?? 0, lerNumero(f.garrafa) ?? 0, lerNumero(f.dose) ?? 0, lerNumero(f.preco));
+type Form = { valor: string; garrafa: string; dose: string };
+const lerForm = (f: Form, mult: number) => calcularDose(lerNumero(f.valor) ?? 0, lerNumero(f.garrafa) ?? 0, lerNumero(f.dose) ?? 0, mult);
 
 export default function PrecificacaoDoses() {
   const sb = useMemo(() => createClient(), []);
@@ -32,13 +34,32 @@ export default function PrecificacaoDoses() {
   const [busca, setBusca] = useState("");
   const [arquivados, setArquivados] = useState(false);
   const [aberta, setAberta] = useState<Bebida | "nova" | null>(null);
-  const [sim, setSim] = useState<Form>({ valor: "150,00", garrafa: "750", dose: "50", preco: "" });
+  const [sim, setSim] = useState<Form>({ valor: "150,00", garrafa: "750", dose: "50" });
+  // Multiplicador do preço de venda: o salvo e o rascunho enquanto alguém mexe (a tela já calcula com o rascunho)
+  const [multSalvo, setMultSalvo] = useState<number | null>(null);
+  const [rascMult, setRascMult] = useState<string | null>(null);
+  const [salvandoMult, setSalvandoMult] = useState(false);
 
   const carregar = useCallback(async () => {
     const { data, error } = await sb.rpc("precificacao_doses_dados");
     if (error) { setErro(error.message); return; }
-    setLista(((data as Bebida[] | null) ?? []).map((b) => ({ ...b, valor_garrafa: +b.valor_garrafa, ml_garrafa: +b.ml_garrafa, ml_dose: +b.ml_dose, preco_venda: b.preco_venda === null ? null : +b.preco_venda })));
+    const d = (data ?? {}) as { doses?: Bebida[]; multiplicador?: number | null };
+    setMultSalvo(d.multiplicador == null ? MULT_PADRAO : +d.multiplicador);
+    setLista((d.doses ?? []).map((b) => ({ ...b, valor_garrafa: +b.valor_garrafa, ml_garrafa: +b.ml_garrafa, ml_dose: +b.ml_dose, preco_venda: b.preco_venda === null ? null : +b.preco_venda })));
   }, [sb]);
+  const multRasc = rascMult === null ? null : lerNumero(rascMult);
+  const mult = multRasc !== null && multRasc > 0 ? multRasc : multSalvo ?? MULT_PADRAO;
+  const multMudou = multSalvo !== null && mult !== multSalvo;
+
+  async function salvarMult() {
+    setSalvandoMult(true);
+    const { error } = await sb.rpc("precificacao_doses_multiplicador_salvar", { p_valor: mult });
+    setSalvandoMult(false);
+    if (error) { setAviso(`Não salvou: ${error.message}`); return; }
+    setAviso("Multiplicador salvo: vale para todas as doses.");
+    setMultSalvo(mult);
+    setRascMult(null);
+  }
   useEffect(() => { carregar(); }, [carregar]);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 3500); return () => clearTimeout(t); }, [aviso]);
 
@@ -62,15 +83,13 @@ export default function PrecificacaoDoses() {
     for (const b of filtradas) { const k = b.categoria || "Sem categoria"; m.set(k, [...(m.get(k) ?? []), b]); }
     return [...m.entries()].sort(([a], [b]) => (a === "Sem categoria" ? 1 : b === "Sem categoria" ? -1 : a.localeCompare(b, "pt-BR")));
   }, [filtradas]);
-  const comPreco = ativas.filter((b) => b.preco_venda);
-  const cmvMedio = comPreco.length ? comPreco.reduce((s, b) => s + (doseDe(b).cmv ?? 0), 0) / comPreco.length : null;
 
   function baixarPlanilha() {
-    const linhas = [["Bebida", "Categoria", "Valor da garrafa", "ml da garrafa", "ml da dose", "Doses cheias", "Custo da dose", "Preço de venda", "CMV %", "Lucro por dose"]];
+    const linhas = [["Bebida", "Categoria", "Valor da garrafa", "ml da garrafa", "ml da dose", "Doses cheias", "Custo da dose", "Multiplicador", "Preço de venda", "CMV %", "Lucro por dose"]];
     for (const b of filtradas) {
-      const d = doseDe(b);
+      const d = doseDe(b, mult);
       const f = (n: number | null) => (n === null ? "" : n.toFixed(2).replace(".", ","));
-      linhas.push([b.nome, b.categoria ?? "", f(b.valor_garrafa), String(b.ml_garrafa), String(b.ml_dose), String(d.dosesInteiras), f(d.custoDose), f(d.preco), f(d.cmv), f(d.lucro)]);
+      linhas.push([b.nome, b.categoria ?? "", f(b.valor_garrafa), String(b.ml_garrafa), String(b.ml_dose), String(d.dosesInteiras), f(d.custoDose), f(mult), f(d.preco), f(d.cmv), f(d.lucro)]);
     }
     const csv = "﻿" + linhas.map((l) => l.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     const a = document.createElement("a");
@@ -81,16 +100,46 @@ export default function PrecificacaoDoses() {
 
   if (erro) return <p className="vazio muted">{/Só os sócios/.test(erro) ? "Só os sócios veem a precificação." : `Não foi possível abrir as doses: ${erro}`}</p>;
 
-  const r = lerForm(sim);
+  const r = lerForm(sim, mult);
 
   return (<>
     <div className="pv-regiao-topo">
-      <p className="muted">Quanto custa cada dose de uma garrafa: o valor da garrafa dividido pelos ml, vezes os ml da dose. Com o preço de venda, aparecem o CMV e o lucro da dose.</p>
+      <p className="muted">Quanto custa cada dose de uma garrafa: o valor da garrafa dividido pelos ml, vezes os ml da dose. O preço de venda é o custo da dose vezes o multiplicador.</p>
       <dl className="pv-numeros">
         <div><dt>Bebidas</dt><dd>{lista ? ativas.length : "–"}</dd></div>
-        {cmvMedio !== null && <div><dt>CMV médio da dose</dt><dd>{num(cmvMedio, 1)}%</dd></div>}
       </dl>
     </div>
+
+    {/* Multiplicador: preço de venda = custo da dose × este número, para todas as doses */}
+    <section className="pv-cartao pd-mult">
+      <div className="pv-cartao-cabeca">
+        <h2>Preço de venda</h2>
+        <p className="muted">Custo da dose × multiplicador. Vale para todas as doses da lista.</p>
+      </div>
+      <div className="pd-mult-linha">
+        <span className="pd-mult-conta">Custo da dose <b>×</b></span>
+        <label className={multMudou ? "pv-campo mexido" : "pv-campo"}>
+          <span>Multiplicador</span>
+          <span className="pv-campo-caixa grande">
+            <input inputMode="decimal" value={rascMult ?? (multSalvo === null ? "" : num(multSalvo))}
+              onChange={(e) => setRascMult(e.target.value)} aria-label="Multiplicador do preço de venda" disabled={multSalvo === null} />
+            <i>×</i>
+          </span>
+        </label>
+        <dl className="pd-stats pd-mult-stats">
+          <div><dt>CMV de cada dose</dt><dd className="pd-destaque">{num(100 / mult, 1)}%</dd></div>
+          <div><dt>Lucro sobre o custo</dt><dd>{num((mult - 1) * 100, 0)}%</dd></div>
+        </dl>
+      </div>
+      {rascMult !== null && (multRasc === null || multRasc <= 0) && <p className="pd-alerta">Digite um número maior que zero (ex.: 4 ou 4,5).</p>}
+      {multMudou && (
+        <div className="pv-param-acoes">
+          <span className="muted">Todas as doses passam a vender a {num(mult)}× o custo (era {num(multSalvo!)}×).</span>
+          <button className="ghost small" onClick={() => setRascMult(null)}>Desfazer</button>
+          <button className="small" onClick={salvarMult} disabled={salvandoMult}>{salvandoMult ? "Salvando…" : "Salvar multiplicador"}</button>
+        </div>
+      )}
+    </section>
 
     {/* Calculadora */}
     <section className="pv-cartao pd-calc">
@@ -101,7 +150,7 @@ export default function PrecificacaoDoses() {
         </div>
         <CamposDose form={sim} mudar={setSim} />
       </div>
-      <Resultado d={r} mlGarrafa={lerNumero(sim.garrafa) ?? 0} mlDose={lerNumero(sim.dose) ?? 0}>
+      <Resultado d={r} mult={mult} mlGarrafa={lerNumero(sim.garrafa) ?? 0} mlDose={lerNumero(sim.dose) ?? 0}>
         <button className="small" onClick={() => setAberta("nova")} disabled={!r.custoDose}>Guardar na lista</button>
       </Resultado>
     </section>
@@ -141,7 +190,7 @@ export default function PrecificacaoDoses() {
                 <tbody key={cat}>
                   <tr className="pd-grupo"><th colSpan={8}>{cat}<span>{bs.length}</span></th></tr>
                   {bs.map((b) => {
-                    const d = doseDe(b);
+                    const d = doseDe(b, mult);
                     return (
                       <tr key={b.id} onClick={() => setAberta(b)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setAberta(b)}>
                         <td><b>{b.nome}</b>{b.observacao && <small>{b.observacao}</small>}</td>
@@ -163,7 +212,7 @@ export default function PrecificacaoDoses() {
     </section>
 
     {aberta && (
-      <GavetaDose bebida={aberta === "nova" ? null : aberta} inicial={aberta === "nova" ? sim : undefined} fechar={() => setAberta(null)}
+      <GavetaDose bebida={aberta === "nova" ? null : aberta} inicial={aberta === "nova" ? sim : undefined} mult={mult} fechar={() => setAberta(null)}
         salvar={async (dados) => {
           const b = await salvar(aberta === "nova" ? null : aberta.id, dados, aberta === "nova" ? "Bebida incluída." : "Bebida salva.");
           if (b) setAberta(dados.arquivar !== undefined ? null : b);
@@ -185,12 +234,6 @@ function CamposDose({ form, mudar }: { form: Form; mudar: (f: Form) => void }) {
       </label>
       <Ml rotulo="Garrafa" valor={form.garrafa} mudar={(v) => set("garrafa", v)} atalhos={ML_GARRAFA} />
       <Ml rotulo="Dose" valor={form.dose} mudar={(v) => set("dose", v)} atalhos={ML_DOSE} />
-      <label className="pv-sim-custo pd-campo-largo">
-        <span>Preço de venda da dose <em className="pd-opcional">opcional</em></span>
-        <span className="pv-campo-caixa"><i className="antes">R$</i>
-          <input inputMode="decimal" value={form.preco} placeholder="para ver o CMV" onChange={(e) => set("preco", e.target.value)} aria-label="Preço de venda da dose" />
-        </span>
-      </label>
     </div>
   );
 }
@@ -211,7 +254,7 @@ function Ml({ rotulo, valor, mudar, atalhos }: { rotulo: string; valor: string; 
   );
 }
 
-function Resultado({ d, mlGarrafa, mlDose, children }: { d: Dose; mlGarrafa: number; mlDose: number; children?: React.ReactNode }) {
+function Resultado({ d, mult, mlGarrafa, mlDose, children }: { d: Dose; mult: number; mlGarrafa: number; mlDose: number; children?: React.ReactNode }) {
   return (
     <div className="pd-resultado">
       <Garrafa doses={d.doses} />
@@ -219,13 +262,17 @@ function Resultado({ d, mlGarrafa, mlDose, children }: { d: Dose; mlGarrafa: num
         <span className="pd-rotulo">Custo da dose</span>
         <strong className="pd-valor">{reais(d.custoDose)}</strong>
         <span className="muted pd-conta">{reais(d.custoMl)} por ml × {num(mlDose, 0)} ml</span>
+        <div className="pd-venda">
+          <span className="pd-rotulo">Preço de venda</span>
+          <strong>{d.preco !== null ? reais(d.preco) : "–"}</strong>
+          <span className="muted pd-conta">{reais(d.custoDose)} × {num(mult)}</span>
+        </div>
         <dl className="pd-stats">
           <div><dt>Doses na garrafa</dt><dd>{d.dosesInteiras}</dd></div>
           <div><dt>Sobra</dt><dd>{num(d.sobraMl, 0)} ml</dd></div>
           {d.preco !== null && <>
             <div><dt>CMV</dt><dd className="pd-destaque">{num(d.cmv ?? 0, 1)}%</dd></div>
             <div><dt>Lucro por dose</dt><dd>{reais(d.lucro ?? 0)}</dd></div>
-            <div><dt>Markup</dt><dd>{num(d.markup ?? 0, 2)}×</dd></div>
             <div><dt>Garrafa vendida</dt><dd>{reais(d.receitaGarrafa ?? 0)}</dd></div>
           </>}
         </dl>
@@ -258,25 +305,25 @@ function Garrafa({ doses }: { doses: number }) {
   );
 }
 
-function GavetaDose({ bebida, inicial, fechar, salvar }: {
-  bebida: Bebida | null; inicial?: Form; fechar: () => void; salvar: (dados: Record<string, unknown>) => Promise<void>;
+function GavetaDose({ bebida, inicial, mult, fechar, salvar }: {
+  bebida: Bebida | null; inicial?: Form; mult: number; fechar: () => void; salvar: (dados: Record<string, unknown>) => Promise<void>;
 }) {
   const [nome, setNome] = useState(bebida?.nome ?? "");
   const [categoria, setCategoria] = useState(bebida?.categoria ?? "");
   const [obs, setObs] = useState(bebida?.observacao ?? "");
   const [form, setForm] = useState<Form>(bebida
-    ? { valor: num(bebida.valor_garrafa), garrafa: String(bebida.ml_garrafa), dose: String(bebida.ml_dose), preco: bebida.preco_venda === null ? "" : num(bebida.preco_venda) }
-    : inicial ?? { valor: "", garrafa: "750", dose: "50", preco: "" });
+    ? { valor: num(bebida.valor_garrafa), garrafa: String(bebida.ml_garrafa), dose: String(bebida.ml_dose) }
+    : inicial ?? { valor: "", garrafa: "750", dose: "50" });
   const [ocupado, setOcupado] = useState(false);
-  const d = lerForm(form);
-  const valor = lerNumero(form.valor), garrafa = lerNumero(form.garrafa), dose = lerNumero(form.dose), preco = lerNumero(form.preco);
-  const valido = !!nome.trim() && valor !== null && valor >= 0 && !!garrafa && garrafa > 0 && !!dose && dose > 0 && (form.preco.trim() === "" || (preco !== null && preco >= 0));
+  const d = lerForm(form, mult);
+  const valor = lerNumero(form.valor), garrafa = lerNumero(form.garrafa), dose = lerNumero(form.dose);
+  const valido = !!nome.trim() && valor !== null && valor >= 0 && !!garrafa && garrafa > 0 && !!dose && dose > 0;
 
   async function ir(dados: Record<string, unknown>) { setOcupado(true); await salvar(dados); setOcupado(false); }
 
   return (
     <Gaveta titulo={bebida ? bebida.nome : "Nova bebida"} fechar={fechar}
-      sub={bebida ? `${bebida.categoria ?? "Sem categoria"} · dose de ${num(bebida.ml_dose, 0)} ml a ${reais(doseDe(bebida).custoDose)}` : "Cadastre a garrafa e a dose"}>
+      sub={bebida ? `${bebida.categoria ?? "Sem categoria"} · dose de ${num(bebida.ml_dose, 0)} ml: custo ${reais(doseDe(bebida, mult).custoDose)}, venda ${reais(doseDe(bebida, mult).preco ?? 0)}` : "Cadastre a garrafa e a dose"}>
       <div className="pv-form">
         <label><span>Bebida</span><input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Tanqueray London Dry 750 ml" /></label>
         <label><span>Categoria</span>
@@ -285,7 +332,7 @@ function GavetaDose({ bebida, inicial, fechar, salvar }: {
         </label>
       </div>
       <CamposDose form={form} mudar={setForm} />
-      <div className="pd-gaveta-res"><Resultado d={d} mlGarrafa={garrafa ?? 0} mlDose={dose ?? 0} /></div>
+      <div className="pd-gaveta-res"><Resultado d={d} mult={mult} mlGarrafa={garrafa ?? 0} mlDose={dose ?? 0} /></div>
       <div className="pv-form"><label><span>Observação</span><textarea rows={2} value={obs} onChange={(e) => setObs(e.target.value)} /></label></div>
       <div className="pv-gaveta-acoes">
         {bebida && (bebida.arquivado_em
@@ -294,7 +341,7 @@ function GavetaDose({ bebida, inicial, fechar, salvar }: {
         <span className="pv-barra-espaco" />
         <button className="ghost small" onClick={fechar}>Fechar</button>
         <button className="small" disabled={ocupado || !valido}
-          onClick={() => ir({ nome, categoria, observacao: obs, valor_garrafa: valor, ml_garrafa: garrafa, ml_dose: dose, preco_venda: form.preco.trim() === "" ? "" : preco })}>
+          onClick={() => ir({ nome, categoria, observacao: obs, valor_garrafa: valor, ml_garrafa: garrafa, ml_dose: dose, preco_venda: "" })}>
           {ocupado ? "Salvando…" : bebida ? "Salvar" : "Incluir"}
         </button>
       </div>

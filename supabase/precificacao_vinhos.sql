@@ -287,3 +287,42 @@ as $$
       or exists (select 1 from public.operacao_pessoas where user_id = p_user and ativo and precificacao)
 $$;
 -- ligado para o Maicon: update operacao_pessoas set precificacao = true where user_id = <id do login maicon>;
+
+-- 12/12/2026 · Doses: preço de venda = custo da dose × multiplicador (um só para todas as doses, editável na tela;
+-- pedido do dono). O campo preco_venda de cada dose fica sem uso. Começa em 4×.
+create table if not exists public.precificacao_ajustes (
+  chave text primary key,
+  valor numeric not null,
+  atualizado_em timestamptz not null default now(),
+  atualizado_por uuid
+);
+alter table public.precificacao_ajustes enable row level security;
+create policy "precificacao le" on public.precificacao_ajustes for select to authenticated using (public.precificacao_pode(auth.uid()));
+insert into public.precificacao_ajustes (chave, valor) values ('doses_multiplicador', 4) on conflict do nothing;
+
+create or replace function public.precificacao_doses_dados()
+ returns jsonb language plpgsql stable security definer set search_path to 'public'
+as $$
+begin
+  if not public.precificacao_pode(auth.uid()) then raise exception 'Só os sócios veem a precificação.'; end if;
+  return jsonb_build_object(
+    'doses', coalesce((select jsonb_agg(to_jsonb(d) order by lower(d.nome)) from public.precificacao_doses d), '[]'::jsonb),
+    'multiplicador', (select valor from public.precificacao_ajustes where chave = 'doses_multiplicador'));
+end $$;
+
+create or replace function public.precificacao_doses_multiplicador_salvar(p_valor numeric)
+ returns numeric language plpgsql security definer set search_path to 'public'
+as $$
+declare v_antes numeric;
+begin
+  if not public.precificacao_pode(auth.uid()) then raise exception 'Só os sócios mudam a precificação.'; end if;
+  if p_valor is null or p_valor <= 0 or p_valor > 100 then raise exception 'O multiplicador tem de ser maior que zero.'; end if;
+  select valor into v_antes from public.precificacao_ajustes where chave = 'doses_multiplicador';
+  insert into public.precificacao_ajustes (chave, valor, atualizado_em, atualizado_por) values ('doses_multiplicador', p_valor, now(), auth.uid())
+    on conflict (chave) do update set valor = excluded.valor, atualizado_em = now(), atualizado_por = auth.uid();
+  insert into public.precificacao_historico (tabela, registro, antes, depois, por)
+    values ('precificacao_ajustes', 'doses_multiplicador', jsonb_build_object('valor', v_antes), jsonb_build_object('valor', p_valor), auth.uid());
+  return p_valor;
+end $$;
+revoke all on function public.precificacao_doses_multiplicador_salvar(numeric) from public, anon;
+grant execute on function public.precificacao_doses_multiplicador_salvar(numeric) to authenticated;

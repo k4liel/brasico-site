@@ -7138,6 +7138,16 @@ a.pv-indice-cartao:hover { border-color: var(--gold); transform: translateY(-2px
 .pd-stats dd.pd-destaque { color: var(--gold); }
 .pd-alerta { margin: 10px 0 0; font-size: 12.5px; color: #b4532a; }
 .pd-acoes { margin-top: 16px; display: flex; justify-content: flex-end; }
+/* Preço de venda das doses: custo da dose × multiplicador (um só para todas) */
+.pd-mult { margin-bottom: 20px; }
+.pd-mult-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 22px; }
+.pd-mult-conta { font-size: 14px; color: var(--muted); padding-bottom: 12px; }
+.pd-mult-conta b { margin-left: 4px; font-size: 18px; color: var(--strong); }
+.pd-mult .pv-campo { width: 150px; }
+.pd-mult-stats { flex: 1 1 260px; margin: 0; padding: 0 0 4px 22px; border-top: 0; border-left: 1px solid var(--border); }
+.pd-venda { display: flex; flex-direction: column; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.pd-venda strong { font-family: var(--font-serif), Georgia, serif; font-size: 32px; line-height: 1.1; font-weight: 600; color: var(--gold);
+  font-variant-numeric: tabular-nums; margin: 3px 0 2px; }
 .pd-tabela tr.pd-grupo th { position: static; padding: 14px 16px 6px; border-top: 1px solid var(--border); background: transparent;
   font-family: var(--font-serif), Georgia, serif; font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--strong); cursor: default; }
 .pd-tabela tbody:first-of-type tr.pd-grupo th { border-top: 0; }
@@ -7159,6 +7169,8 @@ a.pv-indice-cartao:hover { border-color: var(--gold); transform: translateY(-2px
   .pd-resultado { padding: 16px; gap: 14px; }
   .pd-garrafa { flex-basis: 54px; width: 54px; }
   .pd-valor { font-size: 34px; }
+  .pd-mult-stats { padding-left: 0; border-left: 0; }
+  .pd-venda strong { font-size: 26px; }
   .pd-tabela th:nth-child(2), .pd-tabela td:nth-child(2), .pd-tabela th:nth-child(4), .pd-tabela td:nth-child(4), .pd-tabela th:nth-child(8), .pd-tabela td:nth-child(8) { display: none; }
   .pv-numeros { width: 100%; }
   .pv-numeros div { flex: 1; padding: 8px 12px; }

@@ -15,8 +15,9 @@ test("garrafa de R$ 150 com 750 ml em doses de 50 ml", () => {
   assert.equal(d.cmv, null);
 });
 
-test("com preço de venda: CMV, lucro, markup e receita da garrafa", () => {
-  const d = calcularDose(150, 750, 50, 40);
+test("preço de venda = custo da dose × multiplicador: CMV, lucro e receita da garrafa", () => {
+  const d = calcularDose(150, 750, 50, 4);
+  perto(d.preco, 40);
   perto(d.cmv, 25);
   perto(d.lucro, 30);
   perto(d.markup, 4);
