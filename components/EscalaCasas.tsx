@@ -17,6 +17,15 @@ const prioridade = (local: string) => { const i = PRIORIDADE.indexOf(casaDoLocal
 export const ordenarCasas = <T extends { local: string }>(lista: T[]) =>
   lista.slice().sort((a, b) => prioridade(a.local) - prioridade(b.local) || a.local.localeCompare(b.local, "pt-BR"));
 
+// Nome curto na aba (12/12/2026, pedido do dono): os três Cicchetti viram PC (Pipa Centro), PN (Ponta Negra) e
+// JP (João Pessoa). Só a aba muda: o nome completo fica ao passar o mouse e no resto da escala (PDF, grade).
+const CURTO: Record<string, string> = {
+  "cicchetti-centro": "Cicchetti PC",
+  "cicchetti-ponta-negra": "Cicchetti PN",
+  "cicchetti-joao-pessoa": "Cicchetti JP",
+};
+const nomeDaAba = (local: string) => CURTO[casaDoLocal(local)] ?? local;
+
 export function casaGuardada(locais: string[]): string {
   let salva: string | null = null;
   try { salva = localStorage.getItem(CHAVE); } catch {}
@@ -35,8 +44,9 @@ export default function AbasCasas({ casas, valor, onMudar, total }: {
     <div className="ep-abas-locais" role="tablist" aria-label="Casa">
       {casas.map((c) => (
         <button key={c.local} role="tab" aria-selected={valor === c.local} className={valor === c.local ? "on" : ""}
-          onClick={() => { guardarCasa(c.local); onMudar(c.local); }} title={c.dica}>
-          {c.local} <span>{c.pessoas}</span>
+          onClick={() => { guardarCasa(c.local); onMudar(c.local); }}
+          title={[nomeDaAba(c.local) !== c.local ? c.local : "", c.dica ?? ""].filter(Boolean).join(" · ") || undefined}>
+          {nomeDaAba(c.local)} <span>{c.pessoas}</span>
         </button>
       ))}
       <button role="tab" aria-selected={valor === TODAS} className={`ep-aba-todas${valor === TODAS ? " on" : ""}`}
