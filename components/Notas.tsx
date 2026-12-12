@@ -257,7 +257,7 @@ function ListaNotas({ empresas, podeConferir, modoFixo }: { empresas: Empresa[];
     q = q.gte("emissao", ini).lt("emissao", fim);
     if (empresa) q = q.eq("empresa_cnpj", empresa);
     if (situacao === "completa") q = q.eq("completa", true).eq("origem", "sefaz");
-    if (situacao === "resumo") q = q.eq("completa", false).eq("origem", "sefaz");
+    if (situacao === "resumo") q = q.eq("completa", false).in("origem", ["sefaz", "uvt"]);
     if (situacao === "cancelada") q = q.eq("situacao", "cancelada");
     if (situacao === "avulsa") q = q.eq("origem", "avulsa");
     if (termo) {
@@ -361,7 +361,7 @@ function ListaNotas({ empresas, podeConferir, modoFixo }: { empresas: Empresa[];
                 const k = `${g.mes}|${e.cnpj}`;
                 const grupoAberto = abertos[k] ?? !!(termo || empresa);
                 const completas = e.notas.filter((n) => n.origem === "sefaz" && n.completa && n.situacao !== "cancelada").length;
-                const resumos = e.notas.filter((n) => n.origem === "sefaz" && !n.completa).length;
+                const resumos = e.notas.filter((n) => (n.origem === "sefaz" || n.origem === "uvt") && !n.completa).length;
                 return (
                   <div key={e.cnpj} className={grupoAberto ? "nf-grupo aberto" : "nf-grupo"}>
                     <button className="nf-grupo-cabeca" onClick={() => setAbertos((x) => ({ ...x, [k]: !grupoAberto }))} aria-expanded={grupoAberto}>
@@ -522,6 +522,9 @@ function NotaAberta({ nota, empresa, onFechar }: { nota: Nota; empresa?: string;
         </header>
 
         <div className="nf-painel-corpo">
+          {nota.origem === "uvt" && (
+            <p className="es-aviso">Nota antiga lida da UVT da SEFAZ-RN (a SEFAZ nacional só entrega notas dos últimos 90 dias). Por enquanto só o resumo: os itens e o PDF vêm quando o XML for baixado na UVT com login por e-CPF.</p>
+          )}
           {nota.origem === "sefaz" && !nota.completa && (
             <p className="es-aviso">{nota.emissao && Date.now() - new Date(nota.emissao).getTime() > 10 * 86400000
               ? "Só o resumo desta nota chegou da SEFAZ, e já passou o prazo de 10 dias da ciência da operação: a SEFAZ não libera mais os itens para o Brasico. Para ter os itens, peça o XML ao fornecedor."
