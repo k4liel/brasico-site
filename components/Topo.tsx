@@ -9,6 +9,8 @@ const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "produc
 // e as Skills contábeis (25/11/2026); Certificados digitais entrou aqui em 27/11/2026 (pedido do dono)
 const FISCAL = ["receita", "notas", "skills", "certificados"];
 const RH = ["esocial", "escala"];
+// Precificação (12/12/2026, pedido do dono): hoje só os vinhos do RN; só os admins (sem linha em usuario_areas)
+const PRECIFICACAO = ["precificacao"];
 // Hotéis e restaurantes (22/11/2026, pedido do dono): uma página por hotel (/hoteis/<id>, tabela hoteis).
 // Os cardápios saíram daqui em 25/11/2026: página Menus (/cardapios, lib/restaurantes.ts), com todas as casas.
 const HOTEIS = [
@@ -16,7 +18,7 @@ const HOTEIS = [
   { id: "sempre-vivo", nome: "Sempre Vivo", icone: <path d="M12 21c0-6 0-9 5-13-6 0-9 3-9 7M12 21c0-4-1-6-5-8 3-.5 5 1 5 3" /> },
 ];
 
-export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" }) {
+export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" }) {
   const [tema, setTema] = useState<"light" | "dark">("dark");
   useEffect(() => {
     setTema(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -61,6 +63,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
   const [opAberta, setOpAberta] = useState(OPERACAO.includes(ativo ?? ""));
   const [fiscalAberta, setFiscalAberta] = useState(FISCAL.includes(ativo ?? ""));
   const [rhAberta, setRhAberta] = useState(RH.includes(ativo ?? ""));
+  const [precAberta, setPrecAberta] = useState(PRECIFICACAO.includes(ativo ?? ""));
   const [hotAberta, setHotAberta] = useState(/^(op)?hotel:/.test(ativo ?? ""));
   // cada hotel abre e fecha (Gestão e Operação dentro); começa aberto o da página atual
   const hotelAtual = (ativo ?? "").replace(/^(op)?hotel:/, "").split("/")[0];
@@ -181,6 +184,14 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
             </div></div>
           </>)}
 
+          {/* Precificação: como chegamos aos preços de venda (12/12/2026); só os admins, como as Skills contábeis */}
+          {areas === null && (<>
+            <Pasta id="menu-precificacao" on={PRECIFICACAO.includes(ativo ?? "")} aberta={precAberta} alternar={() => setPrecAberta((o) => !o)} vis={aberto} icone={I.precificacao}>Precificação</Pasta>
+            <div id="menu-precificacao" className={precAberta ? "menu-sub aberto" : "menu-sub"}><div>
+              <Item href="/precificacao/vinhos" on={ativo === "precificacao"} vis={aberto && precAberta} icone={I.vinho}>Vinhos · RN</Item>
+            </div></div>
+          </>)}
+
           {ve("integracoes") && <Item href="/integracoes" on={ativo === "integracoes"} vis={aberto} icone={I.integracoes}>Integrações</Item>}
           {/* Usuários e o Claude de cada um numa página só (15/11/2026) */}
           {(ve("usuarios") || ve("conectar")) && <Item href="/usuarios" on={ativo === "usuarios" || ativo === "conectar"} vis={aberto} icone={I.usuarios}>Usuários</Item>}
@@ -236,6 +247,8 @@ const I = {
   cardapios: <><path d="M6 3h10a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V5a2 2 0 0 1 2-2Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   tela: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 9h16" /></>,
   precos: <path d="M3 17l5-5 4 4 8-8M15 8h5v5" />,
+  precificacao: <><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9Z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
+  vinho: <><path d="M8 3h8l-.5 6a3.5 3.5 0 0 1-7 0Z" /><path d="M12 12.5V20M8.5 21h7" /></>,
   gestao: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
   ophoteis: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path d="M17.5 14v7M14 17.5h7" /></>,
   operacao: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 4v5M16 4v5" /></>,
