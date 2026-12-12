@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import Gaveta from "./Gaveta";
 import PrecificacaoDoses from "./PrecificacaoDoses";
-import { conta, custoDoOrcamento, fatorNota, lerNumero, multiplicador, PADRAO, PADRAO_PB, pct, reais, type Conta, type Parametros, type Regiao } from "@/lib/precificacao/vinho";
+import { conta, custoDoOrcamento, lerNumero, multiplicador, PADRAO, PADRAO_PB, pct, reais, type Conta, type Parametros, type Regiao } from "@/lib/precificacao/vinho";
 
 type Vinho = {
   id: string; nome: string; fornecedor: string | null; custo: number; nota_descricao: string | null; nota_emitente: string | null;
@@ -35,13 +35,9 @@ const REGIOES: Record<Regiao, { nome: string; casas: string; texto: string; camp
   },
   pb: {
     nome: "PB", casas: "João Pessoa",
-    texto: "João Pessoa. A mesma planilha do RN, adaptada: o vinho vem com ICMS-ST (já pago na compra) e não paga ICMS na venda.",
+    texto: "João Pessoa. A mesma conta do RN, partindo do preço da garrafa na nota: ele já traz o IPI e o ICMS-ST, então não se soma ICMS.",
     padrao: PADRAO_PB, nota: "com IPI e ST",
     campos: [
-      { chave: "ipi", nome: "IPI", como: "sobre o custo" },
-      { chave: "mva", nome: "MVA da ST", como: "base = (custo + IPI) × (1 + MVA)" },
-      { chave: "icms_st", nome: "Alíquota da ST", como: "25% + 2% FUNCEP" },
-      { chave: "icms_compra", nome: "ICMS interestadual", como: "sai da ST" },
       { chave: "imp_federal", nome: "Imp. federal", como: "sobre o custo" },
       { chave: "margem", nome: "Margem", como: "sobre o val" },
     ],
@@ -189,13 +185,13 @@ function Painel({ regiao }: { regiao: Regiao }) {
 
   function baixarPlanilha() {
     const cab = regiao === "pb"
-      ? ["Vinho", "Fornecedor", "Custo", "IPI", "Base da ST", "ICMS-ST", "Custo net (nota)", "ICMS da venda", "Imp. federal", "Val", "Margem", "Preço de venda"]
+      ? ["Vinho", "Fornecedor", "Preço na nota", "ICMS da venda", "Imp. federal", "Val", "Margem", "Preço de venda"]
       : ["Vinho", "Fornecedor", "Custo", "IPI", "ICMS da compra", "Custo net", "ICMS", "Imp. federal", "Val", "Margem", "Preço de venda"];
     const linhas = [cab];
     for (const v of filtrados) {
       const c = calc(v.custo);
       const nums = regiao === "pb"
-        ? [c.custo, c.ipi, c.baseSt, c.st, c.custoNet, c.icms, c.impFederal, c.val, c.margem, c.preco]
+        ? [c.custoNet, c.icms, c.impFederal, c.val, c.margem, c.preco]
         : [c.custo, c.ipi, c.icmsCompra, c.custoNet, c.icms, c.impFederal, c.val, c.margem, c.preco];
       linhas.push([v.nome, v.fornecedor ?? "", ...nums.map((n) => n.toFixed(2).replace(".", ","))]);
     }
@@ -219,7 +215,6 @@ function Painel({ regiao }: { regiao: Regiao }) {
       <dl className="pv-numeros">
         <div><dt>Vinhos</dt><dd>{ativos.length}</dd></div>
         <div><dt>Preço de venda</dt><dd>{num(multiplicador(efetivo, regiao))}× <small>o custo</small></dd></div>
-        {regiao === "pb" && <div><dt>A nota cobra</dt><dd>{num(fatorNota(efetivo, regiao))}× <small>o custo</small></dd></div>}
         {comCustoNovo > 0 && <div className="pv-alerta"><dt>Custo novo na nota</dt><dd>{comCustoNovo}</dd></div>}
       </dl>
     </div>
@@ -246,8 +241,8 @@ function Painel({ regiao }: { regiao: Regiao }) {
         </div>
         {regiao === "pb" && (
           <p className="pv-explica muted">
-            Na Paraíba o fornecedor cobra o ICMS da venda na própria nota (substituição tributária). A casa não tem crédito
-            nem paga ICMS ao vender. MVA de 65,17% e 27% conferidos com o orçamento de 08/12/2026.
+            Na Paraíba o vinho vem com ICMS-ST: o fornecedor já cobra na nota o IPI e o ICMS da venda (MVA 65,17%,
+            25% + 2% FUNCEP). Por isso a conta parte do preço da nota e não soma ICMS.
           </p>
         )}
         {mudou && (
@@ -263,7 +258,7 @@ function Painel({ regiao }: { regiao: Regiao }) {
       <section className="pv-cartao">
         <div className="pv-cartao-cabeca">
           <h2>Simulador</h2>
-          <p className="muted">Digite o custo da garrafa (ou o preço do orçamento) e veja a conta.</p>
+          <p className="muted">{regiao === "pb" ? "Digite o preço da garrafa na nota e veja a conta." : "Digite o custo da garrafa (ou o preço do orçamento) e veja a conta."}</p>
         </div>
         <CamposCusto regiao={regiao} param={efetivo} valor={simCusto} mudar={setSimCusto} />
         <ContaTabela conta={sim} />
@@ -292,7 +287,7 @@ function Painel({ regiao }: { regiao: Regiao }) {
             : busca ? <p className="muted">Nenhum vinho com “{busca}”.</p>
             : (<>
               <p><b>Nenhum vinho na lista ainda.</b></p>
-              <p className="muted">{regiao === "rn" ? "Traga os vinhos das notas de compra (com o último custo de cada um) ou cadastre à mão." : "Cadastre os vinhos com o preço do orçamento: a página tira o IPI e a ST e chega ao custo."}</p>
+              <p className="muted">{regiao === "rn" ? "Traga os vinhos das notas de compra (com o último custo de cada um) ou cadastre à mão." : "Cadastre os vinhos com o preço da garrafa na nota."}</p>
               <div>
                 {regiao === "rn" && <><button className="small" onClick={() => setTrazer(true)}>Trazer das notas de compra</button>{" "}</>}
                 <button className={regiao === "rn" ? "ghost small" : "small"} onClick={() => setAberto("novo")}>+ Novo vinho</button>
@@ -304,8 +299,8 @@ function Painel({ regiao }: { regiao: Regiao }) {
           <table className="pv-tabela">
             <thead>
               <tr>
-                <th>Vinho</th><th className="n">Custo</th>
-                {regiao === "pb" ? <><th className="n">ST</th><th className="n">Nota (c/ IPI e ST)</th></> : <><th className="n">Custo net</th><th className="n">ICMS + federal</th></>}
+                <th>Vinho</th><th className="n">{regiao === "pb" ? "Preço na nota" : "Custo"}</th>
+                {regiao === "pb" ? <><th className="n">Imp. federal</th><th className="n">Val</th></> : <><th className="n">Custo net</th><th className="n">ICMS + federal</th></>}
                 <th className="n">Margem</th><th className="n">Preço de venda</th>
               </tr>
             </thead>
@@ -322,7 +317,7 @@ function Painel({ regiao }: { regiao: Regiao }) {
                     </td>
                     <td className="n">{reais(c.custo)}</td>
                     {regiao === "pb"
-                      ? <><td className="n">{reais(c.st)}</td><td className="n">{reais(c.custoNet)}</td></>
+                      ? <><td className="n">{reais(c.impFederal)}</td><td className="n">{reais(c.val)}</td></>
                       : <><td className="n">{reais(c.custoNet)}</td><td className="n">{reais(c.icms + c.impFederal)}</td></>}
                     <td className="n">{reais(c.margem)}</td>
                     <td className="n pv-preco">{reais(c.preco)}</td>
@@ -359,7 +354,18 @@ function CamposCusto({ regiao, param, valor, mudar }: { regiao: Regiao; param: P
   const custo = lerNumero(valor);
   const [nota, setNota] = useState<string | null>(null);
   const notaMostrada = nota ?? (custo !== null ? num(Math.round(conta(regiao, custo, param).custoNet * 100) / 100) : "");
-  const rotuloNota = regiao === "pb" ? "Preço no orçamento (com IPI e ST)" : "Preço no orçamento (com IPI)";
+  if (regiao === "pb") return (
+    <div className="pv-custos">
+      <label className="pv-sim-custo">
+        <span>Preço da garrafa na nota</span>
+        <span className="pv-campo-caixa grande"><i className="antes">R$</i>
+          <input inputMode="decimal" value={valor} onChange={(e) => mudar(e.target.value)} aria-label="Preço da garrafa na nota" />
+        </span>
+        <small className="muted">o valor que se paga por garrafa, já com IPI e ICMS-ST</small>
+      </label>
+    </div>
+  );
+  const rotuloNota = "Preço no orçamento (com IPI)";
   return (
     <div className="pv-custos">
       <label className="pv-sim-custo">

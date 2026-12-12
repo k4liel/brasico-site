@@ -269,3 +269,8 @@ revoke all on function public.precificacao_doses_dados() from public, anon;
 revoke all on function public.precificacao_dose_salvar(uuid, jsonb) from public, anon;
 grant execute on function public.precificacao_doses_dados() to authenticated;
 grant execute on function public.precificacao_dose_salvar(uuid, jsonb) to authenticated;
+
+-- PB simplificada (12/12/2026, pedido do dono: "um único local onde coloco o preço, mais prático"): o custo dos vinhos da PB
+-- passa a ser o preço da garrafa na nota (já com IPI e ICMS-ST) e a conta usa só imp. federal e margem (ICMS da venda = 0).
+-- Os 13 vinhos do orçamento de 08/12/2026 foram atualizados para o preço da nota (com histórico).
+update public.precificacao_vinhos_parametros set ipi = 0, icms_compra = 0, icms = 0, mva = null, icms_st = null where regiao = 'pb';

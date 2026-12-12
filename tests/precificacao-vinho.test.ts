@@ -39,25 +39,21 @@ test("lê números com vírgula ou ponto", () => {
   assert.equal(lerNumero("abc"), null);
 });
 
-test("PB: a ST da conta bate com o orçamento de João Pessoa (08/12/2026)", () => {
-  // Agustinos Chardonnay: R$ 40,35 sem impostos em Natal → R$ 60,42 em João Pessoa (com IPI e ST)
-  const a = calcularPB(40.35, PADRAO_PB);
-  perto(a.ipi, 2.6228);
-  perto(a.custoNet, 60.5206);
-  assert.ok(Math.abs(a.custoNet - 60.42) < 0.15); // o orçamento arredonda o preço sem impostos
-  // Vinha do Conde: o orçamento cobra R$ 79,66 por garrafa
-  const custo = custoDoOrcamento(79.66, PADRAO_PB, "pb");
-  perto(custo, 53.1103);
-  const v = calcularPB(custo, PADRAO_PB);
+test("PB: parte do preço da nota (com IPI e ST) e não soma ICMS", () => {
+  // Vinha do Conde: R$ 79,66 por garrafa no orçamento de João Pessoa
+  const v = calcularPB(79.66, PADRAO_PB);
   perto(v.custoNet, 79.66);
-  perto(v.st, 23.10);
   perto(v.icms, 0);
-  perto(v.preco, 221.31);
+  perto(v.impFederal, 5.4965);
+  perto(v.val, 85.1565);
+  perto(v.margem, 59.6096);
+  perto(v.preco, 224.4261);
+  perto(multiplicador(PADRAO_PB, "pb"), 2.8173);
 });
 
-test("PB: o preço é sempre custo × multiplicador, e a nota é custo × fator", () => {
-  perto(calcularPB(50, PADRAO_PB).preco, 50 * multiplicador(PADRAO_PB, "pb"));
-  perto(fatorNota(PADRAO_PB, "pb"), 1.49989);
+test("o preço do orçamento volta ao custo", () => {
+  perto(fatorNota(PADRAO_PB, "pb"), 1);
+  perto(custoDoOrcamento(79.66, PADRAO_PB, "pb"), 79.66);
   perto(fatorNota(PADRAO, "rn"), 1.065);
   perto(custoDoOrcamento(48.02, PADRAO, "rn"), 45.0892);
 });
