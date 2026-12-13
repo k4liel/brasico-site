@@ -10,7 +10,8 @@ import Gaveta from "./Gaveta";
 // atenção, montado em components/Receita.tsx) —, depois `pagos` (o pago à Receita mês a mês) ao lado da idade da dívida
 // e, no fim, quem deve a quem (uma barra por empresa, dividida por órgão). Tudo abre o detalhe de cada lançamento.
 // Junta o levantamento guardado em fiscal_dividas com o relatório de situação fiscal de hoje. Na aba de um CNPJ
-// (umCnpj) fica só o total, o dinheiro de terceiros, os maiores tributos e a idade. CSS em app/receita/fiscal.css (dv2-*).
+// (umCnpj, 13/12/2026: "tem que seguir o mesmo estilo") é o mesmo painel, sem "quem deve a quem"; `meio` entra entre
+// os três cartões e os gráficos (a situação em cada órgão e os próximos vencimentos). CSS em app/receita/fiscal.css (dv2-*).
 
 export type Divida = {
   id: string; cnpj: string; orgao: string; categoria: string; detalhe: string; competencia: string | null; vencimento: string | null;
@@ -69,9 +70,9 @@ export function DicaGrafico({ active, payload, label, titulo }: { active?: boole
 // rotulo: "Total devido pelo grupo" (aba Grupo) ou "Total devido por este CNPJ" (aba de uma empresa, umCnpj).
 // irPara: clicar no nome da empresa em "Quem deve a quem" leva à aba daquele CNPJ.
 // kpis, atencao e pagos: cartões que a página monta com o que só ela sabe (Receita, certidões, pagamentos).
-export default function PainelDividas({ dividas, empresas, rotulo = "Total devido pelo grupo", umCnpj = false, irPara, kpis, atencao, pagos }: {
+export default function PainelDividas({ dividas, empresas, rotulo = "Total devido pelo grupo", umCnpj = false, irPara, kpis, atencao, pagos, meio }: {
   dividas: Divida[]; empresas: Empresa[]; rotulo?: string; umCnpj?: boolean; irPara?: (cnpj: string) => void;
-  kpis?: ReactNode; atencao?: ReactNode; pagos?: ReactNode;
+  kpis?: ReactNode; atencao?: ReactNode; pagos?: ReactNode; meio?: ReactNode;
 }) {
   const [filtro, setFiltro] = useState<Filtro | null>(null);
   const [dica, setDica] = useState<Dica>(null);
@@ -142,7 +143,7 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
             onMouseMove={(ev) => mostrar(ev, s.nome, [reais(s.v), `${pct(s.v, total)} do total`, s.explica])} onMouseLeave={() => setDica(null)} aria-label={`${s.nome}: ${reais(s.v)}`} />
         ))}
       </div>
-      <p className="dv2-pe"><b className="dv2-ruim">{compacto(emAtraso)}</b> já em atraso · {pct(emAtraso, total)} do total</p>
+      <p className="dv2-pe">{total ? <><b className="dv2-ruim">{compacto(emAtraso)}</b> já em atraso · {pct(emAtraso, total)} do total</> : "nada devido nos órgãos lidos"}</p>
       <div className="dv2-situacoes">
         {porSituacao.map((s) => (
           <button key={s.id} onClick={() => abrir({ situacao: s.id })} disabled={!s.v} title={s.explica}>
@@ -161,10 +162,10 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
     </button>
   );
 
-  const cartaoOrgaos = !umCnpj && (
+  const cartaoOrgaos = (
     <div className="dv2-card">
       <div className="dv2-card-topo"><h3>Por órgão</h3><span>clique para ver os lançamentos</span></div>
-      <div className="dv2-orgaos">
+      {total === 0 && dividas.length === 0 ? <p className="dv2-vazio">✓ Nenhuma dívida registrada{umCnpj ? " neste CNPJ" : ""}.</p> : <div className="dv2-orgaos">
         <div className="dv2-rosca">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
@@ -194,13 +195,14 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
             </li>
           ))}
         </ul>
-      </div>
+      </div>}
     </div>
   );
 
   const cartaoRanking = (
     <div className="dv2-card">
       <div className="dv2-card-topo"><h3>Onde está a dívida</h3><span>os maiores tributos</span></div>
+      {ranking.length === 0 && <p className="dv2-vazio">{dividas.length ? "Os lançamentos não têm valor no relatório (negociados ou sem valor informado)." : "✓ Nada a pagar."}</p>}
       <ol className="dv2-ranking">
         {principais.map((x) => (
           <li key={x.orgao + x.categoria}>
@@ -223,7 +225,7 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
   const cartaoIdade = (
     <div className="dv2-card">
       <div className="dv2-card-topo"><h3>Idade da dívida</h3><span>por ano da competência · quanto mais antiga, mais multa e juros</span></div>
-      <div className="dv2-grafico">
+      {anos.length === 0 ? <p className="dv2-vazio">✓ Nenhuma dívida com valor.</p> : <div className="dv2-grafico">
         <ResponsiveContainer width="100%" height={230}>
           <BarChart data={anos} margin={{ top: 22, right: 4, left: 0, bottom: 0 }}>
             <XAxis dataKey="ano" tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11.5 }} />
@@ -237,7 +239,7 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
             </Bar>
           </BarChart>
         </ResponsiveContainer>
-      </div>
+      </div>}
       {semValor.length > 0 && <p className="dv2-nota">{semValor.length === 1 ? "1 lançamento não tem" : `${semValor.length} lançamentos não têm`} valor no relatório (dívida ativa negociada na PGFN, parcelas do Simples sem valor) e aparece{semValor.length === 1 ? "" : "m"} só no detalhe.</p>}
     </div>
   );
@@ -278,13 +280,10 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
     <section className={`dv dv2${umCnpj ? " um" : ""}`} aria-label="Dívidas e impostos" onMouseLeave={() => setDica(null)}>
       <div className="dv2-kpis">{heroi}{terceiros}{kpis}</div>
 
-      {umCnpj ? (
-        <div className="dv2-duas">{cartaoRanking}{cartaoIdade}</div>
-      ) : (<>
-        <div className="dv2-tres">{cartaoOrgaos}{cartaoRanking}{atencao}</div>
-        <div className="dv2-duas larga">{pagos}{cartaoIdade}</div>
-        {cartaoQuem}
-      </>)}
+      <div className="dv2-tres">{cartaoOrgaos}{cartaoRanking}{atencao}</div>
+      {meio}
+      <div className={pagos ? "dv2-duas larga" : "dv2-duas"}>{pagos}{cartaoIdade}</div>
+      {cartaoQuem}
 
       <p className="dv2-origem">
         {vivos.length > 0 && <>Receita lida hoje para {vivos.join(" e ")}. </>}

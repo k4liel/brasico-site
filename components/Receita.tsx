@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { lerSitfis, type Sitfis } from "@/lib/receita/sitfis";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import Topo from "./Topo";
 import Gaveta from "./Gaveta";
 import PainelDividas, { type Divida, ORGAOS, SITUACOES, DicaGrafico } from "./PainelDividas";
@@ -794,112 +794,173 @@ function FocoEmpresa({ e, l, ligada, dividas, alertas, empresas, abrir, resposta
 }) {
   const hoje = hojeSP();
   const matriz = e.cnpj.slice(8, 12) === "0001";
-  const total = dividas.reduce((s, d) => s + (d.total ?? 0), 0);
   const filial = !matriz ? empresas.find((x) => x.raiz === e.raiz && x.cnpj.slice(8, 12) === "0001") : null;
   const certidao = l?.sit?.certidao ?? null;
   const vencimentos = dividas.filter((d) => d.situacao === "a_vencer" && d.vencimento).sort((a, b) => (a.vencimento ?? "").localeCompare(b.vencimento ?? "")).slice(0, 6);
   const regime = e.simples ? "Simples Nacional" : e.regime ? e.regime.charAt(0) + e.regime.slice(1).toLowerCase() : null;
+  const temReceita = matriz && ligada && !!l;
+  const sem = (v: number) => reaisCurto(v).replace(/^R\$\s?/, "");
+
+  // Apurado (MIT) × pago nos 13 últimos meses, desta raiz
+  const meses: string[] = [];
+  for (let i = 12; i >= 0; i--) meses.push(new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1 - i, 1)).toISOString().slice(0, 7));
+  const mitMes = new Map<string, number>();
+  for (const a of l?.mit ?? []) mitMes.set(`${a.periodo.slice(0, 4)}-${a.periodo.slice(4, 6)}`, a.valor);
+  const temMit = (l?.mit.length ?? 0) > 0;
+  const serie = meses.map((m) => ({
+    rotulo: rotuloMes(m),
+    apurado: mitMes.get(m) ?? 0,
+    pago: (l?.pagamentos ?? []).filter((p) => (p.data_arrecadacao ?? "").startsWith(m)).reduce((s, p) => s + Number(p.valor_total ?? 0), 0),
+  }));
+  const totPago = serie.reduce((s, x) => s + x.pago, 0), totApurado = serie.reduce((s, x) => s + x.apurado, 0);
+  const dctfOk = l?.dctf.filter((d) => d.entregue).length ?? 0;
+
+  const kpis = temReceita && l ? (<>
+    <div className="dv2-card dv2-kpi">
+      <span className="dv2-kpi-rotulo">Pago à Receita em 12 meses</span>
+      <span className="dv2-kpi-valor"><small>R$</small>{sem(l.pago12m)}</span>
+      <Faisca valores={serie.map((x) => x.pago)} />
+    </div>
+    <button className="dv2-card dv2-kpi" onClick={() => abrir(e.cnpj, "debitos")}>
+      <span className="dv2-kpi-rotulo">Parcelas em atraso</span>
+      <span className="dv2-kpi-valor">{l.sit ? l.parcelasAtraso : "—"}</span>
+      <span className="dv2-kpi-pe">{l.parcelasAtraso >= 3 ? <span className="dv2-tag erro">risco de rescisão</span> : l.parcelasAtraso ? <span className="dv2-tag atencao">3 rescindem o parcelamento</span> : "parcelamentos em dia"}</span>
+    </button>
+    <button className="dv2-card dv2-kpi" onClick={() => abrir(e.cnpj, "mensagens")}>
+      <span className="dv2-kpi-rotulo">Caixa postal do e-CAC</span>
+      <span className="dv2-kpi-valor">{l.naoLidas.length} <small>sem ler</small></span>
+      <span className="dv2-kpi-pe">{l.naoLidas.length ? <span className="dv2-tag atencao">ler antes da ciência automática</span> : `${plural(l.mensagens.length, "mensagem", "mensagens")} lidas`}</span>
+    </button>
+    <button className="dv2-card dv2-kpi" onClick={() => abrir(e.cnpj, "declaracoes")}>
+      <span className="dv2-kpi-rotulo">DCTFWeb entregues</span>
+      <span className="dv2-kpi-valor">{l.dctf.length ? <>{dctfOk} <small>de {l.dctf.length} meses</small></> : "—"}</span>
+      <span className="dv2-kpi-pe">{l.dctf.length && dctfOk < l.dctf.length ? <span className="dv2-tag atencao">{plural(l.dctf.length - dctfOk, "mês sem recibo", "meses sem recibo")}</span> : "recibo de cada mês no e-CAC"}</span>
+    </button>
+  </>) : (
+    <div className="dv2-card dv2-kpi">
+      <span className="dv2-kpi-rotulo">Próximo vencimento</span>
+      <span className="dv2-kpi-valor">{vencimentos[0] ? diaCurto(vencimentos[0].vencimento) : "—"}</span>
+      <span className="dv2-kpi-pe">{vencimentos[0] ? `${vencimentos[0].categoria} · ${reais(vencimentos[0].total)}` : "nenhuma guia a vencer registrada"}</span>
+    </div>
+  );
+
+  const atencao = (
+    <div className="dv2-card dv2-atencao">
+      <div className="dv2-card-topo"><h3>O que fazer primeiro</h3><span>{alertas.length ? `${plural(alertas.length, "ponto", "pontos")} · os urgentes primeiro` : "nada pendente"}</span></div>
+      {alertas.length === 0 ? <p className="dv2-vazio">✓ Nada pendente neste CNPJ.</p> : (
+        <ul className="dv2-alertas">
+          {alertas.map((x, i) => (
+            <li key={i}>
+              <button onClick={() => abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|dívida|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")}>
+                <span className={`dv2-tag ${x.nivel}`}>{x.nivel === "erro" ? "urgente" : x.nivel === "atencao" ? "atenção" : "aviso"}</span>
+                <span className="dv2-alerta-txt"><strong>{x.titulo}</strong><span>{x.detalhe}</span></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
+  const pagos = temReceita ? (
+    <div className="dv2-card">
+      <div className="dv2-card-topo"><h3>{temMit ? "Apurado × pago, mês a mês" : "Pago à Receita, mês a mês"}</h3><span>{temMit ? "o que o MIT apurou e o que foi arrecadado" : "DARF e DAS arrecadados"} · 13 meses</span></div>
+      <div className="dv2-grafico">
+        <ResponsiveContainer width="100%" height={230}>
+          <AreaChart data={serie} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <defs>
+              <linearGradient id="fxf-ap" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--dv-1)" stopOpacity={0.4} /><stop offset="100%" stopColor="var(--dv-1)" stopOpacity={0.03} /></linearGradient>
+              <linearGradient id="fxf-pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--ok)" stopOpacity={0.4} /><stop offset="100%" stopColor="var(--ok)" stopOpacity={0.03} /></linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--border)" />
+            <XAxis dataKey="rotulo" tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} interval={0} />
+            <YAxis width={48} tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} tickFormatter={(v: number) => milCurto(v)} />
+            <Tooltip content={<DicaGrafico />} cursor={{ stroke: "var(--line-strong)" }} />
+            {temMit && <Area type="monotone" dataKey="apurado" name="Apurado no MIT" stroke="var(--dv-1)" strokeWidth={2} fill="url(#fxf-ap)" />}
+            <Area type="monotone" dataKey="pago" name="Pago" stroke="var(--ok)" strokeWidth={2} fill="url(#fxf-pg)" />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="dv2-legenda-linha">
+        {temMit && <span><i style={{ background: "var(--dv-1)" }} />apurado<b>{reaisCurto(totApurado)}</b></span>}
+        <span><i style={{ background: "var(--ok)" }} />pago<b>{reaisCurto(totPago)}</b></span>
+        {temMit && totApurado > totPago && <span><span className="dv2-tag atencao">diferença {reaisCurto(totApurado - totPago)}</span></span>}
+      </p>
+    </div>
+  ) : undefined;
+
+  // Situação em cada órgão (com a data da leitura) e os próximos vencimentos
+  const meio = (
+    <div className="dv2-duas larga">
+      <div className="dv2-card">
+        <div className="dv2-card-topo"><h3>Situação em cada órgão</h3><span>quanto deve, em que situação e de quando é a leitura</span></div>
+        <div className="dv2-orgaos-grade">
+          {ORGAOS.map((o) => {
+            const ds = dividas.filter((d) => d.orgao === o);
+            const v = ds.reduce((s, d) => s + (d.total ?? 0), 0);
+            const vivo = ds.some((d) => d.aoVivo);
+            const base = ds.map((d) => d.dataBase).sort().pop();
+            const inscr = o === "PGFN" && matriz ? (l?.inscricoesPgfn ?? []) : [];
+            const sit = SITUACOES.map((x) => ({ ...x, n: ds.filter((d) => d.situacao === x.id).length })).filter((x) => x.n);
+            const ruim = ds.some((d) => d.situacao === "vencido" || d.situacao === "parcela_atraso") || inscr.length > 0;
+            const naMatriz = !matriz && (o === "Receita Federal" || o === "PGFN");
+            const velho = !!base && !vivo && diasEntre(base, hoje) > 21;
+            return (
+              <div key={o} className="dv2-orgao" style={{ ["--cor" as string]: COR_ORGAO_FOCO[o] }}>
+                <span className="dv2-orgao-nome"><i />{NOME_ORGAO[o]}{ruim && !naMatriz && <span className="dv2-tag erro">em atraso</span>}</span>
+                <b>{naMatriz ? "na matriz" : v ? reais(v) : inscr.length ? plural(inscr.length, "inscrição", "inscrições") : ds.length ? "negociado" : "nada"}</b>
+                <small>
+                  {naMatriz ? "apurado e cobrado no CNPJ da matriz"
+                    : inscr.length ? `${inscr.filter((x) => x.ajuizada).length} já na Justiça · valores no Regularize`
+                    : sit.length ? sit.map((x) => TEXTO_SITUACAO[x.id](x.n)).join(" · ")
+                    : "nada registrado"}
+                </small>
+                {!naMatriz && (ds.length > 0 || inscr.length > 0) && (
+                  <small className="dv2-orgao-quando">{vivo && l?.sitEm ? `Receita de ${dataHora(l.sitEm)}` : base ? `lido em ${dia(base)}` : ""}{velho && <span className="dv2-tag atencao">desatualizado</span>}</small>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="dv2-card">
+        <div className="dv2-card-topo"><h3>Próximos vencimentos</h3><span>guias a vencer registradas</span></div>
+        {vencimentos.length === 0 ? <p className="dv2-vazio">Nenhuma guia a vencer registrada.</p> : (
+          <ul className="dv2-prazos">
+            {vencimentos.map((d) => (
+              <li key={d.id}>
+                <span className="dv2-prazo-dia"><b>{d.vencimento?.slice(8, 10)}</b><small>{MESES_CURTOS[Number(d.vencimento?.slice(5, 7)) - 1]}</small></span>
+                <span className="dv2-prazo-txt"><strong>{d.categoria}</strong><small>{d.orgao}{d.vencimento ? ` · ${diasEntre(hoje, d.vencimento) >= 0 ? `em ${plural(diasEntre(hoje, d.vencimento), "dia", "dias")}` : "vencida"}` : ""}</small></span>
+                <b>{reais(d.total)}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="fxf">
-      <header className="fxf-cabeca">
-        <div>
-          <span className="es-sobre">{e.apelido}{regime ? ` · ${regime}` : ""}</span>
+      <header className="dv2-card dv2-empresa">
+        <div className="dv2-empresa-txt">
+          <span className="dv2-rotulo">{e.apelido}{regime ? ` · ${regime}` : ""}</span>
           <h2>{e.papel}</h2>
-          <p className="muted">{cnpjFmt(e.cnpj)}{e.municipio ? ` · ${e.municipio.toLowerCase()}` : ""}{e.unidades ? ` · ${e.unidades}` : ""}</p>
+          <p>{cnpjFmt(e.cnpj)}{e.municipio ? ` · ${e.municipio.toLowerCase()}` : ""}{e.unidades ? ` · ${e.unidades}` : ""}</p>
         </div>
-        <div className="fxf-selos">
-          {e.situacao && e.situacao !== "ATIVA" && <span className="fxf-pill">inscrição {e.situacao.toLowerCase()}</span>}
-          {certidao && <span className={certidao.vencida ? "fxf-pill erro" : "fxf-pill ok"}>{certidao.vencida ? `Certidão federal vencida desde ${dia(certidao.validade)}` : `Certidão federal até ${dia(certidao.validade)}`}</span>}
-          <button className="ghost small" onClick={() => abrir(e.cnpj, matriz && ligada ? "resumo" : "cadastro")}>
+        <div className="dv2-empresa-selos">
+          {e.situacao && e.situacao !== "ATIVA" && <span className="dv2-tag">inscrição {e.situacao.toLowerCase()}</span>}
+          {certidao && <span className={certidao.vencida ? "dv2-tag erro" : "dv2-tag ok"}>{certidao.vencida ? `certidão federal vencida desde ${dia(certidao.validade)}` : `certidão federal até ${dia(certidao.validade)}`}</span>}
+          <button className="small" onClick={() => abrir(e.cnpj, matriz && ligada ? "resumo" : "cadastro")}>
             {matriz && ligada ? "Declarações, caixa postal e pagamentos ›" : "Cadastro e notas fiscais ›"}
           </button>
         </div>
       </header>
-      {/* Filial: uma nota só (a da inscrição baixada, ou a de que os federais ficam na matriz) */}
-      {filial && <p className="fxf-nota">{e.situacao && e.situacao !== "ATIVA" && e.observacao ? e.observacao : `Filial: os impostos federais (Receita e PGFN) são apurados e cobrados na matriz, ${filial.papel}. Aqui ficam o Estado, a prefeitura e o FGTS deste CNPJ.`}</p>}
+      {filial && <p className="dv2-aviso">{e.situacao && e.situacao !== "ATIVA" && e.observacao ? e.observacao : `Filial: os impostos federais (Receita e PGFN) são apurados e cobrados na matriz, ${filial.papel}. Aqui ficam o Estado, a prefeitura e o FGTS deste CNPJ.`}</p>}
 
-      {/* Um cartão por órgão: quanto deve, em que situação e de quando é a leitura */}
-      <div className="fxf-orgaos">
-        {ORGAOS.map((o) => {
-          const ds = dividas.filter((d) => d.orgao === o);
-          const v = ds.reduce((s, d) => s + (d.total ?? 0), 0);
-          const vivo = ds.some((d) => d.aoVivo);
-          const base = ds.map((d) => d.dataBase).sort().pop();
-          const inscr = o === "PGFN" && matriz ? (l?.inscricoesPgfn ?? []) : [];
-          const sit = SITUACOES.map((x) => ({ ...x, n: ds.filter((d) => d.situacao === x.id).length })).filter((x) => x.n);
-          const ruim = ds.some((d) => d.situacao === "vencido" || d.situacao === "parcela_atraso") || inscr.length > 0;
-          const naMatriz = !matriz && (o === "Receita Federal" || o === "PGFN");
-          return (
-            <div key={o} className={`fxf-orgao${ruim ? " ruim" : ""}`} style={{ borderTopColor: COR_ORGAO_FOCO[o] }}>
-              <span className="fxf-orgao-nome">{NOME_ORGAO[o]}</span>
-              <b className="fxf-orgao-valor">{naMatriz ? "na matriz" : v ? reais(v) : inscr.length ? plural(inscr.length, "inscrição", "inscrições") : ds.length ? "negociado" : "—"}</b>
-              <span className="fxf-orgao-sub">
-                {naMatriz ? "apurado e cobrado no CNPJ da matriz"
-                  : inscr.length ? `${inscr.filter((x) => x.ajuizada).length} já na Justiça · valores no Regularize`
-                  : sit.length ? sit.map((x) => TEXTO_SITUACAO[x.id](x.n)).join(" · ")
-                  : "nada registrado"}
-              </span>
-              {!naMatriz && (ds.length > 0 || inscr.length > 0) && (
-                <span className="fxf-orgao-quando">{vivo && l?.sitEm ? `Receita de ${dataHora(l.sitEm)}` : base ? `lido em ${dia(base)}${diasEntre(base, hoje) > 21 ? " · desatualizado" : ""}` : ""}</span>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <PainelDividas dividas={dividas} empresas={empresas} rotulo="Total devido por este CNPJ" umCnpj kpis={kpis} atencao={atencao} pagos={pagos} meio={meio} />
 
-      <div className="fxf-duas">
-        <section className="fx-bloco fxf-fazer">
-          <div className="fx-bloco-cabeca"><h2>O que fazer primeiro</h2><span className="muted">{alertas.length ? plural(alertas.length, "ponto", "pontos") : "nada pendente"}</span></div>
-          {alertas.length === 0 ? <p className="es-tudo-certo">✓ Nada pendente neste CNPJ.</p> : (
-            <ul className="fx-alertas">
-              {alertas.map((x, i) => (
-                <li key={i} className={`fx-alerta-item ${x.nivel}`}>
-                  <button onClick={() => abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|dívida|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")}>
-                    <span className="fx-marca" aria-hidden="true" />
-                    <span className="fx-alerta-texto"><strong>{x.titulo}</strong><span>{x.detalhe}</span></span>
-                    <span className="fx-seta" aria-hidden="true">›</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <div className="fxf-lado">
-          {matriz && l && (
-            <section className="fx-bloco">
-              <div className="fx-bloco-cabeca"><h2>Na Receita</h2><span className="muted">{l.sitEm ? `lida ${dataHora(l.sitEm)}` : "sem relatório"}</span></div>
-              <dl className="fx-medidas fxf-medidas">
-                <div><dt>Parcelas em atraso</dt><dd className={l.parcelasAtraso ? "fx-perigo" : ""}>{l.sit ? l.parcelasAtraso : "—"}</dd></div>
-                <div><dt>Sem ler no e-CAC</dt><dd className={l.naoLidas.length ? "fx-alerta" : ""}>{l.naoLidas.length}</dd></div>
-                <div><dt>DCTFWeb entregues</dt><dd>{l.dctf.length ? `${l.dctf.filter((d) => d.entregue).length} de ${l.dctf.length}` : "—"}</dd></div>
-                <div><dt>Pago em 12 meses</dt><dd>{reaisCurto(l.pago12m)}</dd></div>
-              </dl>
-            </section>
-          )}
-          <section className="fx-bloco">
-            <div className="fx-bloco-cabeca"><h2>Próximos vencimentos</h2></div>
-            {vencimentos.length === 0 ? <p className="muted fxf-vazio">Nenhuma guia a vencer registrada.</p> : (
-              <ul className="fxf-prazos">
-                {vencimentos.map((d) => (
-                  <li key={d.id}>
-                    <span className="fxf-prazo-dia">{diaCurto(d.vencimento)}</span>
-                    <span className="fxf-prazo-txt"><strong>{d.categoria}</strong><small>{d.orgao}</small></span>
-                    <b>{reais(d.total)}</b>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-      </div>
-
-      {matriz && ligada && l && <Ecac e={e} l={l} respostas={respostas} pedir={pedir} abrirRecibo={abrirRecibo} rodando={rodando} />}
-
-      {total > 0 || dividas.length > 0
-        ? <PainelDividas dividas={dividas} empresas={empresas} rotulo="Total devido por este CNPJ" umCnpj />
-        : <p className="es-tudo-certo">✓ Nenhuma dívida registrada para este CNPJ.</p>}
+      {temReceita && l && <Ecac e={e} l={l} respostas={respostas} pedir={pedir} abrirRecibo={abrirRecibo} rodando={rodando} />}
     </div>
   );
 }
@@ -960,8 +1021,6 @@ function Ecac({ e, l, respostas, pedir, abrirRecibo, rodando }: {
     if (k) msgsMes.set(k, [...(msgsMes.get(k) ?? []), m]);
   }
   const temMit = l.mit.length > 0, temSimples = l.simples.length > 0;
-  const grafico = meses.map((m) => ({ mes: rotuloMes(m), apurado: mit.get(m)?.valor ?? 0, pago: somaPagos(m) }));
-  const totApurado = grafico.reduce((s, x) => s + x.apurado, 0), totPago = grafico.reduce((s, x) => s + x.pago, 0);
 
   // Guias e comprovantes: a resposta já emitida (abre o PDF) ou o pedido novo (com confirmação do custo)
   const achar = (servico: string, dados: unknown) => respostas.find((r) => r.servico === servico && JSON.stringify(r.pedido) === JSON.stringify(dados) && r.tem_pdf);
@@ -989,7 +1048,7 @@ function Ecac({ e, l, respostas, pedir, abrirRecibo, rodando }: {
 
   return (
     <section className="fxe" aria-label="e-CAC">
-      <div className="fx-bloco-cabeca"><h2>e-CAC mês a mês</h2><span className="muted">lido pelo SERPRO{l.sitEm ? ` · situação fiscal de ${dataHora(l.sitEm)}` : ""}</span></div>
+      <div className="dv2-card-topo fxe-topo"><h3>e-CAC mês a mês</h3><span>lido pelo SERPRO{l.sitEm ? ` · situação fiscal de ${dataHora(l.sitEm)}` : ""} · DCTFWeb, apurado, pago e caixa postal de cada mês</span></div>
       <div className="fxe-grade-caixa">
         <table className="fxe-grade">
           <thead><tr><th scope="col">Competência</th>{meses.map((m) => <th key={m} scope="col" className={m === ultimo ? "agora" : ""}>{rotuloMes(m)}</th>)}</tr></thead>
@@ -1059,28 +1118,6 @@ function Ecac({ e, l, respostas, pedir, abrirRecibo, rodando }: {
       )}
 
       <div className="fxe-paineis">
-        <div className="fxe-painel">
-          <div className="fxe-painel-cab"><h3>{temMit ? "Apurado × pago" : "Pago por mês"}</h3><span className="muted">13 meses</span></div>
-          <div className="fxe-grafico" role="img" aria-label={temMit ? `Apurado ${reais(totApurado)} e pago ${reais(totPago)} em 13 meses` : `Pago ${reais(totPago)} em 13 meses`}>
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={grafico} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barGap={2}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="mes" tickLine={false} axisLine={false} interval={0} tick={{ fill: "var(--muted)", fontSize: 10.5 }} tickFormatter={(v: string) => v.slice(0, 3)} />
-                <YAxis width={44} tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 10.5 }} tickFormatter={(v: number) => milCurto(v)} />
-                <Tooltip cursor={{ fill: "var(--hover-bg)" }} contentStyle={{ background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 12.5 }}
-                  labelStyle={{ color: "var(--strong)", fontWeight: 600 }} formatter={(v, n) => [reais(Number(v ?? 0)), n === "apurado" ? "Apurado no MIT" : "Pago"]} />
-                {temMit && <Bar dataKey="apurado" fill="var(--dv-1)" radius={[3, 3, 0, 0]} maxBarSize={18} />}
-                <Bar dataKey="pago" fill="var(--ok)" radius={[3, 3, 0, 0]} maxBarSize={18} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <p className="fxe-legenda">
-            {temMit && <span><i style={{ background: "var(--dv-1)" }} />apurado no MIT {reais(totApurado)}</span>}
-            <span><i style={{ background: "var(--ok)" }} />pago {reais(totPago)}</span>
-            {temMit && totApurado > totPago && <span className="fxe-dif">diferença {reais(totApurado - totPago)}</span>}
-          </p>
-        </div>
-
         <div className="fxe-painel">
           <div className="fxe-painel-cab"><h3>Caixa postal</h3><span className={l.naoLidas.length ? "fxf-pill atencao" : "muted"}>{l.naoLidas.length ? `${l.naoLidas.length} sem ler` : "tudo lido"}</span></div>
           {ultimasMsgs.length === 0 ? <p className="muted fxf-vazio">Nenhuma mensagem lida ainda.</p> : (

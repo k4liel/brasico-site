@@ -50,7 +50,8 @@ button.dv2-card:focus-visible, .dv2 button:focus-visible { outline: 2px solid va
 
 /* ---------- faixa de números ---------- */
 .dv2-kpis { display: grid; grid-template-columns: minmax(300px, 1.6fr) repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 14px; }
-.dv2.um .dv2-kpis { grid-template-columns: minmax(300px, 1.6fr) repeat(auto-fit, minmax(220px, 1fr)); }
+.dv2.um .dv2-kpis { grid-template-columns: minmax(300px, 1.6fr) repeat(auto-fit, minmax(150px, 1fr)); }
+.dv2-kpi .dv2-tag { white-space: normal; line-height: 1.3; }
 .dv2-heroi { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--dv2-card)) 0%, var(--dv2-card) 65%);
   border-color: color-mix(in srgb, var(--gold) 30%, var(--border)); display: flex; flex-direction: column; gap: 6px; }
 .dv2-rotulo { margin: 0; font-size: 12.5px; color: var(--muted); }
@@ -183,3 +184,40 @@ button.dv2-card:focus-visible, .dv2 button:focus-visible { outline: 2px solid va
 .fx2 .fx-alertas { border-radius: 12px; }
 .fx2 .fx-alerta-item.erro .fx-marca, .fx2 .fx-alerta-item.atencao .fx-marca { box-shadow: none; }
 @media (max-width: 1100px) { .fx2 .fxf-orgaos { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .fx2 .fxf-duas { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- aba de um CNPJ no mesmo desenho (13/12/2026: "tem que seguir o mesmo estilo, com gráfico") ---------- */
+.dv2-vazio { margin: 6px 0; padding: 18px 14px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 7%, transparent); color: var(--muted); font-size: 13px; text-align: center; }
+.dv2-tag.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.dv2-empresa { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 14px; padding: 20px 24px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 9%, var(--dv2-card)) 0%, var(--dv2-card) 55%); }
+.dv2-empresa-txt { display: grid; gap: 2px; min-width: 0; }
+.dv2-empresa-txt h2 { margin: 0; font-family: var(--font-serif), Georgia, serif; font-size: 26px; font-weight: 600; color: var(--strong); line-height: 1.2; }
+.dv2-empresa-txt p { margin: 0; font-size: 13px; color: var(--muted); }
+.dv2-empresa-selos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dv2-empresa-selos .dv2-tag { font-size: 11px; padding: 4px 10px; text-transform: none; letter-spacing: 0; }
+.dv2-aviso { margin: -4px 0 14px; padding: 10px 14px; border-left: 3px solid var(--gold); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--gold) 7%, transparent); font-size: 13px; color: var(--text); }
+.dv2-orgaos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.dv2-orgao { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 11px; background: color-mix(in srgb, var(--cor) 7%, transparent); border: 1px solid color-mix(in srgb, var(--cor) 22%, var(--border)); min-width: 0; }
+.dv2-orgao-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.dv2-orgao-nome > i { width: 8px; height: 8px; border-radius: 2px; background: var(--cor); }
+.dv2-orgao-nome .dv2-tag { font-size: 9.5px; padding: 1px 6px; }
+.dv2-orgao > b { font-size: 19px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.dv2-orgao > small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.dv2-orgao-quando { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; padding-top: 4px; font-size: 11.5px !important; }
+.dv2-orgao-quando .dv2-tag { font-size: 9.5px; padding: 1px 6px; }
+.dv2-prazos { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.dv2-prazos li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 6px; border-radius: 8px; }
+.dv2-prazos li:hover { background: var(--hover-bg); }
+.dv2-prazo-dia { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--seg); line-height: 1; }
+.dv2-prazo-dia b { font-size: 16px; font-weight: 700; color: var(--strong); }
+.dv2-prazo-dia small { font-size: 10.5px; color: var(--muted); text-transform: uppercase; }
+.dv2-prazo-txt { display: grid; min-width: 0; }
+.dv2-prazo-txt strong { font-size: 13.5px; font-weight: 500; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv2-prazo-txt small { font-size: 12px; color: var(--muted); }
+.dv2-prazos li > b { font-size: 13.5px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+/* e-CAC: mesmo cartão */
+.fx2 .fxe { padding: 18px 20px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--dv2-card); animation: dv2-entra .45s cubic-bezier(.2, .7, .2, 1) both; }
+.fx2 .fxe-topo { margin-bottom: 12px; }
+.fx2 .fxe-grade-caixa { border: 1px solid var(--border); background: transparent; }
+.fx2 .fxe-painel { background: color-mix(in srgb, var(--panel) 50%, transparent); }
+@media (prefers-reduced-motion: reduce) { .fx2 .fxe { animation: none; } }
