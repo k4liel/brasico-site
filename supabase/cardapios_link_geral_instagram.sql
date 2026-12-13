@@ -2,7 +2,7 @@
 -- Instagram de cada uma dessas unidades ... caso só queira conhecer o local"). `cardapios_casas.instagram` = o
 -- nome do perfil, sem @ e sem endereço; vazio = a página pública não mostra o botão. Editável na página Menus
 -- (painel "O que aparece no link"), por quem gerencia o link geral (`cardapios_geral_pode`).
--- Perfis conferidos no Instagram em 13/12/2026; o do Ponta Negra não foi achado (cicchettinatal era o do Midway).
+-- Perfis conferidos no Instagram em 13/12/2026; o do Ponta Negra foi passado pelo dono (cicchettinatal era o do Midway).
 
 alter table public.cardapios_casas add column if not exists instagram text
   check (instagram is null or instagram ~ '^[A-Za-z0-9._]{1,30}$');
@@ -11,6 +11,7 @@ update public.cardapios_casas set instagram = 'cicchettipipa' where chave = 'pip
 update public.cardapios_casas set instagram = 'cicchetti.joaopessoa' where chave = 'jp';
 update public.cardapios_casas set instagram = 'semprevivo_pipa' where chave = 'sv';
 update public.cardapios_casas set instagram = 'filhadalua_pipa' where chave = 'fl';
+update public.cardapios_casas set instagram = 'cicchetti.pontanegra' where chave = 'pn';  -- passado pelo dono no mesmo dia
 
 create or replace function public.cardapios_geral_dados()
 returns jsonb language sql stable security definer set search_path = public as $$
