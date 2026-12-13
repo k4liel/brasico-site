@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
-import { Garcons, Indicador, PainelDia, Perdas, Produtos, Variacao } from "./TotvsPartes";
+import { Garcons, Perdas, Produtos } from "./TotvsPartes";
 import FaturamentoTopo, { type CartaoOperacao } from "./FaturamentoTopo";
+import Restaurante from "./faturamento/Restaurante";
 import { DetalheHotel, type HotelDia, type HotelInfo, nomeHotel, somarHotel, ultimoDiaHotel } from "./VendasHoteis";
 import {
-  type Dia, type Historico, type Ponto, type Unidade, MESES, SEMANA, comMovimento, dataBr, dataLonga, horaBr, diaSemana, diasNoMes,
-  escalaBonita, hojeFortaleza, inteiro, maiuscula, mesAnterior, nomeMes, pct, planilhaDoMes, plural, reais, reaisCurto, somar, somarMeses,
+  type Dia, type Historico, type Ponto, type Unidade, comMovimento, dataBr, dataLonga, horaBr, diasNoMes,
+  hojeFortaleza, inteiro, maiuscula, mesAnterior, nomeMes, planilhaDoMes, plural, reais, reaisCurto, somar, somarMeses,
 } from "@/lib/totvs-painel";
 
 // Página TOTVS: painel das unidades (no estilo do dashboard do Cicchetti Management) com os dados
@@ -32,7 +33,6 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   const [dias, setDias] = useState<Dia[] | null>(null);
   const [serie, setSerie] = useState<Ponto[] | null>(null);
   const [puxando, setPuxando] = useState("");
-  const [foco, setFoco] = useState<string | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
   // O detalhe do dia já vem aberto no último dia com venda; só fecha quando a pessoa fecha
   const [fechouDia, setFechouDia] = useState(false);
@@ -202,7 +202,6 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   const ds = sel?.ds ?? [];
   const ativos = ds.filter(comMovimento);
   const s = somar(ds);
-  const produtosValor = s.comida + s.bebida + s.outros;
   const nDias = ativos.length;
   const ultimoDia = ds[ds.length - 1]?.dia;
   const limiteDia = ultimoDia ? +ultimoDia.slice(8, 10) : 0;
@@ -231,8 +230,6 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     if (d <= ultimoPossivel && !ds.some((x) => x.dia === d) && !(d === ontem && antesDaAgenda)) faltam.push(d);
   }
 
-  const maxDia = Math.max(...ds.map((d) => Number(d.total)), 1);
-  const melhor = ativos.reduce<Dia | undefined>((m, d) => (!m || Number(d.total) > Number(m.total) ? d : m), undefined);
 
   const buscando = historico.filter((h) => !h.parado);
 
@@ -293,18 +290,9 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
       partes: { hospedagem: sh.hospedagem, restaurante: sh.restaurante },
     })),
   ];
-  const escala = escalaBonita(maxDia);
-  const diaFoco = foco ? ds.find((d) => d.dia === foco) : undefined;
   const diaPadrao = (ativos[ativos.length - 1] ?? ds[ds.length - 1])?.dia ?? null;
   const abertoAgora = aberto ?? (fechouDia ? null : diaPadrao);
-  const iAberto = abertoAgora ? ds.findIndex((d) => d.dia === abertoAgora) : -1;
-  const diaAberto = iAberto >= 0 ? ds[iAberto] : undefined;
   const anos = Array.from(new Set(meses.map((m) => m.slice(0, 4)))).sort();
-  const mix = [
-    { nome: "Comida", valor: s.comida, cor: "tp-cor-comida" },
-    { nome: "Bebida", valor: s.bebida, cor: "tp-cor-bebida" },
-    { nome: "Outros", valor: s.outros, cor: "tp-cor-outros" },
-  ].filter((x) => x.valor > 0);
 
   // Resumo de toda a operação de cada unidade encerrada (o "arquivo")
   const resumoArquivo = encerradas.map((u) => {
@@ -324,12 +312,6 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     requestAnimationFrame(() => document.getElementById("tp-unidade")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  function abrirDia(dia: string) {
-    const fechar = abertoAgora === dia;
-    setAberto(fechar ? null : dia);
-    setFechouDia(fechar);
-    requestAnimationFrame(() => document.getElementById("tp-dia")?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
-  }
 
   return (
     <div className="pagina">
@@ -423,118 +405,16 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
               </p>
             ) : (
               <>
-                <section className="tp-painel tp-kpis">
-                  <Indicador rotulo="Média por dia" valor={reais(s.total / nDias)} nota={`${plural(nDias, "dia", "dias")} com movimento`} />
-                  <Indicador rotulo="Pessoas" valor={inteiro(s.pessoas)} nota={`${inteiro(s.pessoas / nDias)} por dia`} />
-                  <Indicador rotulo="Ticket por pessoa" valor={s.pessoas ? reais(s.total / s.pessoas) : "—"} />
-                  <Indicador rotulo="Cupons" valor={inteiro(s.vendas)} nota={`${inteiro(s.vendas / nDias)} por dia`} />
-                  <Indicador rotulo="Ticket por cupom" valor={s.vendas ? reais(s.total / s.vendas) : "—"} />
-                  <Indicador rotulo="Taxa de serviço" valor={reais(s.servico)} nota={produtosValor ? `${pct(s.servico / produtosValor)} dos produtos` : undefined} />
-                </section>
+                <Restaurante supabase={supabase} unidadeId={sel.u.id} mes={mes} hoje={hoje} serie={serie} encerrada={encerradaSel}
+                  dias={(dias ?? []).filter((x) => x.unidade_id === sel.u.id && operando(x))}
+                  escolhido={abertoAgora} onEscolher={(x) => { setAberto(x); setFechouDia(false); }}
+                  resumo={{
+                    total: s.total, projecao, limiteDia,
+                    varMes: anteriorCompleto && totalAnterior > 0 ? s.total / totalAnterior - 1 : null, totalMesAnt: totalAnterior,
+                    varAno: anoAntesCompleto ? s.total / totalAnoAntes - 1 : null, totalAno: totalAnoAntes,
+                  }} />
 
-                <section className="tp-painel tp-ritmo">
-                  <div className="tp-ritmo-principal">
-                    <span className="tp-rotulo">{projecao ? "Projeção para o mês" : "Realizado no mês"}</span>
-                    <b className="tp-numero tp-numero-xl">{reais(projecao ?? s.total)}</b>
-                    {projecao ? (
-                      <>
-                        <span className="tp-progresso" aria-hidden="true"><i style={{ width: `${Math.min(100, (s.total / projecao) * 100)}%` }} /></span>
-                        <span className="tp-nota">{reais(s.total)} realizados em {limiteDia} de {diasNoMes(mes)} dias, pelo ritmo atual.</span>
-                      </>
-                    ) : (
-                      <span className="tp-nota">{plural(nDias, "dia", "dias")} com movimento{melhor ? ` · melhor dia ${dataBr(melhor.dia)} (${reais(Number(melhor.total))})` : ""}</span>
-                    )}
-                  </div>
-                  <div className="tp-ritmo-compara">
-                    <div>
-                      <span className="tp-rotulo">Contra {MESES[+mesAnterior(mes).slice(5, 7) - 1]}, até o dia {limiteDia}</span>
-                      {anteriorCompleto && totalAnterior > 0 ? (
-                        <>
-                          <b className="tp-numero"><Variacao v={s.total / totalAnterior - 1} /></b>
-                          <span className="tp-nota">{reais(totalAnterior)} no mesmo período</span>
-                        </>
-                      ) : <span className="tp-nota">O mês anterior não está completo no Brasico.</span>}
-                    </div>
-                    <div>
-                      <span className="tp-rotulo">Contra {MESES[+mesAnoAntes.slice(5, 7) - 1]} de {mesAnoAntes.slice(0, 4)}, até o dia {limiteDia}</span>
-                      {serie === null ? <span className="tp-nota">Carregando…</span> : anoAntesCompleto ? (
-                        <>
-                          <b className="tp-numero"><Variacao v={s.total / totalAnoAntes - 1} /></b>
-                          <span className="tp-nota">{reais(totalAnoAntes)} no mesmo período</span>
-                        </>
-                      ) : <span className="tp-nota">Sem vendas desse mês no Brasico para comparar.</span>}
-                    </div>
-                  </div>
-                  {mix.length > 0 && (
-                    <div className="tp-mix">
-                      <span className="tp-rotulo">Mix de vendas</span>
-                      <div className="tp-mix-barra" role="img" aria-label={mix.map((m) => `${m.nome} ${pct(m.valor / produtosValor)}`).join(", ")}>
-                        {mix.map((m) => <i key={m.nome} className={m.cor} style={{ flexGrow: m.valor }} title={`${m.nome}: ${reais(m.valor)}`} />)}
-                      </div>
-                      <ul className="tp-legenda">
-                        {mix.map((m) => (
-                          <li key={m.nome}><i className={m.cor} />{m.nome} <b>{pct(m.valor / produtosValor)}</b> <span>{reais(m.valor)}</span></li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </section>
-
-                <section className="tp-painel">
-                  <div className="tp-painel-topo">
-                    <h3>Faturamento por dia</h3>
-                    <span className="tp-nota" aria-live="polite">
-                      {diaFoco
-                        ? `${SEMANA[diaSemana(diaFoco.dia)]}, ${dataBr(diaFoco.dia)} · ${reais(Number(diaFoco.total))} · ${inteiro(diaFoco.pessoas)} pessoas${diaFoco.status === "revisar" ? " · para revisar" : ""}`
-                        : `Média ${reais(s.total / nDias)} · clique num dia para ver o detalhe`}
-                    </span>
-                  </div>
-                  <div className="tp-grafico" style={{ "--tp-dias": diasNoMes(mes) } as CSSProperties}>
-                    <div className="tp-plot">
-                      {[1, 0.5, 0].map((f) => (
-                        <span key={f} className={f ? "tp-grade" : "tp-grade base"} style={{ bottom: `${f * 100}%` }} aria-hidden="true">
-                          <em>{f ? reaisCurto(escala * f) : "R$ 0"}</em>
-                        </span>
-                      ))}
-                      <span className="tp-media" style={{ bottom: `${(s.total / nDias / escala) * 100}%` }} aria-hidden="true" />
-                      <div className="tp-barras" role="list" onMouseLeave={() => setFoco(null)}>
-                        {Array.from({ length: diasNoMes(mes) }, (_, i) => {
-                          const dia = `${mes}-${String(i + 1).padStart(2, "0")}`;
-                          const d = ds.find((x) => x.dia === dia);
-                          return (
-                            <div key={dia} role="listitem"
-                              className={`tp-coluna${foco === dia ? " on" : ""}${abertoAgora === dia ? " escolhido" : ""}${d ? " clicavel" : ""}${d?.status === "revisar" ? " revisar" : ""}`}
-                              onMouseEnter={() => setFoco(dia)} onFocus={() => setFoco(dia)} onBlur={() => setFoco(null)} tabIndex={d ? 0 : -1}
-                              onClick={() => d && abrirDia(dia)} onKeyDown={(e) => d && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), abrirDia(dia))}
-                              aria-label={d ? `${dataBr(dia)}: ${reais(Number(d.total))}${d.status === "revisar" ? ", para revisar" : ""}. Abrir detalhe` : `${dataBr(dia)}: sem dados`}>
-                              {d ? <i style={{ height: `${Math.max(1, (Number(d.total) / escala) * 100)}%` }} /> : dia <= ultimoDaUnidade ? <i className="falta" /> : null}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="tp-dias" aria-hidden="true">
-                      {Array.from({ length: diasNoMes(mes) }, (_, i) => {
-                        const dia = `${mes}-${String(i + 1).padStart(2, "0")}`;
-                        const marco = i === 0 || (i + 1) % 5 === 0;
-                        return <span key={dia} className={`${[0, 6].includes(diaSemana(dia)) ? "fds" : ""}${marco ? " marco" : ""}`}>{i + 1}</span>;
-                      })}
-                    </div>
-                  </div>
-                  <p className="tp-nota tp-legenda-dias">
-                    <span className="tp-chave-media" /> média do mês · números em negrito: sábados e domingos
-                    {ds.some((d) => d.status === "revisar") && <> · <span className="tp-chave-revisar" /> dia para revisar</>}
-                  </p>
-                </section>
-
-                {diaAberto && (
-                  <div id="tp-dia">
-                    <PainelDia d={diaAberto} onFechar={() => { setAberto(null); setFechouDia(true); }}
-                      onAnterior={iAberto > 0 ? () => setAberto(ds[iAberto - 1].dia) : undefined}
-                      onProximo={iAberto < ds.length - 1 ? () => setAberto(ds[iAberto + 1].dia) : undefined} />
-                  </div>
-                )}
-
+                <div className="fa-secao"><h2>Detalhe do mês</h2><span className="fa-nota">produtos, garçons e perdas do mês inteiro</span></div>
                 <Produtos key={`p-${unidade}-${mes}`} dias={ds} />
                 <Garcons key={`g-${unidade}-${mes}`} dias={ds} />
                 <Perdas key={`a-${unidade}-${mes}`} dias={ds} />

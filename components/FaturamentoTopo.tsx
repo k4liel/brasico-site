@@ -1,6 +1,6 @@
 "use client";
 
-import { MESES, dataBr, maiuscula, nomeMes, pct, plural, reais, somarMeses } from "@/lib/totvs-painel";
+import { MESES, dataBr, maiuscula, nomeMes, pct, plural, reais, reaisCurto, somarMeses } from "@/lib/totvs-painel";
 
 // Topo da página de faturamento: título com o período, o total do mês e um cartão por operação
 // (restaurantes da TOTVS e hotéis inteiros do PMS). Recebe tudo pronto do Totvs.tsx.
@@ -114,20 +114,16 @@ export default function FaturamentoTopo({
                 {c.emBreve ? (
                   <>
                     <b className="tp-numero tp-numero-vazio">—</b>
-                    <span className="tp-nota">Ainda sem vendas na TOTVS. Entra aqui sozinho na primeira venda.</span>
+                    <span className="tp-nota">Entra sozinho na primeira venda.</span>
                   </>
                 ) : (
                   <>
                     <b className="tp-numero">{c.carregando ? "—" : reais(c.total)}</b>
                     <span className="tp-participa" aria-hidden="true"><i style={{ width: `${parte * 100}%` }} /></span>
-                    {c.partes && (
-                      <ul className="tp-unidade-partes">
-                        <li><i className="tp-cor-hosp" aria-hidden="true" /><span>Hospedagem</span><b>{c.carregando ? "—" : reais(c.partes.hospedagem)}</b></li>
-                        <li><i className="tp-cor-comida" aria-hidden="true" /><span>Restaurante</span><b>{c.carregando ? "—" : reais(c.partes.restaurante)}</b></li>
-                      </ul>
-                    )}
                     <span className="tp-unidade-rodape">
-                      <span>{parte ? `${pct(parte)} do total` : ""}</span>
+                      <span>{c.partes && !c.carregando
+                        ? <>hosp. {reaisCurto(c.partes.hospedagem)} · rest. {reaisCurto(c.partes.restaurante)}</>
+                        : parte ? `${pct(parte)} do total` : ""}</span>
                       <span>{c.ate ? `até ${dataBr(c.ate)}` : ""}</span>
                     </span>
                     {c.dias && c.dias.esperados > c.dias.com && (

@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { Indicador, Variacao } from "./TotvsPartes";
+import Hotel from "./faturamento/Hotel";
 import {
-  MESES, SEMANA, dataBr, diaSemana, diasNoMes, escalaBonita, inteiro, maiuscula, mesAnterior, nomeMes, pct, reais, reaisCurto, somarMeses, titulo,
+  MESES, SEMANA, dataBr, diaSemana, diasNoMes, inteiro, maiuscula, mesAnterior, nomeMes, pct, reais, somarMeses, titulo,
 } from "@/lib/totvs-painel";
 
 // Faturamento dos hotéis na página de vendas, a partir dos lançamentos do PMS (função vendas_hoteis_dia,
@@ -80,7 +80,6 @@ export function DetalheHotel({ supabase, h, mes, ds, anterior, hoje }: {
   supabase: SupabaseClient; h: HotelInfo; mes: string; ds: HotelDia[]; anterior: HotelDia[]; hoje: string;
 }) {
   const [verDias, setVerDias] = useState(false);
-  const [foco, setFoco] = useState<string | null>(null);
   const [mesesHotel, setMesesHotel] = useState<MesHotel[] | null>(null);
   const [anoAntes, setAnoAntes] = useState<HotelDia[] | null>(null);
   const [pagamentos, setPagamentos] = useState<{ forma: string; valor: number; vezes: number }[] | null>(null);
@@ -134,16 +133,9 @@ export function DetalheHotel({ supabase, h, mes, ds, anterior, hoje }: {
   const comValor = ds.filter((d) => hospDia(d) + restDia(d) !== 0);
   const ultimo = comValor[comValor.length - 1]?.dia;
   const limite = ultimo ? +ultimo.slice(8, 10) : 0;
-  const ant = somarHotel(anterior.filter((d) => +d.dia.slice(8, 10) <= limite));
   const ano = anoAntes ? somarHotel(anoAntes.filter((d) => +d.dia.slice(8, 10) <= limite)) : null;
-  const diasCorridos = mes === hoje.slice(0, 7) ? +hoje.slice(8, 10) : diasNoMes(mes);
-  const mediaDia = s.total / Math.max(1, Math.min(diasCorridos, limite));
   const mh = mesesHotel?.find((x) => x.mes.startsWith(mes));
   const temTotvs = !!h.totvs_unidade && s.restauranteTotvs > 0;
-  const partes = [
-    { nome: "Hospedagem", valor: s.hospedagem, cor: "tp-cor-hosp" },
-    { nome: "Restaurante", valor: s.restaurante, cor: "tp-cor-comida" },
-  ];
   const composicao = [
     { nome: "Diárias", valor: s.diarias, nota: "com diferença de diária, early e late" },
     { nome: "Taxa de serviço", valor: s.taxaServico },
@@ -159,10 +151,6 @@ export function DetalheHotel({ supabase, h, mes, ds, anterior, hoje }: {
     ? pensao.filter((x) => /caf/i.test(x.pensao)).reduce((a, x) => ({ total: a.total + n(x.total), gratuidades: a.gratuidades + n(x.gratuidades) }), { total: 0, gratuidades: 0 })
     : null;
 
-  // Gráfico: barras empilhadas (hospedagem embaixo, restaurante em cima), sem os dias negativos (estornos)
-  const maxDia = Math.max(...ds.map((d) => Math.max(0, hospDia(d)) + Math.max(0, restDia(d))), 1);
-  const escala = escalaBonita(maxDia);
-  const dFoco = foco ? ds.find((d) => d.dia === foco) : undefined;
 
   return (
     <>
@@ -176,105 +164,11 @@ export function DetalheHotel({ supabase, h, mes, ds, anterior, hoje }: {
         <p className="tp-vazio">Ainda não há lançamentos deste mês no PMS para {nomeHotel(h)}.</p>
       ) : (
         <>
-          <section className="tp-painel tp-kpis">
-            <Indicador rotulo="Ocupação" valor={mh ? `${n(mh.ocupacao).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "—"}
-              nota={mh ? `${inteiro(mh.diarias_vendidas)} de ${inteiro(mh.uh_total)} UHs-noite` : undefined} />
-            <Indicador rotulo="Diárias vendidas" valor={mh ? inteiro(mh.diarias_vendidas) : "—"} nota={mh && mh.dias ? `${n(mh.diarias_vendidas / mh.dias).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} por noite` : undefined} />
-            <Indicador rotulo="Diária média" valor={mh && mh.diarias_vendidas ? reais(n(mh.diaria_media)) : "—"} nota="só a diária, sem taxas" />
-            <Indicador rotulo="RevPAR" valor={mh ? reais(n(mh.revpar)) : "—"} nota="diárias ÷ UHs disponíveis" />
-            <Indicador rotulo="Restaurante por diária" valor={mh && mh.diarias_vendidas ? reais(s.restaurante / mh.diarias_vendidas) : "—"} nota="restaurante ÷ diárias vendidas" />
-            <Indicador rotulo="Média por dia" valor={reais(mediaDia)} nota="faturamento total" />
-          </section>
+          <Hotel supabase={supabase} hotelId={h.id} nome={nomeHotel(h)} mes={mes} hoje={hoje}
+            fat={ds.map((d) => ({ dia: d.dia, hosp: hospDia(d), rest: restDia(d) }))}
+            mh={mh ?? null} mhAnt={mesesHotel?.find((x) => x.mes.startsWith(mesAnterior(mes))) ?? null} />
 
-          <section className="tp-painel tp-ritmo">
-            <div className="tp-ritmo-principal">
-              <span className="tp-rotulo">Faturamento no mês</span>
-              <b className="tp-numero tp-numero-xl">{reais(s.total)}</b>
-              <span className="tp-nota">Hospedagem {reais(s.hospedagem)} · restaurante {reais(s.restaurante)}</span>
-            </div>
-            <div className="tp-ritmo-compara">
-              <div>
-                <span className="tp-rotulo">Contra {MESES[+mesAnterior(mes).slice(5, 7) - 1]}, até o dia {limite}</span>
-                {ant.total > 0 ? (
-                  <>
-                    <b className="tp-numero"><Variacao v={s.total / ant.total - 1} /></b>
-                    <span className="tp-nota">{reais(ant.total)} no mesmo período</span>
-                  </>
-                ) : <span className="tp-nota">Sem lançamentos no mês anterior.</span>}
-              </div>
-              <div>
-                <span className="tp-rotulo">Contra {MESES[+mesAno.slice(5, 7) - 1]} de {mesAno.slice(0, 4)}, até o dia {limite}</span>
-                {ano === null ? <span className="tp-nota">Carregando…</span> : ano.total > 0 ? (
-                  <>
-                    <b className="tp-numero"><Variacao v={s.total / ano.total - 1} /></b>
-                    <span className="tp-nota">{reais(ano.total)} no mesmo período</span>
-                  </>
-                ) : <span className="tp-nota">Sem lançamentos desse mês no PMS para comparar.</span>}
-              </div>
-            </div>
-            <div className="tp-mix">
-              <span className="tp-rotulo">Hospedagem × restaurante</span>
-              <div className="tp-mix-barra" role="img" aria-label={partes.map((p) => `${p.nome} ${s.total ? pct(p.valor / s.total) : ""}`).join(", ")}>
-                {partes.filter((p) => p.valor > 0).map((p) => <i key={p.nome} className={p.cor} style={{ flexGrow: p.valor }} title={`${p.nome}: ${reais(p.valor)}`} />)}
-              </div>
-              <ul className="tp-legenda">
-                {partes.map((p) => (
-                  <li key={p.nome}><i className={p.cor} />{p.nome} <b>{s.total ? pct(p.valor / s.total) : ""}</b> <span>{reais(p.valor)}</span></li>
-                ))}
-              </ul>
-              <span className="tp-nota">Hospedagem = diárias, taxas de serviço e ISS, spa e serviços. Restaurante = {temTotvs ? "caixa da TOTVS (com o que foi para a conta do quarto) e frigobar" : "tudo o que o PDV do hotel vendeu (com o que foi para a conta do quarto): restaurante, bar e frigobar"}.</span>
-            </div>
-          </section>
-
-          <section className="tp-painel">
-            <div className="tp-painel-topo">
-              <h3>Faturamento por dia</h3>
-              <span className="tp-nota" aria-live="polite">
-                {dFoco
-                  ? `${SEMANA[diaSemana(dFoco.dia)]}, ${dataBr(dFoco.dia)} · hospedagem ${reais(hospDia(dFoco))} · restaurante ${reais(restDia(dFoco))}`
-                  : `Média ${reais(mediaDia)} · passe o mouse num dia para ver as partes`}
-              </span>
-            </div>
-            <div className="tp-grafico" style={{ "--tp-dias": diasNoMes(mes) } as CSSProperties}>
-              <div className="tp-plot">
-                {[1, 0.5, 0].map((f) => (
-                  <span key={f} className={f ? "tp-grade" : "tp-grade base"} style={{ bottom: `${f * 100}%` }} aria-hidden="true">
-                    <em>{f ? reaisCurto(escala * f) : "R$ 0"}</em>
-                  </span>
-                ))}
-                <div className="tp-barras" role="list" onMouseLeave={() => setFoco(null)}>
-                  {Array.from({ length: diasNoMes(mes) }, (_, i) => {
-                    const dia = `${mes}-${String(i + 1).padStart(2, "0")}`;
-                    const d = ds.find((x) => x.dia === dia);
-                    const hh = d ? Math.max(0, hospDia(d)) : 0, rr = d ? Math.max(0, restDia(d)) : 0;
-                    return (
-                      <div key={dia} role="listitem" className={`tp-coluna${foco === dia ? " on" : ""}`} tabIndex={d ? 0 : -1}
-                        onMouseEnter={() => setFoco(dia)} onFocus={() => setFoco(dia)} onBlur={() => setFoco(null)}
-                        aria-label={d ? `${dataBr(dia)}: hospedagem ${reais(hospDia(d))}, restaurante ${reais(restDia(d))}` : `${dataBr(dia)}: sem lançamentos`}>
-                        {d && hh + rr > 0 && (
-                          <span className="tp-pilha" style={{ height: `${Math.max(1, ((hh + rr) / escala) * 100)}%` }}>
-                            {hh > 0 && <i className="h" style={{ flexGrow: hh }} />}
-                            {rr > 0 && <i className="r" style={{ flexGrow: rr }} />}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="tp-dias" aria-hidden="true">
-                {Array.from({ length: diasNoMes(mes) }, (_, i) => {
-                  const dia = `${mes}-${String(i + 1).padStart(2, "0")}`;
-                  const marco = i === 0 || (i + 1) % 5 === 0;
-                  return <span key={dia} className={`${[0, 6].includes(diaSemana(dia)) ? "fds" : ""}${marco ? " marco" : ""}`}>{i + 1}</span>;
-                })}
-              </div>
-            </div>
-            <ul className="tp-legenda tp-legenda-dias">
-              <li><i className="tp-cor-hosp" />Hospedagem</li>
-              <li><i className="tp-cor-comida" />Restaurante</li>
-            </ul>
-          </section>
+          <div className="fa-secao"><h2>Detalhe do mês</h2><span className="fa-nota">de onde vem o faturamento, pagamentos, canais e restaurante{ano && ano.total > 0 ? ` · ${maiuscula(MESES[+mesAno.slice(5, 7) - 1])} de ${mesAno.slice(0, 4)} no mesmo período: ${reais(ano.total)}` : ""}</span></div>
 
           <div className="tp-duas">
             <section className="tp-painel">

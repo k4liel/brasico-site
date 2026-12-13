@@ -7562,3 +7562,179 @@ a.pv-indice-cartao:hover { border-color: var(--gold); transform: translateY(-2px
   .bn-itens { padding: 0 14px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .bn-esqueleto span { animation: none; } .bn-card, .bn-cards { transition: none; } }
+
+/* ===================== Faturamento · painel (mistura das prévias A e B, 13/12/2026) =====================
+   components/faturamento/*: o dia em destaque (fa-hero), números do mês (fa-faixa), calendário (fa-cal)
+   e listas/barras. Compacto: raio 12, espaços de 12 a 20 px. Cores: ouro = restaurante, azul = hospedagem. */
+.tp { --fa-ouro: #b07a1f; --fa-azul: #3a62b0; --fa-verde: #2f7a3e; --fa-trilho: #eceae4; --fa-fraco: #c9c5ba; --fa-cinza: #9aa0ab; }
+:root[data-theme="dark"] .tp { --fa-ouro: #c9a463; --fa-azul: #5a82d2; --fa-verde: #6cc07c; --fa-trilho: #232834; --fa-fraco: #3d4452; --fa-cinza: #4a5262; }
+.fa-rot { display: block; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.fa-nota { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin: 0; }
+.fa-nota b { color: var(--strong); font-weight: 600; }
+.fa-vazio { margin: 0; padding: 18px 0; font-size: 13px; color: var(--muted); }
+.fa-var { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fa-var.sobe { color: var(--tp-sobe); } .fa-var.desce { color: var(--tp-desce); }
+.fa-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.fa-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
+.fa-topo h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--strong); }
+.fa-carregando { height: 160px; border-radius: 10px; background: var(--fa-trilho); animation: tp-pulso 1.6s ease-in-out infinite; }
+.fa-carregando-baixo { height: 80px; }
+.fa-vivo { display: inline-flex; align-items: center; gap: 6px; color: var(--tp-sobe); font-weight: 600; }
+.fa-vivo i { width: 6px; height: 6px; border-radius: 9px; background: currentColor; animation: tp-pulso 1.6s ease-in-out infinite; }
+.c-comida { background: var(--fa-ouro); } .c-bebida { background: var(--fa-azul); } .c-outros { background: var(--fa-cinza); }
+.c-hosp { background: var(--fa-azul); } .c-prev { background: transparent; border: 1px dashed var(--fa-azul); }
+
+/* O dia */
+.fa-hero { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 12px; scroll-margin-top: 80px; }
+.fa-hero-esq { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 18px; border-right: 1px solid var(--border); min-width: 0; }
+.fa-hero-dir { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px 14px; min-width: 0; }
+.fa-dianav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: center; }
+.fa-dianav b { display: block; font-size: 15px; font-weight: 600; color: var(--strong); }
+.fa-dianav span { font-size: 12px; color: var(--muted); }
+.fa-seta { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border); font-size: 18px; line-height: 1; color: var(--strong); cursor: pointer; }
+.fa-seta:hover:not(:disabled) { background: var(--hover-bg); }
+.fa-seta:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.fa-seta:disabled { opacity: .3; cursor: default; }
+.fa-grande { font-family: var(--font-serif), Georgia, serif; font-size: 36px; font-weight: 600; line-height: 1.15; color: var(--strong); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.fa-comp { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.fa-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); padding-top: 12px; }
+.fa-mini > div { min-width: 0; } .fa-mini > div + div { border-left: 1px solid var(--border); padding-left: 14px; }
+.fa-mini b { display: block; font-size: 17px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-anel-linha { display: flex; align-items: center; gap: 16px; }
+.fa-anel { width: 96px; height: 96px; flex: none; }
+.fa-anel-trilho { fill: none; stroke: var(--fa-trilho); stroke-width: 10; }
+.fa-anel-valor { fill: none; stroke: var(--fa-azul); stroke-width: 10; stroke-linecap: round; transition: stroke-dasharray .4s; }
+.fa-anel text { fill: var(--strong); font-size: 20px; font-weight: 600; font-family: var(--font-sans), sans-serif; }
+.fa-anel-linha .fa-grande { font-size: 30px; }
+.fa-mix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12px; color: var(--muted); }
+.fa-mix > span:not(.fa-mix-barra) { display: inline-flex; align-items: center; gap: 6px; }
+.fa-mix > span i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.fa-mix b { color: var(--strong); font-weight: 600; }
+.fa-mix-barra { display: flex; width: 100%; height: 6px; border-radius: 9px; overflow: hidden; background: var(--fa-trilho); }
+.fa-mix-barra i { display: block; min-width: 2px; }
+.fa-mix-grande { gap: 8px 20px; font-size: 13px; }
+.fa-mix-grande .fa-mix-barra { height: 10px; margin-bottom: 4px; }
+.fa-legenda { display: inline-flex; align-items: center; gap: 6px 8px; font-size: 12px; color: var(--muted); }
+.fa-legenda i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-left: 6px; }
+
+/* Barras (SVG) */
+.fa-barras { display: block; width: 100%; height: auto; overflow: visible; }
+.fa-grade { stroke: var(--border); stroke-width: 1; }
+.fa-eixo { fill: var(--muted); font-size: 11px; opacity: .85; }
+.fa-eixo.forte { font-weight: 700; opacity: 1; }
+.fa-eixo.on { fill: var(--gold); font-weight: 700; opacity: 1; }
+.fa-media { stroke: var(--muted); stroke-dasharray: 4 4; opacity: .6; }
+.fa-media-txt { font-size: 10.5px; }
+.fa-valor { fill: var(--strong); font-size: 11px; font-weight: 600; }
+.fa-alvo { fill: transparent; }
+.fa-col { fill: var(--fa-cinza); transition: fill .15s; }
+.fa-col-zero { fill: var(--border); }
+.fa-barras-ouro .fa-barra.forte .fa-col { fill: color-mix(in srgb, var(--fa-ouro) 55%, var(--fa-cinza)); }
+.fa-barras-ouro .fa-barra.on .fa-col { fill: var(--fa-ouro); }
+.fa-barras-ouro .fa-barra.fraco .fa-col { opacity: .7; }
+.fa-barras-azul .fa-col { fill: var(--fa-azul); }
+.fa-barras-azul .fa-barra.previsto .fa-col { fill: color-mix(in srgb, var(--fa-azul) 22%, transparent); stroke: var(--fa-azul); stroke-dasharray: 3 2; stroke-width: 1; }
+.fa-barras-azul .fa-barra.on .fa-col { fill: var(--fa-ouro); stroke: none; }
+.fa-barra.clicavel { cursor: pointer; }
+.fa-barra.clicavel:hover .fa-col { filter: brightness(1.18); }
+
+/* Listas com barra */
+.fa-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fa-lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; font-size: 12.5px; }
+.fa-lista li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.fa-lista li small { color: var(--muted); margin-left: 6px; font-size: 11.5px; }
+.fa-lista li b { font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+.fa-lista li > i { grid-column: 1 / -1; height: 3px; border-radius: 9px; background: var(--fa-trilho); overflow: hidden; }
+.fa-lista li > i em { display: block; height: 100%; border-radius: 9px; background: var(--fa-ouro); }
+.fa-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+
+/* O mês */
+.fa-secao { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 28px 0 12px; }
+.fa-secao h2 { margin: 0; font-family: var(--font-serif), Georgia, serif; font-size: 20px; color: var(--strong); }
+.fa-faixa { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+.fa-faixa > div { padding: 13px 18px; min-width: 0; }
+.fa-faixa > div + div { border-left: 1px solid var(--border); }
+.fa-faixa b { display: block; margin: 2px 0 1px; font-size: 20px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-faixa small { display: block; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.fa-duas { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; margin-bottom: 12px; align-items: start; }
+.fa-coluna { display: grid; gap: 12px; min-width: 0; }
+.fa-escala { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.fa-escala i { width: 16px; height: 8px; border-radius: 2px; display: inline-block; }
+
+/* Calendário */
+.fa-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.fa-cal-sem { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); text-align: center; padding-bottom: 2px; }
+.fa-cal-dia { all: unset; box-sizing: border-box; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; min-height: 64px; padding: 7px 8px; border-radius: 8px; border: 1px solid transparent; background: var(--fa-trilho); cursor: pointer; min-width: 0; transition: transform .12s, box-shadow .12s; }
+.fa-cal-dia:hover:not(.parado) { transform: translateY(-1px); box-shadow: 0 4px 10px var(--shadow); }
+.fa-cal-dia:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.fa-cal-dia.parado { cursor: default; opacity: .55; }
+.fa-cal-dia.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.fa-cal-n { font-size: 11.5px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; gap: 4px; }
+.fa-cal-n em { font-style: normal; font-size: 10px; color: var(--gold); text-transform: uppercase; letter-spacing: .04em; }
+.fa-cal-dia b { font-size: 13px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-cal-dia small { font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* tons do restaurante (ouro): do apagado ao ouro cheio; nos dois últimos o texto fica escuro */
+.fa-cal-ouro .n1, .fa-escala .n1 { background: color-mix(in srgb, var(--fa-ouro) 14%, var(--fa-trilho)); }
+.fa-cal-ouro .n2, .fa-escala .n2 { background: color-mix(in srgb, var(--fa-ouro) 30%, var(--fa-trilho)); }
+.fa-cal-ouro .n3, .fa-escala .n3 { background: color-mix(in srgb, var(--fa-ouro) 50%, var(--fa-trilho)); }
+.fa-cal-ouro .n4, .fa-escala .n4 { background: color-mix(in srgb, var(--fa-ouro) 75%, var(--fa-trilho)); }
+.fa-cal-ouro .n5, .fa-escala .n5 { background: var(--fa-ouro); }
+.fa-cal-ouro .n4 :is(b, small, .fa-cal-n), .fa-cal-ouro .n5 :is(b, small, .fa-cal-n) { color: #1d1608; }
+.fa-cal-ouro .n4 .fa-cal-n em, .fa-cal-ouro .n5 .fa-cal-n em { color: #1d1608; }
+/* tons do hotel (azul) */
+.fa-cal-azul .n1 { background: color-mix(in srgb, var(--fa-azul) 14%, var(--fa-trilho)); }
+.fa-cal-azul .n2 { background: color-mix(in srgb, var(--fa-azul) 30%, var(--fa-trilho)); }
+.fa-cal-azul .n3 { background: color-mix(in srgb, var(--fa-azul) 48%, var(--fa-trilho)); }
+.fa-cal-azul .n4 { background: color-mix(in srgb, var(--fa-azul) 68%, var(--fa-trilho)); }
+.fa-cal-azul .n5 { background: color-mix(in srgb, var(--fa-azul) 88%, var(--fa-trilho)); }
+.fa-cal-azul .n4 :is(b, small, .fa-cal-n), .fa-cal-azul .n5 :is(b, small, .fa-cal-n) { color: #fff; }
+.fa-cal-azul .previsto { background: color-mix(in srgb, var(--fa-azul) 8%, var(--fa-trilho)) !important; border: 1px dashed color-mix(in srgb, var(--fa-azul) 55%, transparent); }
+.fa-cal-azul .previsto :is(b, small, .fa-cal-n) { color: var(--text); }
+.fa-cal-azul .previsto small { color: var(--muted); }
+.fa-cal-azul .previsto.on { border: 1px solid var(--gold); }
+
+@media (max-width: 1100px) {
+  .fa-hero { grid-template-columns: 1fr; }
+  .fa-hero-esq { border-right: 0; border-bottom: 1px solid var(--border); }
+  .fa-duas { grid-template-columns: 1fr; }
+  .fa-faixa { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fa-faixa > div:nth-child(4) { border-left: 0; }
+  .fa-faixa > div:nth-child(n + 4) { border-top: 1px solid var(--border); }
+}
+@media (max-width: 760px) {
+  .fa-tres { grid-template-columns: 1fr; }
+  .fa-faixa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fa-faixa > div { border-left: 0 !important; border-top: 1px solid var(--border); }
+  .fa-faixa > div:nth-child(even) { border-left: 1px solid var(--border) !important; }
+  .fa-faixa > div:nth-child(-n + 2) { border-top: 0; }
+  .fa-faixa > div:nth-child(5) { grid-column: 1 / -1; }
+  .fa-grande { font-size: 30px; }
+  .fa-cal-dia { min-height: 52px; padding: 5px 6px; }
+  .fa-cal-dia small { display: none; }
+  .fa-cal-dia b { font-size: 11.5px; }
+  .fa-hero-esq, .fa-hero-dir { padding: 14px; }
+}
+
+/* Faturamento · troca de casas compacta (13/12/2026): cartões baixos, uma linha de informação */
+.tp-geral { gap: 12px; }
+.tp-geral-total { padding: 14px 18px !important; }
+.tp-geral-total .tp-numero-xl { font-size: 28px; }
+.tp-geral-unidades { grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)) !important; gap: 10px !important; }
+.tp-unidade { padding: 10px 13px 11px !important; gap: 3px !important; border-radius: 11px !important; min-height: 0 !important; }
+.tp-unidade .tp-unidade-tipo { font-size: 10.5px; }
+.tp-unidade .tp-unidade-nome { font-size: 13.5px; }
+.tp-unidade .tp-numero { font-size: 19px !important; line-height: 1.2; }
+.tp-unidade .tp-participa { height: 3px; margin: 3px 0 2px; }
+.tp-unidade .tp-unidade-rodape { font-size: 11.5px; }
+.tp-unidade .tp-selo { font-size: 11px; padding: 1px 7px; }
+.tp-unidade.on { box-shadow: 0 0 0 1px var(--gold) inset; }
+.fa-barras-caixa { width: 100%; min-width: 0; }
+.fa-rs { font-style: normal; }
+.fa-cal-dia.hoje:not(.on) { border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+@media (max-width: 760px) {
+  .fa-rs, .fa-cal-n em { display: none; }
+  .fa-cal { gap: 3px; }
+  .fa-cal-dia { min-height: 46px; padding: 4px 5px; border-radius: 6px; }
+  .fa-cal-dia b { font-size: 11px; }
+  .fa-lista li:nth-child(n + 6) { display: none; }
+}
