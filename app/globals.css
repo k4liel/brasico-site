@@ -2953,8 +2953,9 @@ tr.ep-piscar > * { animation: ep-piscar 1.6s ease; }
 .pe-ocup.alta i::after { background: var(--strong); }
 .pe-ocup.alta strong { color: var(--strong); }
 .pe-grade th.pe-dia.passado span.pe-ocup { opacity: .6; }
-.pt-escala[data-visao="mes"] .pe-grade th.pe-dia span.pe-ocup { margin: 5px 4px 0; }
+.pt-escala[data-visao="mes"] .pe-grade th.pe-dia span.pe-ocup { margin: 5px 2px 0; }
 .pt-escala[data-visao="mes"] .pe-ocup strong { font-size: 10px; }
+.pe-ocup strong em { font-style: normal; font-size: .78em; font-weight: 600; margin-left: 1px; opacity: .8; }
 .pe-grade thead th.pe-nome .pe-ocup-legenda { display: block; margin-top: 6px; font-size: 9px; font-weight: 700; letter-spacing: .06em; color: var(--gold); }
 .pe-alerta { position: absolute; left: 3px; top: 3px; width: 0; height: 0; border-style: solid; border-width: 8px 8px 0 0; border-color: #c98a1b transparent transparent transparent; border-radius: 2px 0 0 0; }
 .pe-alerta.erro { border-color: var(--danger) transparent transparent transparent; }

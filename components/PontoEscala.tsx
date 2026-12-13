@@ -711,7 +711,7 @@ export default function PontoEscala({
             <tr>
               <th className="pe-nome">{pessoas.length} {pessoas.length === 1 ? "pessoa" : "pessoas"}
                 {ocupacao && <small className="pe-ocup-legenda" title={`Quartos ocupados na noite de cada dia no PMS: os dias que passaram pela ocupação oficial, hoje e os próximos pelas reservas (atualiza sozinho)`}>
-                  Ocupação · {ocupacao.local}{visao === "mes" ? " (%)" : ""}</small>}
+                  Ocupação · {ocupacao.local}</small>}
               </th>
               {dias.map((d) => {
                 const dow = diaSemana(d);
@@ -728,7 +728,7 @@ export default function PontoEscala({
                     <span>{mes1 ? MESES_CURTOS[Number(d.slice(5, 7)) - 1] : visao === "mes" ? DIAS_SEMANA[dow].slice(0, 1) : DIAS_SEMANA[dow]}</span><b>{Number(d.slice(8, 10))}</b>
                     {ocupacao && (oc ? (
                       <span className={`pe-ocup ${nivelOcupacao(pct)}`} aria-label={`${oc.o} de ${oc.t} quartos, ${pct}%`}>
-                        {visao === "mes" ? <strong>{pct}</strong> : <><small>{oc.o}/{oc.t}</small><strong>{pct}%</strong></>}
+                        {visao === "mes" ? <strong>{pct}<em>%</em></strong> : <><small>{oc.o}/{oc.t}</small><strong>{pct}%</strong></>}
                         <i style={{ "--p": `${Math.min(pct, 100)}%` } as React.CSSProperties} aria-hidden="true" />
                       </span>
                     ) : <span className="pe-ocup vazio" aria-hidden="true" />)}
