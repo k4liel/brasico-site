@@ -386,8 +386,8 @@ function Instagram({ perfil, casa }: { perfil: string; casa: string }) {
 
 type Casa = { casa: string; grupo: string; instagram: string; menus: MenuPublico[] };
 
-// Abas agrupadas por título (13/12/2026, pedido do dono): "Restaurantes Cicchetti · 3 unidades" (Pipa, João Pessoa,
-// Ponta Negra) e "Hotéis · 2 unidades" (Sempre Vivo, Filha da Lua); o grupo vem de cardapios_casas.grupo.
+// Abas agrupadas por título (13/12/2026, pedido do dono): "Restaurantes Cicchetti" (Pipa, João Pessoa,
+// Ponta Negra) e "Hotéis" (Sempre Vivo, Filha da Lua), sem a contagem de unidades (tirada a pedido do dono); o grupo vem de cardapios_casas.grupo.
 // Dentro do grupo dos Cicchetti a aba mostra só o lugar. Casa sem grupo fica solta, sem título.
 function AbasCasas({ casas, cartao, vendo }: { casas: Casa[]; cartao: (m: MenuPublico) => React.ReactNode; vendo: MenuPublico | null }) {
   const [ativa, setAtiva] = useState(casas[0]?.casa ?? "");
@@ -460,10 +460,7 @@ function AbasCasas({ casas, cartao, vendo }: { casas: Casa[]; cartao: (m: MenuPu
           {grupos.map((g) => (
             <div key={g.nome || "-"} className={`mp-grupo${g.nome ? "" : " solto"}`} role="presentation">
               {g.nome && (
-                <span className="mp-grupo-nome">
-                  {g.nome}
-                  <em>{g.casas.length} {g.casas.length > 1 ? "unidades" : "unidade"}</em>
-                </span>
+                <span className="mp-grupo-nome">{g.nome}</span>
               )}
               <div className="mp-grupo-abas" role="presentation">
           {g.casas.map((c) => {
