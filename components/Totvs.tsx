@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { Garcons, Indicador, PainelDia, Perdas, Produtos, Variacao } from "./TotvsPartes";
+import FaturamentoTopo, { type CartaoOperacao } from "./FaturamentoTopo";
 import { DetalheHotel, type HotelDia, type HotelInfo, nomeHotel, somarHotel, ultimoDiaHotel } from "./VendasHoteis";
 import {
   type Dia, type Historico, type Ponto, type Unidade, MESES, SEMANA, comMovimento, dataBr, dataLonga, horaBr, diaSemana, diasNoMes,
@@ -44,6 +45,8 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   const [hoteisDias, setHoteisDias] = useState<HotelDia[] | null>(null);
   // Hotel escolhido nos cartões do topo (null = uma unidade da TOTVS)
   const [hotelSel, setHotelSel] = useState<string | null>(null);
+  // Primeiro dia com venda de cada unidade (sem nenhum = casa que ainda vai começar, ex.: João Pessoa)
+  const [inicio, setInicio] = useState<Record<string, string | null> | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -57,6 +60,12 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
       setUnidades(lista);
       setEncerradas(fechadas);
       setUnidade((atual) => atual ?? lista[0]?.id ?? null);
+      const ini: Record<string, string | null> = {};
+      await Promise.all(lista.map(async (x) => {
+        const { data: p1 } = await supabase.from("totvs_dias").select("dia").eq("unidade_id", x.id).gt("total", 0).order("dia").limit(1);
+        ini[x.id] = (p1?.[0]?.dia as string | undefined) ?? null;
+      }));
+      setInicio(ini);
       const arq: Record<string, Ponto[]> = {};
       for (const f of fechadas) {
         const { data: pts } = await supabase.from("totvs_dias").select("dia,total,pessoas,status").eq("unidade_id", f.id)
@@ -163,6 +172,14 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   const doMes = (dias ?? []).filter((d) => d.dia.startsWith(mes) && operando(d));
   const doAnterior = (dias ?? []).filter((d) => d.dia.startsWith(mesAnterior(mes)) && operando(d));
 
+  // Casa nova: nenhum dia com venda até agora, ou o mês é antes da primeira venda
+  const inicioDe = (id: string) => (inicio ? inicio[id] ?? null : null);
+  const naoComecou = (id: string, m: string) => {
+    if (!inicio || !(id in inicio)) return false;
+    const c = inicio[id];
+    return !c || m < c.slice(0, 7);
+  };
+
   // Resumo de cada unidade no mês (a encerrada aparece nos meses em que ainda operava)
   const noMes = [...unidades, ...encerradas.filter((u) => (u.encerrada_em as string).slice(0, 7) >= mes && (arquivo[u.id] ?? []).some((p) => p.dia.startsWith(mes)))];
   const resumoDe = (u: Unidade) => {
@@ -170,8 +187,12 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     const s = somar(ds);
     const ultimo = ds[ds.length - 1];
     const fim = u.encerrada_em && u.encerrada_em < ultimoPossivel ? u.encerrada_em : ultimoPossivel;
-    const diasEsperados = fim.startsWith(mes) ? Math.max(0, +fim.slice(8, 10) - (!u.encerrada_em && mesAtual && antesDaAgenda && !ds.some((d) => d.dia === ontem) ? 1 : 0)) : 0;
-    return { u, ds, s, ultimo, diasEsperados, revisar: ds.filter((d) => d.status === "revisar").length };
+    const comeco = inicioDe(u.id);
+    const pulados = comeco && comeco.startsWith(mes) ? +comeco.slice(8, 10) - 1 : 0;
+    const diasEsperados = naoComecou(u.id, mes) ? 0
+      : fim.startsWith(mes) ? Math.max(0, +fim.slice(8, 10) - pulados - (!u.encerrada_em && mesAtual && antesDaAgenda && !ds.some((d) => d.dia === ontem) ? 1 : 0)) : 0;
+    const comVenda = ds.filter((d) => (!comeco || d.dia >= comeco)).length;
+    return { u, ds, s, ultimo, diasEsperados, comVenda, revisar: ds.filter((d) => d.status === "revisar").length };
   };
   const resumoUnidades = noMes.map(resumoDe);
 
@@ -203,8 +224,10 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
 
   const faltam: string[] = [];
   const ultimoDaUnidade = encerradaSel && encerradaSel < ultimoPossivel ? encerradaSel : ultimoPossivel;
-  if (!encerradaSel) for (let i = 1; i <= +ultimoPossivel.slice(8, 10); i++) {
+  const comecoSel = unidade ? inicioDe(unidade) : null;
+  if (!encerradaSel && !(unidade && naoComecou(unidade, mes))) for (let i = 1; i <= +ultimoPossivel.slice(8, 10); i++) {
     const d = `${mes}-${String(i).padStart(2, "0")}`;
+    if (comecoSel && d < comecoSel) continue;
     if (d <= ultimoPossivel && !ds.some((x) => x.dia === d) && !(d === ontem && antesDaAgenda)) faltam.push(d);
   }
 
@@ -257,6 +280,19 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   const mostrarTotvs = !hotelAtivo || (!!hotelAtivo.totvs_unidade && hotelAtivo.totvs_unidade === unidade);
   function escolherUnidade(id: string) { setHotelSel(null); setUnidade(id); }
   function escolherHotel(h: HotelInfo) { setHotelSel(h.id); if (h.totvs_unidade) setUnidade(h.totvs_unidade); }
+  const cartoes: CartaoOperacao[] = [
+    ...unidadesCartao.map(({ u, s: su, ultimo, diasEsperados, comVenda, revisar }) => ({
+      id: u.id, tipo: "restaurante" as const, nome: u.nome, total: su.total, ativo: !hotelAtivo && u.id === unidade,
+      carregando: dias === null, emBreve: dias !== null && naoComecou(u.id, mes), encerradaEm: u.encerrada_em,
+      aoVivo: mesAtual && ultimo?.dia === hoje && Number(ultimo.total) > 0, ate: ultimo && Number(su.total) > 0 ? ultimo.dia : null,
+      dias: { com: Math.min(comVenda, diasEsperados || comVenda), esperados: diasEsperados }, revisar,
+    })),
+    ...hoteisCartao.map(({ h, s: sh, ultimo }) => ({
+      id: h.id, tipo: "hotel" as const, nome: nomeHotel(h), total: sh.total, ativo: hotelAtivo?.id === h.id,
+      carregando: hoteisDias === null || dias === null, ate: ultimo ?? null,
+      partes: { hospedagem: sh.hospedagem, restaurante: sh.restaurante },
+    })),
+  ];
   const escala = escalaBonita(maxDia);
   const diaFoco = foco ? ds.find((d) => d.dia === foco) : undefined;
   const diaPadrao = (ativos[ativos.length - 1] ?? ds[ds.length - 1])?.dia ?? null;
@@ -299,27 +335,12 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     <div className="pagina">
       <Topo email={userEmail} ativo="vendas" />
       <main className="miolo tp">
-        <header className="tp-cabeca">
-          <div>
-            <span className="tp-sobre">Restaurantes e hotéis</span>
-            <h1>Faturamento das operações</h1>
-          </div>
-        </header>
-
-        {/* Período: mês e ano em duas caixas; meses sem dados ficam desativados */}
-        <nav className="tp-periodo" aria-label="Escolher período">
-          <select aria-label="Mês" value={mes.slice(5)} onChange={(e) => setMes(`${mes.slice(0, 4)}-${e.target.value}`)}>
-            {MESES.map((nome, i) => {
-              const mm = String(i + 1).padStart(2, "0");
-              const m = `${mes.slice(0, 4)}-${mm}`;
-              return <option key={mm} value={mm} disabled={!meses.includes(m) || (!!encerradaSel && m > encerradaSel.slice(0, 7))}>{maiuscula(nome)}</option>;
-            })}
-          </select>
-          <select aria-label="Ano" value={mes.slice(0, 4)}
-            onChange={(e) => { const a = e.target.value; setMes(meses.find((m) => m.startsWith(a) && m.slice(5) === mes.slice(5)) ?? meses.filter((m) => m.startsWith(a)).pop() ?? mes); }}>
-            {anos.map((a) => <option key={a} value={a}>{a}</option>)}
-          </select>
-        </nav>
+        <FaturamentoTopo mes={mes} meses={meses} anos={anos} onMes={setMes} total={totalGeral} carregando={dias === null}
+          mesBloqueado={(m) => !!encerradaSel && m > encerradaSel.slice(0, 7)}
+          cartoes={cartoes} onEscolher={(c) => {
+            if (c.tipo === "hotel") { const h = hoteisNoMes.find((x) => x.id === c.id); if (h) escolherHotel(h); }
+            else escolherUnidade(c.id);
+          }} />
 
         {buscando.length > 0 && (
           <p className="tp-sinc">
@@ -330,51 +351,6 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
             </span>
           </p>
         )}
-
-        {/* Um cartão por operação: restaurante (TOTVS) ou hotel inteiro (PMS) */}
-        <section className="tp-painel tp-geral" aria-label="Faturamento das operações">
-          <div className="tp-geral-total">
-            <span className="tp-rotulo">Faturamento no mês</span>
-            <b className="tp-numero tp-numero-xl">{dias === null ? "—" : reais(totalGeral)}</b>
-            <span className="tp-nota">{maiuscula(nomeMes(mes))} · {plural(unidadesCartao.length + hoteisCartao.length, "operação", "operações")}</span>
-          </div>
-          <div className="tp-geral-unidades">
-            {unidadesCartao.map(({ u, s: su, ds: dsu, ultimo, diasEsperados, revisar }) => {
-              const on = !hotelAtivo && u.id === unidade;
-              return (
-                <button key={u.id} className={on ? "tp-unidade on" : "tp-unidade"} onClick={() => escolherUnidade(u.id)} aria-pressed={on}>
-                  <span className="tp-unidade-nome">{u.nome}</span>
-                  {u.encerrada_em && <span className="tp-encerrada">Encerrada em {dataLonga(u.encerrada_em)}</span>}
-                  <b className="tp-numero">{dias === null ? "—" : reais(su.total)}</b>
-                  <span className="tp-participa" aria-hidden="true"><i style={{ width: `${totalGeral ? (su.total / totalGeral) * 100 : 0}%` }} /></span>
-                  <span className="tp-nota">
-                    Restaurante · {totalGeral ? `${pct(su.total / totalGeral)} do total · ` : ""}{dsu.length}/{diasEsperados} dias
-                    {ultimo ? ` · até ${dataBr(ultimo.dia)}` : ""}
-                  </span>
-                  {revisar > 0 && <span className="tp-selo">{revisar} para revisar</span>}
-                </button>
-              );
-            })}
-            {hoteisCartao.map(({ h, s: sh, ultimo }) => {
-              const on = hotelAtivo?.id === h.id;
-              const carregando = hoteisDias === null || dias === null;
-              return (
-                <button key={h.id} className={on ? "tp-unidade on" : "tp-unidade"} onClick={() => escolherHotel(h)} aria-pressed={on}>
-                  <span className="tp-unidade-nome">{nomeHotel(h)}</span>
-                  <b className="tp-numero">{carregando ? "—" : reais(sh.total)}</b>
-                  <span className="tp-participa" aria-hidden="true"><i style={{ width: `${totalGeral ? (sh.total / totalGeral) * 100 : 0}%` }} /></span>
-                  <ul className="tp-unidade-partes">
-                    <li><i className="tp-cor-hosp" aria-hidden="true" /><span>Hospedagem</span><b>{carregando ? "—" : reais(sh.hospedagem)}</b></li>
-                    <li><i className="tp-cor-comida" aria-hidden="true" /><span>Restaurante</span><b>{carregando ? "—" : reais(sh.restaurante)}</b></li>
-                  </ul>
-                  <span className="tp-nota">
-                    {totalGeral && !carregando ? `${pct(sh.total / totalGeral)} do total` : ""}{ultimo ? ` · até ${dataBr(ultimo)}` : ""}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
 
         {resumoArquivo.length > 0 && (
           <section className="tp-arquivo" aria-label="Unidades encerradas">
@@ -441,7 +417,9 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
                 {encerradaSel && mes > encerradaSel.slice(0, 7)
                   ? <>{sel.u.nome} encerrou as atividades em {dataLonga(encerradaSel)}.{" "}
                     <button type="button" className="ghost small" onClick={() => setMes(encerradaSel.slice(0, 7))}>Ver o último mês de operação</button></>
-                  : `Ainda não há vendas deste mês para ${sel.u.nome}.`}
+                  : unidade && naoComecou(unidade, mes)
+                    ? `${sel.u.nome} ainda não começou a vender pela TOTVS. Quando a primeira venda chegar, o painel desta casa aparece aqui sozinho, atualizado a cada minuto.`
+                    : `Ainda não há vendas deste mês para ${sel.u.nome}.`}
               </p>
             ) : (
               <>

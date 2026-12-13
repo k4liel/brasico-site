@@ -1234,8 +1234,9 @@ a.wa-doc:hover { background: color-mix(in srgb, var(--wa-citacao) 60%, var(--wa-
   --tp-sobe: #2f7a3e;
   --tp-desce: #b3261e;
   --tp-alerta: #b26a00;
-  max-width: 1120px;
 }
+/* A página usa a largura da tela (era 1120 px e ficava espremida no meio) */
+.miolo.tp { max-width: 1680px; padding: 28px clamp(16px, 3vw, 44px) 64px; }
 :root[data-theme="dark"] .tp {
   --tp-ouro: #b98a2c;
   --tp-azul: #5a82d2;
@@ -1248,11 +1249,19 @@ a.wa-doc:hover { background: color-mix(in srgb, var(--wa-citacao) 60%, var(--wa-
 .tp h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--strong); letter-spacing: .01em; }
 .tp small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
 
-.tp-cabeca { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.tp-cabeca { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; margin-bottom: 20px; }
+.tp-cabeca-texto { min-width: 0; }
 .tp-cabeca h1 { margin: 2px 0 0; font-size: 30px; letter-spacing: -.01em; }
+.tp-cabeca-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 .tp-sobre { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
-.tp-periodo { display: flex; align-items: center; gap: 8px; margin: -6px 0 20px; }
-.tp-periodo select { width: auto; padding: 7px 12px; border-radius: 10px; background: var(--panel); color: var(--strong); font-size: 14px; font-weight: 600; cursor: pointer; }
+.tp-vivo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--tp-sobe); }
+.tp-vivo i { width: 7px; height: 7px; border-radius: 999px; background: currentColor; animation: tp-pulso 1.6s ease-in-out infinite; }
+.tp-periodo { display: flex; align-items: center; gap: 6px; }
+.tp-periodo select { width: auto; padding: 8px 12px; border-radius: 10px; background: var(--panel); color: var(--strong); font-size: 14px; font-weight: 600; cursor: pointer; }
+.tp-periodo-seta { all: unset; box-sizing: border-box; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--strong); cursor: pointer; }
+.tp-periodo-seta:hover:not(:disabled) { background: var(--hover-bg); }
+.tp-periodo-seta:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.tp-periodo-seta:disabled { opacity: .35; cursor: default; }
 
 .tp-sinc { display: flex; align-items: flex-start; gap: 10px; margin: -6px 0 18px; font-size: 13px; color: var(--muted); }
 .tp-pulso { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 999px; background: var(--tp-ouro); animation: tp-pulso 1.6s ease-in-out infinite; }
@@ -1267,23 +1276,50 @@ a.wa-doc:hover { background: color-mix(in srgb, var(--wa-citacao) 60%, var(--wa-
 .tp-sobe { color: var(--tp-sobe); }
 .tp-desce { color: var(--tp-desce); }
 
-/* Resumo geral */
-.tp-geral { display: grid; grid-template-columns: minmax(220px, .9fr) 2.6fr; gap: 0; padding: 0; overflow: hidden; }
-.tp-geral-total { display: grid; align-content: center; gap: 4px; padding: 22px 24px; border-right: 1px solid var(--border); min-width: 0; }
+/* Resumo geral: o total à esquerda e um cartão por operação (cada um com a sua borda, quebra de linha sem cortar) */
+.tp-geral { display: grid; gap: 14px; margin-bottom: 16px; }
+/* Total do mês numa faixa: valor à esquerda, divisão restaurantes × hotéis à direita */
+.tp-geral-total { display: grid; grid-template-columns: minmax(0, auto) minmax(240px, 560px); justify-content: space-between; align-items: center; gap: 6px 40px;
+  padding: 20px 24px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; }
+.tp-geral-total > .tp-rotulo, .tp-geral-total > .tp-numero-xl { grid-column: 1; }
+.tp-geral-total > .tp-numero-xl { font-size: 36px; }
+.tp-geral-barra { grid-column: 2; grid-row: 1; align-self: end; }
+.tp-geral-divisao { grid-column: 2; grid-row: 2; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); column-gap: 24px; }
 /* Os valores encolhem com a largura do card (cqi = 1% da largura), para caber "R$ 1.234.567,89" sem vazar */
-.tp-geral-total, .tp-unidade, .tp-ritmo-principal { container-type: inline-size; }
-.tp-geral-total .tp-numero-xl, .tp-ritmo-principal .tp-numero-xl { font-size: min(34px, 11.5cqi); }
-.tp-unidade .tp-numero { font-size: min(22px, 11.5cqi); }
-.tp-geral-unidades { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
-.tp-unidade { all: unset; box-sizing: border-box; position: relative; cursor: pointer; display: grid; align-content: start; gap: 6px; padding: 20px 22px 18px; border-left: 1px solid var(--border); transition: background .15s; min-width: 0; }
-.tp-unidade:first-child { border-left: 0; }
+.tp-unidade, .tp-ritmo-principal { container-type: inline-size; }
+.tp-ritmo-principal .tp-numero-xl { font-size: min(34px, 11.5cqi); }
+.tp-unidade .tp-numero { font-size: min(24px, 12cqi); }
+.tp-geral-barra { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: var(--tp-trilho); margin-top: 4px; }
+.tp-geral-barra i { display: block; height: 100%; }
+.tp-geral-divisao { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.tp-geral-divisao li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
+.tp-geral-divisao li > i { width: 8px; height: 8px; border-radius: 2px; }
+.tp-geral-divisao b { font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+.tp-geral-divisao em { font-style: normal; color: var(--muted); font-size: 12px; min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.tp-geral-unidades { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; min-width: 0; }
+.tp-unidade { all: unset; box-sizing: border-box; container-type: inline-size; position: relative; cursor: pointer; display: flex; flex-direction: column; gap: 7px; padding: 18px 18px 16px; min-width: 0;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; transition: background .15s, border-color .15s; }
 .tp-unidade:hover { background: var(--hover-bg); }
-.tp-unidade:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.tp-unidade:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .tp-unidade::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: transparent; }
-.tp-unidade.on { background: var(--soft); }
+.tp-unidade.on { background: var(--soft); border-color: color-mix(in srgb, var(--gold) 45%, var(--border)); }
 .tp-unidade.on::after { background: var(--gold); }
-.tp-unidade-nome { font-size: 13px; font-weight: 600; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-participa { display: block; height: 4px; border-radius: 999px; background: var(--tp-trilho); overflow: hidden; }
+.tp-unidade.breve { border-style: dashed; }
+.tp-unidade-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.tp-unidade-tipo { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tp-etiqueta { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--gold); border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); white-space: nowrap; }
+.tp-unidade-nome { font-size: 15px; font-weight: 600; color: var(--strong); line-height: 1.3; overflow-wrap: anywhere; }
+.tp-numero-vazio { color: var(--muted); }
+.tp-unidade-rodape { margin-top: auto; padding-top: 4px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tp-unidade .tp-encerrada { margin-top: 2px; }
+.tp-participa { display: block; height: 4px; border-radius: 999px; background: var(--tp-trilho); overflow: hidden; flex: none; }
+/* Cartão estreito (5 numa linha em tela média, 2 no celular): hospedagem e restaurante com o valor embaixo do nome */
+@container (max-width: 200px) {
+  .tp-unidade-partes { gap: 5px; }
+  .tp-unidade-partes li { grid-template-columns: 8px minmax(0, 1fr); row-gap: 0; }
+  .tp-unidade-partes b { grid-column: 2; }
+  .tp-unidade-nome { font-size: 14px; }
+}
 .tp-participa i { display: block; height: 100%; border-radius: 999px; background: var(--tp-ouro); }
 .tp-selo { justify-self: start; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--tp-alerta); }
 .tp-selo::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
@@ -1440,8 +1476,6 @@ a.wa-doc:hover { background: color-mix(in srgb, var(--wa-citacao) 60%, var(--wa-
 .tp-como[open] summary { margin-bottom: 18px; }
 
 @media (max-width: 980px) {
-  .tp-geral { grid-template-columns: 1fr; }
-  .tp-geral-total { border-right: 0; border-bottom: 1px solid var(--border); }
   .tp-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tp-kpis .tp-indicador:nth-child(3n + 1) { border-left: 0; }
   .tp-kpis .tp-indicador:nth-child(n + 4) { border-top: 1px solid var(--border); }
@@ -1459,10 +1493,13 @@ a.wa-doc:hover { background: color-mix(in srgb, var(--wa-citacao) 60%, var(--wa-
 }
 @media (max-width: 560px) {
   .tp-painel { padding: 16px; }
-  .tp-geral, .tp-kpis { padding: 0; }
-  .tp-geral-unidades { grid-template-columns: 1fr; }
-  .tp-unidade { border-left: 0; border-top: 1px solid var(--border); }
-  .tp-unidade:first-child { border-top: 0; }
+  .tp-kpis { padding: 0; }
+  .tp-geral-unidades { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tp-unidade { padding: 14px 14px 12px; }
+  .tp-unidade-rodape { flex-direction: column; }
+  .tp-geral-total { grid-template-columns: 1fr; padding: 16px; }
+  .tp-geral-total > *, .tp-geral-barra, .tp-geral-divisao { grid-column: 1; grid-row: auto; }
+  .tp-geral-total > .tp-numero-xl { font-size: 30px; }
   .tp-kpis, .tp-kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tp-kpis .tp-indicador { border-left: 1px solid var(--border); border-top: 0; }
   .tp-kpis .tp-indicador:nth-child(odd) { border-left: 0; }
