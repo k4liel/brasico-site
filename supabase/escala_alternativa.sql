@@ -39,6 +39,22 @@ create table if not exists public.escala_alternativa_historico (
 );
 create index if not exists escala_alternativa_historico_pessoa on public.escala_alternativa_historico (cliente_id, pessoa_id, dia);
 
+-- Banco criado na primeira versão (uma alternativa só, 13/12/2026): a coluna `escala` entra na chave e as funções
+-- antigas, sem p_escala, saem (senão ficariam duas versões e a chamada sem p_escala ficaria ambígua). Aplicado em
+-- 13/12/2026 depois que se viu que o site já pedia p_escala e o banco respondia 404 (a tabela estava vazia).
+alter table public.escala_alternativa add column if not exists escala smallint not null default 1 check (escala in (1, 2));
+alter table public.escala_alternativa_historico add column if not exists escala smallint not null default 1;
+do $$ begin
+  if (select count(*) from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+      where i.indrelid = 'public.escala_alternativa'::regclass and i.indisprimary) = 3 then
+    alter table public.escala_alternativa drop constraint escala_alternativa_pkey;
+    alter table public.escala_alternativa add primary key (cliente_id, pessoa_id, dia, escala);
+  end if;
+end $$;
+drop function if exists public.escala_alternativa_dados(date, date);
+drop function if exists public.escala_alternativa_gravar(jsonb);
+drop function if exists public.escala_alternativa_copiar(text, date, date);
+
 alter table public.escala_alternativa enable row level security;
 alter table public.escala_alternativa_historico enable row level security;
 drop policy if exists ver on public.escala_alternativa;
