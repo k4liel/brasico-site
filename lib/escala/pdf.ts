@@ -11,7 +11,8 @@ import { partesSplit, type DiaPlano } from "./regras";
 
 export type LinhaPdf = { nome: string; cargo?: string; local: string; setor: string; dias: Record<string, DiaPlano | undefined>; minutos: number };
 // logo(arquivo) devolve o PNG da logo da casa (public/escala/logos/<arquivo>.png); sem logo, só o nome
-export type EntradaPdf = { titulo?: string; periodo: string[]; linhas: LinhaPdf[]; feriados: Map<string, string>; logo?: (arquivo: string) => Promise<Uint8Array | null> };
+// variante: qual escala é (13/12/2026: "Escala principal" ou "Escala alternativa", para imprimir e projetar as duas lado a lado)
+export type EntradaPdf = { titulo?: string; variante?: string; periodo: string[]; linhas: LinhaPdf[]; feriados: Map<string, string>; logo?: (arquivo: string) => Promise<Uint8Array | null> };
 
 const W = 841.89, H = 595.28, M = 24;
 const LARG = W - 2 * M;
@@ -205,15 +206,16 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
         p.drawLine({ start: { x: xt - 8, y: topo - altLogo + 4 }, end: { x: xt - 8, y: topo - 4 }, thickness: 1, color: misturar(destaque, 0.35) });
       }
       if (!cont) {
-        texto(p, "ESCALA DE TRABALHO", xt + 4, topo - 16, 8.5, f.negrito, destaque, { espaco: 1.6 });
+        texto(p, e.variante ? `ESCALA DE TRABALHO · ${e.variante.toUpperCase()}` : "ESCALA DE TRABALHO", xt + 4, topo - 16, 8.5, f.negrito, destaque, { espaco: 1.6 });
         // Um setor só: o setor vai no título, ao lado da casa
         const so = setores.length === 1 && setores[0] && setores[0] !== local ? setores[0] : "";
         texto(p, so ? `${local} · ${so}` : local || e.titulo || "Escala", xt + 4, topo - 44, 26, f.negrito, cor, { larg: LARG * 0.6 - (xt - M) });
         texto(p, tituloPeriodo, W - M, topo - 24, 13, f.negrito, cor, { alinhar: "dir" });
         const n = linhas.length;
         texto(p, `${mes ? `${faixa} · ` : ""}${n} ${n === 1 ? "pessoa" : "pessoas"} · ${setores.length} ${setores.length === 1 ? "setor" : "setores"}`, W - M, topo - 40, 9, f.normal, CINZA, { alinhar: "dir" });
+        if (e.variante) texto(p, e.variante.toUpperCase(), W - M, topo - 54, 9.5, f.negrito, destaque, { alinhar: "dir", espaco: 1.2 });
       } else {
-        texto(p, `${local}${setores.length === 1 && setores[0] && setores[0] !== local ? ` · ${setores[0]}` : ""}  ·  continuação`, xt + 4, topo - 18, 13, f.negrito, cor);
+        texto(p, `${local}${setores.length === 1 && setores[0] && setores[0] !== local ? ` · ${setores[0]}` : ""}${e.variante ? `  ·  ${e.variante}` : ""}  ·  continuação`, xt + 4, topo - 18, 13, f.negrito, cor);
         texto(p, tituloPeriodo, W - M, topo - 18, 10, f.negrito, cor, { alinhar: "dir" });
       }
       y = topo - altLogo - 8;
@@ -377,7 +379,7 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
     texto(p, direita, W - M, yb + 2.5, 7.5, f.normal, CINZA, { alinhar: "dir" });
   });
 
-  doc.setTitle(limpo(`Escala ${e.titulo ?? locais.join(", ")} · ${faixa}`));
+  doc.setTitle(limpo(`Escala ${e.titulo ?? locais.join(", ")}${e.variante ? ` · ${e.variante}` : ""} · ${faixa}`));
   doc.setAuthor("Brasico");
   doc.setCreator("Brasico");
   return doc.save();
