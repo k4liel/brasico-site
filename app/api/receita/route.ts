@@ -83,6 +83,18 @@ async function processar(segredo: string, id: string) {
     p_chamadas: cli?.chamadas ?? [], p_mensagens: c.mensagens ?? [], p_relatorios: c.relatorios ?? [],
     p_pagamentos: c.pagamentos ?? [],
   });
+  // O banco dá poucos segundos para gravar (anon: 3 s). Se a resposta for grande demais e não couber, grava ao menos
+  // o custo das chamadas (já cobradas pelo SERPRO) e marca a falha, para a leitura ser pedida de novo em pedaços menores.
+  if (erroGravar) {
+    const motivo = erroGravar.message;
+    const segunda = await supabase.rpc("receita_worker_concluir", {
+      p_segredo: segredo, p_execucao: x.id, p_status: "falha",
+      p_resultado: { nao_gravado: motivo, ...(Array.isArray(c.resultado?.respostas) ? { total: (c.resultado.respostas as unknown[]).length } : {}) },
+      p_erro: `A Receita respondeu, mas o banco não conseguiu gravar (${motivo}). Peça de novo em pedaços menores.`,
+      p_chamadas: cli?.chamadas ?? [], p_mensagens: [], p_relatorios: [], p_pagamentos: [],
+    });
+    if (!segunda.error) erroGravar.message = `${motivo} (gravado só o custo)`;
+  }
   console.log(JSON.stringify({
     integracao: "receita", execucao: x.id, empresa: x.empresa_id, ambiente: x.ambiente, tipo: x.tipo, status: c.status,
     chamadas: cli?.chamadas.length ?? 0, ...(erroGravar ? { erro_gravacao: erroGravar.message } : {}),
