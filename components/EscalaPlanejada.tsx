@@ -166,12 +166,31 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       };
     });
   }, []);
-  const ler = useCallback(async (de: string, ate: string) => {
-    const { data, error } = await supabase.rpc("escala_dados", { p_de: de, p_ate: ate });
-    if (error) return setErro(error.message);
-    setErro("");
-    juntar(data as Dados, de, ate);
+  // Banco ocupado (13/12/2026): quando ele cancela a leitura por tempo (57014), tenta de novo duas vezes; a
+  // atualização ao vivo (silenciosa) não troca a tela por um erro — fica a última leitura boa.
+  const ler = useCallback(async (de: string, ate: string, silencioso = false) => {
+    for (let tentativa = 0; ; tentativa++) {
+      const { data, error } = await supabase.rpc("escala_dados", { p_de: de, p_ate: ate });
+      if (!error) {
+        setErro("");
+        juntar(data as Dados, de, ate);
+        return;
+      }
+      const tempo = error.code === "57014" || /statement timeout/i.test(error.message);
+      if (tempo && tentativa < 2) { await new Promise((r) => setTimeout(r, 1500 * (tentativa + 1))); continue; }
+      if (!silencioso) setErro(tempo ? "O banco está ocupado e a escala não carregou. Tente de novo em instantes." : error.message);
+      return;
+    }
   }, [supabase, juntar]);
+  // Ontem e hoje ao vivo: no máximo uma vez por minuto e só com a aba visível (antes cada leitura do RHiD e o
+  // relógio de 1 minuto liam cada um por conta, em toda aba aberta)
+  const ultimaViva = useRef(0);
+  const lerAoVivo = useCallback(() => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (Date.now() - ultimaViva.current < 55000) return;
+    ultimaViva.current = Date.now();
+    ler(somarDias(hoje(), -1), hoje(), true);
+  }, [ler]);
 
   // Lê o período da tela com 2 semanas antes e 1 depois (as regras olham os dias vizinhos)
   const garantir = useCallback(async (de: string, ate: string) => {
@@ -183,8 +202,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       await supabase.rpc("escala_membros_sincronizar", { p_itens: sincronizar });
     }
     lidos.current = l ? { de: a < l.de ? a : l.de, ate: b > l.ate ? b : l.ate } : { de: a, ate: b };
-    // Lê em trechos de até 75 dias (limite da função)
-    for (let x = a; x <= b; x = somarDias(x, 76)) await ler(x, somarDias(x, 75) < b ? somarDias(x, 75) : b);
+    // Lê em trechos de até 31 dias (a função aceita 75, mas um trecho grande passava do tempo do banco quando ele está ocupado)
+    for (let x = a; x <= b; x = somarDias(x, 31)) await ler(x, somarDias(x, 30) < b ? somarDias(x, 30) : b);
   }, [ler, supabase, sincronizar]);
 
   // Ordem dos setores de cada casa (escala_setores_ordem), a mesma do Ponto
@@ -220,20 +239,22 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   useEffect(() => {
     const ch = supabase.channel("escala-planejada")
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rhid_execucoes" }, (m) => {
-        if ((m.new as { status?: string }).status === "ok") ler(somarDias(hoje(), -1), hoje());
+        if ((m.new as { status?: string }).status === "ok") lerAoVivo();
       })
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [supabase, ler]);
+  }, [supabase, lerAoVivo]);
 
-  // Ponto ao vivo para quem não é sócio (o aviso do RHiD acima só chega para sócios): relê ontem e hoje a cada minuto
+  // Ponto ao vivo para quem não é sócio (o aviso do RHiD acima só chega para sócios): relê ontem e hoje a cada minuto;
+  // ao voltar para a aba, relê se a última leitura ficou velha
   useEffect(() => {
-    if (modo !== "real") return;
-    const t = setInterval(() => ler(somarDias(hoje(), -1), hoje()), 60000);
-    return () => clearInterval(t);
-  }, [modo, ler]);
+    const voltar = () => { if (!document.hidden) lerAoVivo(); };
+    document.addEventListener("visibilitychange", voltar);
+    const t = modo === "real" ? setInterval(lerAoVivo, 60000) : undefined;
+    return () => { document.removeEventListener("visibilitychange", voltar); if (t) clearInterval(t); };
+  }, [modo, lerAoVivo]);
 
   // ---------- Montagem ----------
   const grupos = useMemo(() => (dados?.grupos ?? []).filter((g) => !casa || casaDoLocal(g.local) === casa), [dados?.grupos, casa]);
@@ -406,8 +427,9 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     lerComp();
     if (error) {
       avisar({ nivel: "erro", texto: `Não salvou: ${error.message}` });
-      const l = lidos.current;
-      if (l) ler(l.de, somarDias(l.de, 75) < l.ate ? somarDias(l.de, 75) : l.ate);
+      // Relê só os dias que tentou gravar (o resto da tela não mudou)
+      const dias = itens.map((i) => i.dia).sort();
+      if (dias.length) ler(dias[0], dias[dias.length - 1] < somarDias(dias[0], 75) ? dias[dias.length - 1] : somarDias(dias[0], 75));
       return false;
     }
     return true;
