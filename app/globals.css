@@ -5494,19 +5494,17 @@ body:has(.mp) { background: #f6f2ea; }
 .mp-painel-cab h2 { margin: 0; color: var(--mp-navy); font-family: var(--font-serif), Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: -.01em; line-height: 1.1; }
 .mp-painel-cab span { font-size: 13px; color: var(--mp-suave); }
 .mp-geral .mp-grade { padding-top: 22px; }
-/* Instagram da casa, embaixo do nome: discreto, no tom da página; o ícone leva as cores do Instagram */
-.mp-insta { display: inline-flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 14px 8px 8px; border-radius: 999px; border: 1px solid var(--mp-linha); background: #fffdf8; color: var(--mp-navy); text-decoration: none; text-align: left; box-shadow: 0 1px 2px rgba(31,45,74,.04); transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; -webkit-tap-highlight-color: transparent; }
-.mp-insta:hover { border-color: var(--mp-gold); box-shadow: 0 8px 22px rgba(31,45,74,.10); transform: translateY(-1px); }
-.mp-insta:focus-visible { outline: 2px solid var(--mp-gold); outline-offset: 3px; }
-.mp-insta-icone { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
-.mp-insta-icone svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.9; }
-.mp-insta-icone svg .ponto { fill: #fff; stroke: none; }
-.mp-insta-texto { display: grid; gap: 1px; line-height: 1.2; }
-.mp-insta-texto small { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8a6a33; }
-.mp-insta-texto b { font-size: 15px; font-weight: 600; color: var(--mp-navy); }
-.mp-insta-seta { width: 18px; height: 18px; margin-left: 4px; fill: none; stroke: var(--mp-suave); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s ease, transform .2s ease; }
-.mp-insta:hover .mp-insta-seta { stroke: var(--mp-gold); transform: translate(1px, -1px); }
-@media (prefers-reduced-motion: reduce) { .mp-insta, .mp-insta-seta { transition: none; } .mp-insta:hover { transform: none; } }
+/* Instagram da casa, embaixo do nome (opção A, 13/12/2026): traços dourados finos, ícone nas cores do Instagram e o @ em itálico */
+.mp-insta { display: inline-flex; align-items: center; gap: 14px; margin-top: 10px; padding: 4px 0; color: var(--mp-navy); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.mp-insta::before, .mp-insta::after { content: ""; width: 44px; height: 1px; background: var(--mp-gold); opacity: .55; transition: width .3s ease, opacity .3s ease; }
+.mp-insta:hover::before, .mp-insta:hover::after { width: 60px; opacity: .8; }
+.mp-insta:focus-visible { outline: 2px solid var(--mp-gold); outline-offset: 4px; border-radius: 6px; }
+.mp-insta-icone { flex: 0 0 auto; width: 21px; height: 21px; fill: none; stroke: url(#mp-insta-cor); stroke-width: 1.9; transition: transform .25s ease; }
+.mp-insta-icone .ponto { fill: url(#mp-insta-cor); stroke: none; }
+.mp-insta:hover .mp-insta-icone { transform: scale(1.08); }
+.mp-painel-cab .mp-insta-perfil { font-family: var(--font-serif), Georgia, serif; font-style: italic; font-size: 16.5px; letter-spacing: .01em; color: var(--mp-navy); border-bottom: 1px solid transparent; transition: border-color .2s ease; }
+.mp-insta:hover .mp-insta-perfil { border-color: var(--mp-gold); }
+@media (prefers-reduced-motion: reduce) { .mp-insta::before, .mp-insta::after, .mp-insta-icone, .mp-insta-perfil { transition: none; } .mp-insta:hover .mp-insta-icone { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .mp-painel { animation: none; } }
 
 /* celular: abas que deslizam de lado e cartões compactos (capa ao lado, botões embaixo) */

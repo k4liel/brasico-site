@@ -362,16 +362,24 @@ const logoDe = (c: string) =>
 // Instagram da casa (13/12/2026, pedido do dono: "caso só queira conhecer o local"): o perfil vem de
 // cardapios_casas.instagram; sem perfil, nada aparece.
 function Instagram({ perfil, casa }: { perfil: string; casa: string }) {
+  // opção A escolhida pelo dono (13/12/2026): linha fina, o @ em itálico e o ícone nas cores do Instagram
   return (
     <a className="mp-insta" href={`https://www.instagram.com/${perfil}/`} target="_blank" rel="noopener noreferrer" aria-label={`Instagram de ${casa}: @${perfil} (abre em outra aba)`}>
-      <span className="mp-insta-icone" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5.2" /><circle cx="12" cy="12" r="4.1" /><circle cx="17.4" cy="6.6" r="1.1" className="ponto" /></svg>
-      </span>
-      <span className="mp-insta-texto">
-        <small>Conheça a casa no Instagram</small>
-        <b>@{perfil}</b>
-      </span>
-      <svg className="mp-insta-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+      <svg className="mp-insta-icone" viewBox="0 0 24 24" aria-hidden="true">
+        <defs>
+          <radialGradient id="mp-insta-cor" cx="28%" cy="106%" r="125%">
+            <stop offset="0" stopColor="#fdd56b" />
+            <stop offset=".1" stopColor="#fdd56b" />
+            <stop offset=".45" stopColor="#f5406a" />
+            <stop offset=".62" stopColor="#d6249f" />
+            <stop offset=".95" stopColor="#4f5bd5" />
+          </radialGradient>
+        </defs>
+        <rect x="3" y="3" width="18" height="18" rx="5.2" />
+        <circle cx="12" cy="12" r="4.1" />
+        <circle cx="17.3" cy="6.7" r="1.15" className="ponto" />
+      </svg>
+      <span className="mp-insta-perfil">@{perfil}</span>
     </a>
   );
 }
