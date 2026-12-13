@@ -59,8 +59,13 @@ type Toast = { id: number; nivel: "ok" | "aviso" | "erro"; texto: string; detalh
 // com escala alternativa; precisamos imprimir as duas, vamos projetar pra ver"). Uma segunda escala só para planejar
 // e comparar, guardada à parte (escala_alternativa, supabase/escala_alternativa.sql): mesmas pessoas e setores, mas
 // não mexe na escala de verdade, nas compensas, nos empréstimos nem no ponto. Hoje só nas casas abaixo.
+// No mesmo dia: "mais uma escala, então serão 3 no total, e deixe os PDFs separados" = principal + alternativas 1 e 2,
+// cada uma com o seu PDF (coluna `escala` = 1 ou 2 no banco).
 const CASAS_COM_ALTERNATIVA = new Set(["cicchetti-joao-pessoa"]);
-type Cenario = "principal" | "alternativa";
+type Cenario = "principal" | "alt1" | "alt2";
+const CENARIOS: Cenario[] = ["principal", "alt1", "alt2"];
+const numeroAlt = (c: Cenario): 0 | 1 | 2 => (c === "alt1" ? 1 : c === "alt2" ? 2 : 0);
+const nomeCenario = (c: Cenario) => (c === "alt1" ? "Escala alternativa 1" : c === "alt2" ? "Escala alternativa 2" : "Escala principal");
 const CHAVE_CENARIO = "brasico-escala-cenario";
 
 const MINUSCULAS = new Set(["de", "da", "do", "das", "dos", "e", "di", "del", "von", "van"]);
@@ -153,10 +158,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const sincronizado = useRef(false);
   // Escala alternativa: qual está aberta (lembrada no aparelho) e os dias dela. Só é lida depois de aberta uma vez.
   const [cenario, setCenarioEstado] = useState<Cenario>("principal");
-  useEffect(() => { try { if (localStorage.getItem(CHAVE_CENARIO) === "alternativa") setCenarioEstado("alternativa"); } catch {} }, []);
+  useEffect(() => { try { const c = localStorage.getItem(CHAVE_CENARIO); if (c === "alt1" || c === "alt2") setCenarioEstado(c); } catch {} }, []);
   const setCenario = (c: Cenario) => { setCenarioEstado(c); try { localStorage.setItem(CHAVE_CENARIO, c); } catch {} };
-  const [alt, setAlt] = useState<PlanoDia[]>([]);
-  const altLido = useRef(false);
+  // Os dias de cada alternativa (1 e 2); cada uma só é lida depois de aberta uma vez
+  const [alts, setAlts] = useState<Record<1 | 2, PlanoDia[]>>({ 1: [], 2: [] });
+  const altLido = useRef(new Set<1 | 2>());
   const agora = hoje();
 
   // ---------- Dados ----------
@@ -195,10 +201,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       return;
     }
   }, [supabase, juntar]);
-  const lerAlt = useCallback(async (de: string, ate: string) => {
-    const { data, error } = await supabase.rpc("escala_alternativa_dados", { p_de: de, p_ate: ate });
+  const lerAlt = useCallback(async (de: string, ate: string, n: 1 | 2) => {
+    const { data, error } = await supabase.rpc("escala_alternativa_dados", { p_de: de, p_ate: ate, p_escala: n });
     if (error) return;
-    setAlt((v) => [...v.filter((x) => x.dia < de || x.dia > ate), ...((data ?? []) as PlanoDia[])]);
+    setAlts((v) => ({ ...v, [n]: [...v[n].filter((x) => x.dia < de || x.dia > ate), ...((data ?? []) as PlanoDia[])] }));
   }, [supabase]);
   // Ontem e hoje ao vivo: no máximo uma vez por minuto e só com a aba visível (antes cada leitura do RHiD e o
   // relógio de 1 minuto liam cada um por conta, em toda aba aberta)
@@ -224,7 +230,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (let x = a; x <= b; x = somarDias(x, 31)) {
       const y = somarDias(x, 30) < b ? somarDias(x, 30) : b;
       await ler(x, y);
-      if (altLido.current) await lerAlt(x, y);
+      for (const n of altLido.current) await lerAlt(x, y, n);
     }
   }, [ler, lerAlt, supabase, sincronizar]);
 
@@ -311,23 +317,24 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }, [dados?.real]);
   // Subaba Principal | Alternativa: só na escala editável e com a aba de uma casa que tem a alternativa aberta
   const temAlternativa = modo === "planejada" && !!grupo && CASAS_COM_ALTERNATIVA.has(casaDoLocal(grupo));
-  const usaAlt = temAlternativa && cenario === "alternativa";
-  // Abriu a alternativa: lê os dias dela no período já lido (daqui em diante o garantir lê as duas juntas)
+  const numAlt = temAlternativa ? numeroAlt(cenario) : 0;
+  const usaAlt = numAlt !== 0;
+  // Abriu uma alternativa: lê os dias dela no período já lido (daqui em diante o garantir lê junto)
   useEffect(() => {
-    if (!usaAlt || altLido.current || !lidos.current) return;
-    altLido.current = true;
+    if (!numAlt || altLido.current.has(numAlt) || !lidos.current) return;
+    altLido.current.add(numAlt);
     const { de, ate } = lidos.current;
-    (async () => { for (let x = de; x <= ate; x = somarDias(x, 31)) await lerAlt(x, somarDias(x, 30) < ate ? somarDias(x, 30) : ate); })();
-  }, [usaAlt, lerAlt, dados]);
+    (async () => { for (let x = de; x <= ate; x = somarDias(x, 31)) await lerAlt(x, somarDias(x, 30) < ate ? somarDias(x, 30) : ate, numAlt); })();
+  }, [numAlt, lerAlt, dados]);
   const plano = useMemo(() => {
     const m = new Map<string, Map<string, DiaPlano>>();
-    for (const d of (usaAlt ? alt : dados?.planejada) ?? []) {
+    for (const d of (numAlt ? alts[numAlt] : dados?.planejada) ?? []) {
       const k = chaveDe(d.cliente_id, d.pessoa_id);
       if (!m.has(k)) m.set(k, new Map());
       m.get(k)!.set(d.dia, { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo, obs: d.obs, posto: d.posto, emprestado_para: usaAlt ? null : d.emprestado_para ?? null });
     }
     return m;
-  }, [dados?.planejada, alt, usaAlt]);
+  }, [dados?.planejada, alts, numAlt, usaAlt]);
   const feriados = useMemo(() => new Set(dados?.feriados ?? []), [dados?.feriados]);
   const pessoaDe = useMemo(() => new Map((dados?.pessoas ?? []).map((p) => [chaveDe(p.cliente_id, p.id), p])), [dados?.pessoas]);
 
@@ -448,19 +455,20 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }
 
   // ---------- Gravar ----------
-  async function gravar(itens: { cliente_id: number; pessoa_id: number; dia: string; codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; posto?: string | null; compensa_id?: number | null; emprestado_para?: string | null }[], naAlternativa = usaAlt) {
-    // Escala alternativa: grava à parte, sem compensa nem empréstimo
+  async function gravar(itens: { cliente_id: number; pessoa_id: number; dia: string; codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; posto?: string | null; compensa_id?: number | null; emprestado_para?: string | null }[], naAlternativa: 0 | 1 | 2 = numAlt) {
+    // Escala alternativa (1 ou 2): grava à parte, sem compensa nem empréstimo
     if (naAlternativa) {
+      const n = naAlternativa;
       const limpos = itens.map(({ compensa_id: _c, emprestado_para: _e, ...i }) => i);
-      setAlt((v) => [
-        ...v.filter((x) => !limpos.some((i) => i.cliente_id === x.cliente_id && i.pessoa_id === x.pessoa_id && i.dia === x.dia)),
+      setAlts((v) => ({ ...v, [n]: [
+        ...v[n].filter((x) => !limpos.some((i) => i.cliente_id === x.cliente_id && i.pessoa_id === x.pessoa_id && i.dia === x.dia)),
         ...limpos.filter((i) => i.codigo).map((i) => ({ ...i, obs: "" })),
-      ]);
-      const { error } = await supabase.rpc("escala_alternativa_gravar", { p_itens: limpos });
+      ] }));
+      const { error } = await supabase.rpc("escala_alternativa_gravar", { p_itens: limpos, p_escala: n });
       if (error) {
-        avisar({ nivel: "erro", texto: `Não salvou na escala alternativa: ${error.message}` });
+        avisar({ nivel: "erro", texto: `Não salvou na ${nomeCenario(n === 1 ? "alt1" : "alt2").toLowerCase()}: ${error.message}` });
         const dias = limpos.map((i) => i.dia).sort();
-        if (dias.length) lerAlt(dias[0], dias[dias.length - 1] < somarDias(dias[0], 75) ? dias[dias.length - 1] : somarDias(dias[0], 75));
+        if (dias.length) lerAlt(dias[0], dias[dias.length - 1] < somarDias(dias[0], 75) ? dias[dias.length - 1] : somarDias(dias[0], 75), n);
         return false;
       }
       return true;
@@ -556,7 +564,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   async function aplicar(celulas: Celula[], pincel: Pincel) {
     setEditor(null);
     // A escala onde se mexeu (o Desfazer volta nela, mesmo que a subaba mude depois)
-    const naAlt = usaAlt;
+    const naAlt = numAlt;
     const antes = new Map<string, Aviso[]>();
     for (const c of celulas) if (!antes.has(c.chave)) antes.set(c.chave, avisos.get(c.chave) ?? []);
     const itens = celulas.map((c) => {
@@ -722,25 +730,12 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     return [...m.values()];
   }, [pessoas, ordemSetores, diasPdf, planoTela]);
   // so = um setor só ({local, setor}); sem = todos os setores da tela
-  // duas = a escala principal e a alternativa num arquivo só (uma depois da outra, para projetar e comparar)
-  const nomeCenario = (c: Cenario) => (c === "alternativa" ? "Escala alternativa" : "Escala principal");
-  const mapaPlano = (lista: PlanoDia[] | undefined, semEmprestimo: boolean) => {
-    const m = new Map<string, Map<string, DiaPlano>>();
-    for (const d of lista ?? []) {
-      const k = chaveDe(d.cliente_id, d.pessoa_id);
-      if (!m.has(k)) m.set(k, new Map());
-      m.get(k)!.set(d.dia, { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo, posto: d.posto, emprestado_para: semEmprestimo ? null : d.emprestado_para ?? null });
-    }
-    return m;
-  };
-  async function baixarPdf(so?: { local: string; setor: string }, duas = false) {
+  // Casa com alternativas: cada escala sai no seu PDF (pedido do dono: "deixe os PDFs separados"), com o nome dela
+  async function baixarPdf(so?: { local: string; setor: string }) {
     setMenuPdf(null);
-    // Nas duas, só a equipe da casa (quem vem de outra casa está só na principal)
-    const base = duas ? proprias : pessoas;
-    const doPdf = so ? base.filter((p) => p.local === so.local && p.setor === so.setor) : base;
-    const variantes: { variante?: string; mapa: Map<string, Map<string, DiaPlano>> }[] = duas
-      ? [{ variante: nomeCenario("principal"), mapa: mapaPlano(dados?.planejada, false) }, { variante: nomeCenario("alternativa"), mapa: mapaPlano(alt, true) }]
-      : [{ variante: temAlternativa ? nomeCenario(usaAlt ? "alternativa" : "principal") : undefined, mapa: planoTela }];
+    const doPdf = so ? pessoas.filter((p) => p.local === so.local && p.setor === so.setor) : pessoas;
+    const variantes: { variante?: string; mapa: Map<string, Map<string, DiaPlano>> }[] =
+      [{ variante: temAlternativa ? nomeCenario(cenario) : undefined, mapa: planoTela }];
     const tem = (mapa: Map<string, Map<string, DiaPlano>>) => doPdf.some((p) => diasPdf.some((d) => paraEstaCasa(mapa.get(p.chave)?.get(d))?.codigo));
     if (!variantes.some((v) => tem(v.mapa)))
       return avisar({ nivel: "aviso", texto: so ? `Nada planejado em ${so.setor || so.local} ${pdfDoMes ? "neste mês" : "nesta semana"}.` : "Nada planejado no período da tela para mandar." });
@@ -765,21 +760,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
           })),
         }));
       }
-      let bytes = partes[0];
-      if (partes.length > 1) {
-        const { PDFDocument } = await import("pdf-lib");
-        const junto = await PDFDocument.create();
-        for (const b of partes) {
-          const d = await PDFDocument.load(b);
-          for (const pg of await junto.copyPages(d, d.getPageIndices())) junto.addPage(pg);
-        }
-        junto.setTitle(`Escala ${tituloEnvio} · principal e alternativa · ${faixa}`);
-        bytes = await junto.save();
-      }
+      const bytes = partes[0];
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       const a = document.createElement("a");
       a.href = url;
-      const qual = duas ? " - principal e alternativa" : variantes[0].variante ? ` - ${variantes[0].variante.toLowerCase()}` : "";
+      const qual = variantes[0].variante ? ` - ${variantes[0].variante.toLowerCase()}` : "";
       a.download = `${so ? `Escala · ${[so.local, so.setor].filter(Boolean).join(" · ")}` : cabecaEnvio}${qual} ${faixa}.pdf`.replace(/\//g, "-").replace(/·/g, "-");
       document.body.appendChild(a);
       a.click();
@@ -797,12 +782,14 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   async function copiarDaPrincipal() {
     if (!grupo || !diasPdf.length) return;
     const de = diasPdf[0], ate = diasPdf[diasPdf.length - 1];
-    if (!window.confirm(`Copiar a escala principal de ${grupo} (${br(de)} a ${br(ate)}) para a escala alternativa?\n\nO que já estiver na alternativa nesses dias será trocado (fica no histórico).`)) return;
+    if (!numAlt) return;
+    const n = numAlt, nome = nomeCenario(cenario).toLowerCase();
+    if (!window.confirm(`Copiar a escala principal de ${grupo} (${br(de)} a ${br(ate)}) para a ${nome}?\n\nO que já estiver na ${nome} nesses dias será trocado (fica no histórico).`)) return;
     setCopiando(true);
-    const { data, error } = await supabase.rpc("escala_alternativa_copiar", { p_local: grupo, p_de: de, p_ate: ate });
+    const { data, error } = await supabase.rpc("escala_alternativa_copiar", { p_local: grupo, p_de: de, p_ate: ate, p_escala: n });
     setCopiando(false);
     if (error) return avisar({ nivel: "erro", texto: `Não copiou: ${error.message}` });
-    await lerAlt(de, ate);
+    await lerAlt(de, ate, n);
     avisar({ nivel: "ok", texto: data ? `${data} ${data === 1 ? "dia copiado" : "dias copiados"} da escala principal` : "A alternativa já era igual à principal nesses dias" });
   }
 
@@ -833,8 +820,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       {/* Subaba da casa com escala alternativa (João Pessoa): a principal e uma segunda só para planejar e comparar */}
       {temAlternativa && (
         <div className="ep-cenarios" role="tablist" aria-label={`Qual escala de ${grupo}`}>
-          {(["principal", "alternativa"] as Cenario[]).map((c) => (
-            <button key={c} role="tab" aria-selected={cenario === c} className={`${cenario === c ? "on" : ""} c-${c}`} onClick={() => setCenario(c)}>
+          {CENARIOS.map((c) => (
+            <button key={c} role="tab" aria-selected={cenario === c} className={`${cenario === c ? "on" : ""} c-${c === "principal" ? "principal" : `alternativa c-${c}`}`} onClick={() => setCenario(c)}>
               <b>{nomeCenario(c)}</b>
               <small>{c === "principal" ? "a que vale para a equipe" : "para planejar e comparar · não muda a principal"}</small>
             </button>
@@ -856,7 +843,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       )}
       {barra && (
         <div className="ep-ferramentas">
-          <span className="ep-ferramentas-dica">{usaAlt ? "Escala alternativa: o que mudar aqui não mexe na escala principal, nas compensas nem no ponto." : soVer ? "Passe o mouse (ou toque) num dia para ver os detalhes." : "Clique num dia para mudar; arraste sobre vários para mudar todos de uma vez."}</span>
+          <span className="ep-ferramentas-dica">{usaAlt ? `${nomeCenario(cenario)}: o que mudar aqui não mexe na escala principal, nas compensas nem no ponto.` : soVer ? "Passe o mouse (ou toque) num dia para ver os detalhes." : "Clique num dia para mudar; arraste sobre vários para mudar todos de uma vez."}</span>
           <div className="ep-ferramentas-dir">
             {/* PDF da semana (visão Semana) ou do mês inteiro (visão Mês: o mês no meio da tela; 09/12/2026, pedido do dono) */}
             {diasPdf.length > 0 && (
@@ -868,7 +855,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
                 </button>
                 {menuPdf && (
                   <MenuPdf quando={pdfDoMes ? "neste mês" : "nesta semana"} setores={setoresPdf} x={menuPdf.x} y={menuPdf.y} onFechar={() => setMenuPdf(null)} onTodos={() => baixarPdf()} onSetor={(x) => baixarPdf(x)}
-                    qual={temAlternativa ? nomeCenario(usaAlt ? "alternativa" : "principal") : undefined} onDuas={temAlternativa ? () => baixarPdf(undefined, true) : undefined} />
+                    qual={temAlternativa ? nomeCenario(cenario) : undefined} />
                 )}
               </span>
             )}
@@ -968,12 +955,12 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 // Menu do "Baixar PDF": todos os setores da tela ou um setor só (09/11/2026, pedido do dono)
-function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar, qual, onDuas }: {
+function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar, qual }: {
   quando: string; x: number; y: number;
   setores: { local: string; setor: string; pessoas: number; dias: number }[];
   onTodos: () => void; onSetor: (x: { local: string; setor: string }) => void; onFechar: () => void;
-  // Casa com escala alternativa: qual está aberta e o PDF com as duas (principal e alternativa)
-  qual?: string; onDuas?: () => void;
+  // Casa com escalas alternativas: qual está aberta (cada uma sai no seu PDF)
+  qual?: string;
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -989,11 +976,6 @@ function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar, qual, onDu
   const left = Math.max(8, Math.min(x, (typeof window !== "undefined" ? window.innerWidth : 1000) - 328));
   return createPortal(
     <div ref={caixa} className="ep-menu-pdf" role="menu" aria-label="O que imprimir" style={{ left, top: y }}>
-      {onDuas && (
-        <button role="menuitem" className="ep-menu-pdf-todos" onClick={onDuas}>
-          <b>As duas escalas</b><small>principal e alternativa num arquivo só, uma depois da outra · para projetar e comparar</small>
-        </button>
-      )}
       <button role="menuitem" className="ep-menu-pdf-todos" onClick={onTodos} disabled={!comAlgo}>
         <b>{qual ? `Só a ${qual.toLowerCase()}` : "Todos os setores"}</b><small>{comAlgo} {comAlgo === 1 ? "setor" : "setores"} com escala {quando} · cada casa numa folha</small>
       </button>

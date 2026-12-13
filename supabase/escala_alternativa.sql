@@ -5,11 +5,14 @@
 -- compensa), nos empréstimos entre casas nem no ponto. Hoje a tela mostra a subaba só no Cicchetti João Pessoa
 -- (components/EscalaPlanejada.tsx, CASAS_COM_ALTERNATIVA); o banco serve qualquer casa.
 -- Nada se apaga: limpar = código vazio; toda mudança vai para escala_alternativa_historico.
+-- No mesmo dia o dono pediu "mais uma escala, então serão 3 no total, e deixe os PDFs separados": a coluna `escala`
+-- diz qual alternativa é (1 ou 2), e a tela mostra Principal | Alternativa 1 | Alternativa 2.
 
 create table if not exists public.escala_alternativa (
   cliente_id bigint not null,
   pessoa_id bigint not null,
   dia date not null,
+  escala smallint not null default 1 check (escala in (1, 2)),
   codigo text not null default '' check (codigo = any (array['', 'T', 'F', 'FC', 'FE', 'AT', 'BH', 'LIC', 'DM', 'FA', 'VN', 'HO', 'CC', 'FL', 'SV', 'FX', 'JP', 'TR'])),
   entrada text check (entrada is null or entrada ~ '^\d{2}:\d{2}$'),
   saida text check (saida is null or saida ~ '^\d{2}:\d{2}$'),
@@ -18,7 +21,7 @@ create table if not exists public.escala_alternativa (
   obs text not null default '',
   atualizado_em timestamptz not null default now(),
   atualizado_por uuid references auth.users(id),
-  primary key (cliente_id, pessoa_id, dia)
+  primary key (cliente_id, pessoa_id, dia, escala)
 );
 create index if not exists escala_alternativa_dia on public.escala_alternativa (dia);
 
@@ -27,6 +30,7 @@ create table if not exists public.escala_alternativa_historico (
   cliente_id bigint not null,
   pessoa_id bigint not null,
   dia date not null,
+  escala smallint not null default 1,
   antes jsonb,
   depois jsonb,
   motivo text not null default 'manual',
@@ -54,7 +58,7 @@ drop trigger if exists escala_alternativa_hist_sem_exclusao on public.escala_alt
 create trigger escala_alternativa_hist_sem_exclusao before delete on public.escala_alternativa_historico for each row execute function public.bloquear_exclusao();
 
 -- Ler: os dias da escala alternativa das pessoas dos grupos de quem vê (como escala_dados)
-create or replace function public.escala_alternativa_dados(p_de date, p_ate date)
+create or replace function public.escala_alternativa_dados(p_de date, p_ate date, p_escala smallint default 1)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare v_socio boolean := public.rhid_pode_ver(auth.uid()); v_grupos uuid[] := public.escala_grupos_do(auth.uid());
 begin
@@ -66,12 +70,12 @@ begin
       'atualizado_em', a.atualizado_em)), '[]')
     from public.escala_alternativa a
     join public.escala_membros m on m.cliente_id = a.cliente_id and m.pessoa_id = a.pessoa_id and m.grupo_id = any(v_grupos)
-    where a.dia between p_de and p_ate and a.codigo <> ''
+    where a.dia between p_de and p_ate and a.escala = p_escala and a.codigo <> ''
   );
 end $$;
 
 -- Gravar: mesmas regras de quem pode (sócio ou líder do grupo da pessoa); sem compensas nem empréstimos
-create or replace function public.escala_alternativa_gravar(p_itens jsonb)
+create or replace function public.escala_alternativa_gravar(p_itens jsonb, p_escala smallint default 1)
 returns integer language plpgsql security definer set search_path = public as $$
 declare v jsonb; v_grupos uuid[] := public.escala_grupos_do(auth.uid()); v_antes jsonb; v_n int := 0;
   v_cli bigint; v_pes bigint; v_dia date; v_cod text; v_hora boolean;
@@ -86,18 +90,18 @@ begin
       raise exception 'Domingo do mês só pode ser num domingo (%).', to_char(v_dia, 'DD/MM') using errcode = 'P0001';
     end if;
     select to_jsonb(a) - 'atualizado_em' - 'atualizado_por' into v_antes from public.escala_alternativa a
-    where a.cliente_id = v_cli and a.pessoa_id = v_pes and a.dia = v_dia;
+    where a.cliente_id = v_cli and a.pessoa_id = v_pes and a.dia = v_dia and a.escala = p_escala;
     v_hora := v_cod = 'T' or public.escala_local_do_codigo(v_cod) is not null;
-    insert into public.escala_alternativa as a (cliente_id, pessoa_id, dia, codigo, entrada, saida, intervalo, posto, obs, atualizado_por)
-    values (v_cli, v_pes, v_dia, v_cod,
+    insert into public.escala_alternativa as a (cliente_id, pessoa_id, dia, escala, codigo, entrada, saida, intervalo, posto, obs, atualizado_por)
+    values (v_cli, v_pes, v_dia, p_escala, v_cod,
       case when v_hora then nullif(v->>'entrada', '') end, case when v_hora then nullif(v->>'saida', '') end,
       case when v_hora then nullif(v->>'intervalo', '') end,
       case when v_cod = 'T' then coalesce(v->>'posto', '') else '' end, coalesce(v->>'obs', ''), auth.uid())
-    on conflict (cliente_id, pessoa_id, dia) do update set
+    on conflict (cliente_id, pessoa_id, dia, escala) do update set
       codigo = excluded.codigo, entrada = excluded.entrada, saida = excluded.saida, intervalo = excluded.intervalo, posto = excluded.posto,
       obs = case when v ? 'obs' then excluded.obs else a.obs end, atualizado_em = now(), atualizado_por = auth.uid();
-    insert into public.escala_alternativa_historico (cliente_id, pessoa_id, dia, antes, depois, motivo, por)
-    values (v_cli, v_pes, v_dia, v_antes, v, 'manual', auth.uid());
+    insert into public.escala_alternativa_historico (cliente_id, pessoa_id, dia, escala, antes, depois, motivo, por)
+    values (v_cli, v_pes, v_dia, p_escala, v_antes, v, 'manual', auth.uid());
     v_n := v_n + 1;
   end loop;
   return v_n;
@@ -105,7 +109,7 @@ end $$;
 
 -- Começar da principal: copia a escala de verdade da casa no período para a alternativa (o que já estava na
 -- alternativa nesses dias é trocado; fica no histórico). Dia emprestado a outra casa vem como o código da casa.
-create or replace function public.escala_alternativa_copiar(p_local text, p_de date, p_ate date)
+create or replace function public.escala_alternativa_copiar(p_local text, p_de date, p_ate date, p_escala smallint default 1)
 returns integer language plpgsql security definer set search_path = public as $$
 declare v_grupos uuid[] := public.escala_grupos_do(auth.uid()); v_n int := 0;
 begin
@@ -129,17 +133,17 @@ begin
     left join public.escala_planejada e on e.cliente_id = p.cliente_id and e.pessoa_id = p.pessoa_id and e.dia = d::date
   ), mudam as (
     select n.*, to_jsonb(a) - 'atualizado_em' - 'atualizado_por' as antes
-    from novos n left join public.escala_alternativa a on a.cliente_id = n.cliente_id and a.pessoa_id = n.pessoa_id and a.dia = n.dia
+    from novos n left join public.escala_alternativa a on a.cliente_id = n.cliente_id and a.pessoa_id = n.pessoa_id and a.dia = n.dia and a.escala = p_escala
     where (coalesce(a.codigo, ''), a.entrada, a.saida, a.intervalo, coalesce(a.posto, '')) is distinct from (n.codigo, n.entrada, n.saida, n.intervalo, n.posto)
   ), gravados as (
-    insert into public.escala_alternativa as a (cliente_id, pessoa_id, dia, codigo, entrada, saida, intervalo, posto, atualizado_por)
-    select cliente_id, pessoa_id, dia, codigo, entrada, saida, intervalo, posto, auth.uid() from mudam
-    on conflict (cliente_id, pessoa_id, dia) do update set codigo = excluded.codigo, entrada = excluded.entrada, saida = excluded.saida,
+    insert into public.escala_alternativa as a (cliente_id, pessoa_id, dia, escala, codigo, entrada, saida, intervalo, posto, atualizado_por)
+    select cliente_id, pessoa_id, dia, p_escala, codigo, entrada, saida, intervalo, posto, auth.uid() from mudam
+    on conflict (cliente_id, pessoa_id, dia, escala) do update set codigo = excluded.codigo, entrada = excluded.entrada, saida = excluded.saida,
       intervalo = excluded.intervalo, posto = excluded.posto, atualizado_em = now(), atualizado_por = auth.uid()
     returning 1
   ), hist as (
-    insert into public.escala_alternativa_historico (cliente_id, pessoa_id, dia, antes, depois, motivo, por)
-    select cliente_id, pessoa_id, dia, antes,
+    insert into public.escala_alternativa_historico (cliente_id, pessoa_id, dia, escala, antes, depois, motivo, por)
+    select cliente_id, pessoa_id, dia, p_escala, antes,
       jsonb_build_object('codigo', codigo, 'entrada', entrada, 'saida', saida, 'intervalo', intervalo, 'posto', posto), 'copiada da principal', auth.uid()
     from mudam
     returning 1
@@ -148,9 +152,9 @@ begin
   return v_n;
 end $$;
 
-revoke all on function public.escala_alternativa_dados(date, date) from public, anon;
-revoke all on function public.escala_alternativa_gravar(jsonb) from public, anon;
-revoke all on function public.escala_alternativa_copiar(text, date, date) from public, anon;
-grant execute on function public.escala_alternativa_dados(date, date) to authenticated;
-grant execute on function public.escala_alternativa_gravar(jsonb) to authenticated;
-grant execute on function public.escala_alternativa_copiar(text, date, date) to authenticated;
+revoke all on function public.escala_alternativa_dados(date, date, smallint) from public, anon;
+revoke all on function public.escala_alternativa_gravar(jsonb, smallint) from public, anon;
+revoke all on function public.escala_alternativa_copiar(text, date, date, smallint) from public, anon;
+grant execute on function public.escala_alternativa_dados(date, date, smallint) to authenticated;
+grant execute on function public.escala_alternativa_gravar(jsonb, smallint) to authenticated;
+grant execute on function public.escala_alternativa_copiar(text, date, date, smallint) to authenticated;

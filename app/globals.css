@@ -2492,6 +2492,8 @@ body.pe-arrastando, body.pe-arrastando * { cursor: grabbing !important; user-sel
 .ep-cenarios button.on { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent); }
 .ep-cenarios button.c-alternativa.on { border-color: #7a5cc4; box-shadow: 0 0 0 3px color-mix(in srgb, #7a5cc4 20%, transparent); }
 .ep-cenarios button.c-alternativa.on b { color: #7a5cc4; }
+.ep-cenarios button.c-alt2.on { border-color: #2a8a8a; box-shadow: 0 0 0 3px color-mix(in srgb, #2a8a8a 20%, transparent); }
+.ep-cenarios button.c-alt2.on b { color: #2a8a8a; }
 .ep-cenarios button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .ep-cenarios .ep-cenario-copiar { margin-left: auto; align-self: center; flex-direction: row; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--strong);
   border-style: dashed; }
