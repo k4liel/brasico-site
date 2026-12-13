@@ -8,6 +8,7 @@
 // Os dados vêm de escala_dados (só os grupos de quem está vendo); a escala se monta só pela janelinha (o "Copiar do RHiD" saiu, pedido do dono).
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { useOcupacao } from "./EscalaOcupacao";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
 import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, casaDoDia, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
@@ -336,6 +337,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     return m;
   }, [dados?.planejada, alts, numAlt, usaAlt]);
   const feriados = useMemo(() => new Set(dados?.feriados ?? []), [dados?.feriados]);
+  // Ocupação do hotel no cabeçalho dos dias (aba Filha da Lua ou Sempre Vivo; components/EscalaOcupacao.ts)
+  const ocupacao = useOcupacao(supabase, grupo, periodo);
   const pessoaDe = useMemo(() => new Map((dados?.pessoas ?? []).map((p) => [chaveDe(p.cliente_id, p.id), p])), [dados?.pessoas]);
 
   const proprias: PessoaEscala[] = vistas.map((p) => {
@@ -888,7 +891,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       ) : null}
       {dados && pessoas.length > 0 && (
         <PontoEscala modo={modo} pessoas={pessoas} plano={planoTela} avisos={avisos} feriados={feriados} garantir={garantir} detalheDia={modo === "real" ? undefined : detalheDia}
-          onPeriodo={mudarPeriodo} onFoco={setFoco} pintar={podeEditar ? pintar : undefined} colunasExtras={colunas}
+          onPeriodo={mudarPeriodo} onFoco={setFoco} ocupacao={ocupacao} pintar={podeEditar ? pintar : undefined} colunasExtras={colunas}
           gruposVazios={gruposVazios} ordemSetores={ordemSetores}
           extraLocal={lid.dados ? (local) => (
             <ChipsLideres titulo={`${local} inteiro`} lideres={lid.dados!.lideres.filter((l) => l.local === local && l.tudo)}

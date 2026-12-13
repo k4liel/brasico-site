@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { tipoPorEntrada, type TipoTurno } from "@/lib/markdown";
 import { TEXTOS } from "@/lib/idioma";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
+import { nivelOcupacao, textoOcupacao, type Ocupacao } from "./EscalaOcupacao";
 import { CODIGOS, localDoCodigo, minutos, partesSplit, type Aviso, type DiaPlano } from "@/lib/escala/regras";
 
 export type BatidaEscala = { hora: string; tipo?: string; origem?: string; classificacao?: string; justificada?: boolean };
@@ -247,8 +248,10 @@ function gravarLocal(k: string, v: string) {
 export default function PontoEscala({
   pessoas, onAbrir, garantir, extra, organizar = false, onMover, onSoltar,
   modo = "real", plano, avisos, pintar, colunasExtras = [], feriados, onPeriodo, onFoco, gruposVazios = [], extraLocal, extraSetor, ordemSetores, onMoverSetor,
-  detalheDia,
+  detalheDia, ocupacao,
 }: {
+  // Ocupação do hotel (Filha da Lua, Sempre Vivo) embaixo de cada dia do cabeçalho: quartos e %
+  ocupacao?: Ocupacao | null;
   // Linhas a mais no balão de um dia (compensa usada, feriado trabalhado…)
   detalheDia?: (chave: string, dia: string) => Detalhe[];
   // Ordem dos setores de cada casa e, no Organizar, subir/descer um setor
@@ -706,16 +709,29 @@ export default function PontoEscala({
           </colgroup>
           <thead>
             <tr>
-              <th className="pe-nome">{pessoas.length} {pessoas.length === 1 ? "pessoa" : "pessoas"}</th>
+              <th className="pe-nome">{pessoas.length} {pessoas.length === 1 ? "pessoa" : "pessoas"}
+                {ocupacao && <small className="pe-ocup-legenda" title={`Quartos ocupados na noite de cada dia no PMS: os dias que passaram pela ocupação oficial, hoje e os próximos pelas reservas (atualiza sozinho)`}>
+                  Ocupação · {ocupacao.local}{visao === "mes" ? " (%)" : ""}</small>}
+              </th>
               {dias.map((d) => {
                 const dow = diaSemana(d);
                 const fer = feriados?.has(d);
                 const mes1 = visao === "mes" && d.endsWith("-01");
+                const oc = ocupacao?.dias[d];
+                const pct = oc && oc.t ? Math.round((oc.o / oc.t) * 100) : 0;
+                const titulo = [fer ? "Feriado" : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : "",
+                  oc ? `${ocupacao!.local} · ${DIAS_SEMANA[dow]} ${dataBR(d)}: ${textoOcupacao(oc, ocupacao!.lidoEm)}` : ""].filter(Boolean).join("\n");
                 return (
                   <th key={d} data-dia={d} data-mes1={mes1 ? "" : undefined}
                     className={`pe-dia${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${fer ? " feriado" : ""}${mes1 ? " mes1" : ""}`}
-                    title={fer ? "Feriado" : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : undefined}>
+                    title={titulo || undefined}>
                     <span>{mes1 ? MESES_CURTOS[Number(d.slice(5, 7)) - 1] : visao === "mes" ? DIAS_SEMANA[dow].slice(0, 1) : DIAS_SEMANA[dow]}</span><b>{Number(d.slice(8, 10))}</b>
+                    {ocupacao && (oc ? (
+                      <span className={`pe-ocup ${nivelOcupacao(pct)}`} aria-label={`${oc.o} de ${oc.t} quartos, ${pct}%`}>
+                        {visao === "mes" ? <strong>{pct}</strong> : <><small>{oc.o}/{oc.t}</small><strong>{pct}%</strong></>}
+                        <i style={{ "--p": `${Math.min(pct, 100)}%` } as React.CSSProperties} aria-hidden="true" />
+                      </span>
+                    ) : <span className="pe-ocup vazio" aria-hidden="true" />)}
                   </th>
                 );
               })}

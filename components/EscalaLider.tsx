@@ -181,7 +181,7 @@ function EscalaSocio({ supabase }: { supabase: SupabaseClient }) {
         </div>
       </div>
       {organizando ? (
-        <EscalaSecao ponto={ponto} chavesRH={new Set()} onAbrirPessoa={() => {}} extras={extras} gruposVazios={fixos} apelidos={apelidos}
+        <EscalaSecao supabase={supabase} ponto={ponto} chavesRH={new Set()} onAbrirPessoa={() => {}} extras={extras} gruposVazios={fixos} apelidos={apelidos}
           ordemSetores={ordemSetores} onOrdenarSetores={ordenarSetores}
           organizarFixo onPronto={() => setOrganizando(false)}
           onOrdenarExtras={async (itens: ItemExtra[]) => {
@@ -196,7 +196,7 @@ function EscalaSocio({ supabase }: { supabase: SupabaseClient }) {
           }} />
       ) : verPonto ? (
         // O ponto oficial, atualizado a cada minuto, com a situação de agora de cada pessoa (só leitura)
-        <EscalaSecao ponto={ponto} chavesRH={new Set()} onAbrirPessoa={() => {}} extras={extras} gruposVazios={fixos} somenteVer apelidos={apelidos} ordemSetores={ordemSetores} />
+        <EscalaSecao supabase={supabase} ponto={ponto} chavesRH={new Set()} onAbrirPessoa={() => {}} extras={extras} gruposVazios={fixos} somenteVer apelidos={apelidos} ordemSetores={ordemSetores} />
       ) : (
         <EscalaPlanejada supabase={supabase} modo="planejada" recarga={recarga} />
       )}

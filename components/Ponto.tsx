@@ -7,6 +7,8 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import AbasCasas, { AbaEventoContexto, casaGuardada, ordenarCasas } from "./EscalaCasas";
 import EscalaEvento from "./EscalaEvento";
+import { useOcupacao } from "./EscalaOcupacao";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { cpfVisivel, dataBR, somarDias } from "@/lib/esocial/rh";
 import PontoEscala, { AFASTADOS, ordemDaGrade, setoresDaCasa, type Alvo, type OrdemSetores, type PessoaEscala } from "./PontoEscala";
 import {
@@ -40,7 +42,9 @@ const atualizadoEm = (p: Ponto) => (p.lendo ? "Lendo o RHiD…" : p.ultima ? `at
 export type ExtraEscala = PessoaEscala & { extraId: number; posicao: number | null };
 export type ItemExtra = { id: number; posicao: number; local?: string; setor?: string };
 
-export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], gruposVazios = [], onOrdenarExtras, organizarFixo, onPronto, somenteVer, apelidos, ordemSetores, onOrdenarSetores }: {
+export function EscalaSecao({ supabase, ponto, chavesRH, onAbrirPessoa, extras = [], gruposVazios = [], onOrdenarExtras, organizarFixo, onPronto, somenteVer, apelidos, ordemSetores, onOrdenarSetores }: {
+  // Para ler a ocupação dos hotéis no cabeçalho dos dias (components/EscalaOcupacao.ts)
+  supabase?: SupabaseClient;
   // Ordem dos setores de cada casa (escala_setores_ordem) e gravar a ordem nova (Organizar: ▲▼ no setor)
   ordemSetores?: OrdemSetores; onOrdenarSetores?: (local: string, setores: string[]) => void;
   // Apelidos da escala (escala_apelidos), pela chave da linha ("cliente:pessoa")
@@ -63,6 +67,9 @@ export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], grupo
   const [busca, setBusca] = useState("");
   const [organizar, setOrganizar] = useState(!!organizarFixo);
   const abaEvento = useContext(AbaEventoContexto);
+  // Dias na tela (para a ocupação do hotel no cabeçalho)
+  const [periodo, setPeriodo] = useState<string[]>([]);
+  const ocupacao = useOcupacao(supabase, local, periodo);
   // Casas nas mesmas abas (e na mesma ordem) da escala editável, com a escolha guardada no aparelho
   const casas = ordenarCasas([...new Set([...ponto.vistas.map((l) => l.local || "Sem local"), ...extras.map((x) => x.local || "Sem local")])]
     .map((u) => ({ local: u, pessoas: ponto.vistas.filter((l) => (l.local || "Sem local") === u).length + extras.filter((x) => (x.local || "Sem local") === u).length })));
@@ -220,7 +227,7 @@ export function EscalaSecao({ ponto, chavesRH, onAbrirPessoa, extras = [], grupo
         <p className="muted tv-nada">Ninguém neste filtro.</p>
       ) : (
         <PontoEscala garantir={ponto.garantir} onAbrir={(k) => chavesRH.has(k) && onAbrirPessoa(k)}
-          organizar={organizar} onMover={mover} onSoltar={soltar} pessoas={pessoas}
+          organizar={organizar} onMover={mover} onSoltar={soltar} pessoas={pessoas} onPeriodo={setPeriodo} ocupacao={ocupacao}
           ordemSetores={ordemSetores} onMoverSetor={onOrdenarSetores ? moverSetor : undefined}
           gruposVazios={gruposVazios.filter((g) => (!local || g.local === local) && !setor)}
           extra={(
