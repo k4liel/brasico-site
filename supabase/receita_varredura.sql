@@ -52,3 +52,8 @@ revoke all on function public.receita_varredura_passo() from public, anon, authe
 -- servico, parametros como em receita_pedir), suba o teto com receita_ajustar (ou direto em receita_empresas) e ligue:
 --   select cron.schedule('receita-varredura', '30 seconds', $$set statement_timeout = '20s'; select public.receita_varredura_passo();$$);
 -- Lote "servico" com até ~15 itens (a rota lê por ~45 s; o que não couber volta "Ficou para o próximo pedido (tempo)").
+
+-- O site grava cada resposta por receita_worker_concluir com o papel anon, que tem só 3 s; respostas com PDFs da DCTFWeb
+-- passavam disso e eram pagas sem ficar guardadas. O PostgREST aplica o statement_timeout da própria função na chamada:
+alter function public.receita_worker_concluir(text,uuid,text,jsonb,text,jsonb,jsonb,jsonb,jsonb) set statement_timeout = '30s';
+notify pgrst, 'reload schema';
