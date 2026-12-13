@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao"];
 // Fiscal e Contábil: a página Fiscal (/receita), as Notas fiscais (15/11/2026, pedido do dono; as notas saíram de Operação)
 // e as Skills contábeis (25/11/2026); Certificados digitais entrou aqui em 27/11/2026 (pedido do dono)
-const FISCAL = ["receita", "notas", "skills", "certificados"];
+const FISCAL = ["receita", "gastos", "notas", "skills", "certificados"];
 const RH = ["esocial", "escala"];
 // Precificação (12/12/2026, pedido do dono): hoje só os vinhos do RN; só os admins (sem linha em usuario_areas)
 const PRECIFICACAO = ["precificacao"];
@@ -18,7 +18,7 @@ const HOTEIS = [
   { id: "sempre-vivo", nome: "Sempre Vivo", icone: <path d="M12 21c0-6 0-9 5-13-6 0-9 3-9 7M12 21c0-4-1-6-5-8 3-.5 5 1 5 3" /> },
 ];
 
-export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" }) {
+export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" }) {
   const [tema, setTema] = useState<"light" | "dark">("dark");
   useEffect(() => {
     setTema(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -134,6 +134,8 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
             <Pasta id="menu-fiscal" on={FISCAL.includes(ativo ?? "")} aberta={fiscalAberta} alternar={() => setFiscalAberta((o) => !o)} vis={aberto} icone={I.receita}>Fiscal e Contábil</Pasta>
             <div id="menu-fiscal" className={fiscalAberta ? "menu-sub aberto" : "menu-sub"}><div>
               {ve("receita") && <Item href="/receita" on={ativo === "receita"} vis={aberto && fiscalAberta} icone={I.receita}>Fiscal</Item>}
+              {/* Gastos com o SERPRO (13/12/2026): quanto já foi gasto e quanto está sendo gasto, ao vivo */}
+              {ve("receita") && <Item href="/receita/gastos" on={ativo === "gastos"} vis={aberto && fiscalAberta} icone={I.gastos}>Gastos SERPRO</Item>}
               {ve("operacao") && <Item href="/notas" on={ativo === "notas"} vis={aberto && fiscalAberta} icone={I.notas}>Notas fiscais</Item>}
               {/* Skills contábeis: a Biblioteca PRO de prompts (25/11/2026); só os sócios (sem linha em usuario_areas) */}
               {areas === null && <Item href="/skills" on={ativo === "skills"} vis={aberto && fiscalAberta} icone={I.skills}>Skills contábeis</Item>}
@@ -243,6 +245,7 @@ const I = {
   rh: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
   escala: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h4M14 13h3M14 17h3" /></>,
   receita: <path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3Z" />,
+  gastos: <path d="M4 19V5M4 19h16M8 15l3.5-4 3 2.5L20 7" />,
   hoteis: <><path d="M3 21V9l9-5 9 5v12" /><path d="M9 21v-6h6v6M3 21h18" /></>,
   cardapios: <><path d="M6 3h10a2 2 0 0 1 2 2v16l-3-2-3 2-3-2-3 2V5a2 2 0 0 1 2-2Z" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
   tela: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 9h16" /></>,

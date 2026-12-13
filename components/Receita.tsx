@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { lerSitfis, type Sitfis } from "@/lib/receita/sitfis";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -528,11 +529,11 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
               {ultimaLeitura ? ` · última leitura da Receita ${dataHora(ultimaLeitura)}` : ""}
             </p>
           </div>
-          <button className="fx-gasto" onClick={() => setLeitor("custos")} title="Gastos com o SERPRO e rotina automática">
+          <Link className="fx-gasto" href="/receita/gastos" title="Gastos com o SERPRO, ao vivo">
             <span className={aoVivo ? "rf-ponto" : "rf-ponto parado"} aria-hidden="true" />
             <span>SERPRO hoje <b>{reais(gasto(null, hojeSP(), hojeSP()))}</b></span>
             <span className="fx-gasto-sep">ciclo {diaCurto(ciclo.inicio)}–{diaCurto(ciclo.fim)} <b>{reais(gasto(null, ciclo.inicio))}</b></span>
-          </button>
+          </Link>
         </header>
 
         {aviso && <p className="es-aviso" role="alert">{aviso}</p>}
