@@ -221,3 +221,45 @@ button.dv2-card:focus-visible, .dv2 button:focus-visible { outline: 2px solid va
 .fx2 .fxe-grade-caixa { border: 1px solid var(--border); background: transparent; }
 .fx2 .fxe-painel { background: color-mix(in srgb, var(--panel) 50%, transparent); }
 @media (prefers-reduced-motion: reduce) { .fx2 .fxe { animation: none; } }
+
+/* ---------- escolher a empresa: faixa proporcional (13/12/2026, opção A) ---------- */
+.fs-faixa { margin: 0 0 16px; padding: 16px 18px 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--dv2-card); animation: dv2-entra .4s cubic-bezier(.2, .7, .2, 1) both; }
+.fs-faixa-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 12px; }
+.fs-faixa-rotulo { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.fs-todas { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--seg); color: var(--text); font-size: 13px; font-weight: 600; transition: border-color .2s, background .2s; }
+.fs-todas > i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .2s; }
+.fs-todas:hover { border-color: var(--line-strong); }
+.fs-todas.on { border-color: var(--dv-1); background: color-mix(in srgb, var(--dv-1) 13%, transparent); color: var(--strong); }
+.fs-todas.on > i { background: var(--dv-1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dv-1) 25%, transparent); }
+.fs-todas .dv2-tag { font-size: 9.5px; padding: 1px 6px; }
+.fs-todas:focus-visible, .fs-bloco:focus-visible { outline: 2px solid var(--dv-1); outline-offset: 2px; }
+.fs-blocos { display: flex; gap: 5px; min-height: 76px; }
+.fs-bloco { all: unset; box-sizing: border-box; position: relative; flex: 1 1 0; min-width: 118px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  padding: 10px 12px 12px; border-radius: 11px; overflow: hidden; cursor: pointer; background: var(--seg); border: 1px solid transparent;
+  transition: transform .2s cubic-bezier(.2, .7, .2, 1), border-color .2s, opacity .2s; animation: fs-cresce .6s cubic-bezier(.2, .7, .2, 1) both; transform-origin: left; }
+.fs-bloco::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--c) 0%, transparent 150%); opacity: .2; transition: opacity .2s; pointer-events: none; }
+.fs-bloco::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--c); }
+.fs-bloco > * { position: relative; }
+.fs-bloco:hover { transform: translateY(-2px); }
+.fs-bloco:hover::before { opacity: .32; }
+.fs-bloco.on { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); }
+.fs-bloco.on::before { opacity: .34; }
+.fs-blocos:has(.on) .fs-bloco:not(.on):not(:hover) { opacity: .72; }
+.fs-bloco.zero em { font-size: 12px; font-weight: 400; color: var(--muted); }
+.fs-bloco-nome { display: grid; min-width: 0; padding-right: 26px; }
+.fs-bloco-nome strong { font-size: 13px; font-weight: 600; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-bloco-nome small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-bloco > .dv2-tag { position: absolute; top: 9px; right: 9px; font-size: 9.5px; padding: 1px 6px; }
+.fs-bloco em { font-style: normal; font-size: 17px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+.fs-faixa-pe { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 10px 2px 0; font-size: 12px; color: var(--muted); }
+@keyframes fs-cresce { from { opacity: 0; transform: scaleX(.6); } to { opacity: 1; transform: none; } }
+.fs-blocos > :nth-child(2) { animation-delay: .05s; } .fs-blocos > :nth-child(3) { animation-delay: .1s; } .fs-blocos > :nth-child(4) { animation-delay: .15s; }
+.fs-blocos > :nth-child(5) { animation-delay: .2s; } .fs-blocos > :nth-child(n+6) { animation-delay: .25s; }
+@media (max-width: 860px) {
+  .fs-blocos { overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+  .fs-bloco { flex: 0 0 auto !important; min-width: 140px; scroll-snap-align: start; }
+  .fs-blocos > .fs-bloco:first-child { min-width: 200px; }
+  .fs-faixa-pe span:first-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .fs-faixa, .fs-bloco { animation: none; } .fs-bloco:hover { transform: none; } }

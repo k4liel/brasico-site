@@ -541,23 +541,35 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
           <div className="es-esqueleto" aria-hidden="true"><i /><i /><i /></div>
         ) : (
           <>
-            {/* Abas do topo: todas juntas ou um CNPJ por vez */}
-            <nav className="fxf-abas" aria-label="Escolher a empresa">
-              <button className={!focoAba ? "on" : ""} aria-current={!focoAba ? "page" : undefined} onClick={() => irPara("grupo")}>
-                <strong>Todas juntas</strong><small>{plural(abasCnpj.length, "CNPJ", "CNPJs")} do grupo</small>
-                <span className="fxf-aba-valor">{reaisCurto(totalGrupo)}</span>
-                <span className="fxf-aba-pe">{alertas.length > 0 && <span className="fxf-pill erro">{plural(alertas.length, "ponto", "pontos")}</span>}</span>
-              </button>
-              {abasCnpj.map(({ e, total, pontos, graves }) => (
-                <button key={e.cnpj} className={focoAba?.e.cnpj === e.cnpj ? "on" : ""} aria-current={focoAba?.e.cnpj === e.cnpj ? "page" : undefined} onClick={() => irPara(e.cnpj)}>
-                  <strong>{e.apelido}</strong><small>{e.papel}</small>
-                  <span className="fxf-aba-valor">{total ? reaisCurto(total) : "nada devido"}</span>
-                  <span className="fxf-aba-pe">
-                    {pontos.length > 0 && <span className={graves ? "fxf-pill erro" : "fxf-pill atencao"}>{plural(pontos.length, "ponto", "pontos")}</span>}
-                    {e.situacao && e.situacao !== "ATIVA" && <span className="fxf-pill">{e.situacao.toLowerCase()}</span>}
-                  </span>
+            {/* Escolher a empresa (13/12/2026, opção A escolhida pelo dono): uma faixa com um bloco por CNPJ, a largura de cada
+                bloco é o tamanho da dívida, e o botão Todas juntas no canto */}
+            <nav className="fs-faixa" aria-label="Escolher a empresa">
+              <div className="fs-faixa-topo">
+                <span className="fs-faixa-rotulo">Quem deve quanto · clique numa empresa para ver só ela</span>
+                <button className={`fs-todas${!focoAba ? " on" : ""}`} aria-current={!focoAba ? "page" : undefined} onClick={() => irPara("grupo")}>
+                  <i />Todas juntas · {reaisCurto(totalGrupo)}
+                  {alertas.length > 0 && <span className="dv2-tag erro">{plural(alertas.length, "ponto", "pontos")}</span>}
                 </button>
-              ))}
+              </div>
+              <div className="fs-blocos">
+                {abasCnpj.map(({ e, total, pontos, graves }, i) => {
+                  const peso = totalGrupo ? Math.max(total / totalGrupo * 100, 7) : 10;
+                  return (
+                    <button key={e.cnpj} className={`fs-bloco${focoAba?.e.cnpj === e.cnpj ? " on" : ""}${total ? "" : " zero"}`}
+                      style={{ flexGrow: peso, ["--c" as string]: total ? CORES_EMPRESA[i % CORES_EMPRESA.length] : "var(--dv2-cinza)" }}
+                      aria-current={focoAba?.e.cnpj === e.cnpj ? "page" : undefined} onClick={() => irPara(e.cnpj)}
+                      title={`${e.apelido} · ${e.papel} · ${total ? reais(total) : "nada devido"}${pontos.length ? ` · ${plural(pontos.length, "ponto", "pontos")} de atenção` : ""}`}>
+                      <span className="fs-bloco-nome"><strong>{peso >= 20 ? e.apelido : nomeCurto(e.apelido)}</strong>{peso >= 20 && <small>{e.papel}</small>}</span>
+                      {pontos.length > 0 && <span className={`dv2-tag ${graves ? "erro" : "atencao"}`}>{graves ? (peso >= 20 ? plural(graves, "urgente", "urgentes") : graves) : pontos.length}</span>}
+                      <em>{total ? reaisCurto(total).replace(/^R\$\s?/, peso >= 20 ? "R$ " : "") : "nada devido"}</em>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="fs-faixa-pe">
+                <span>a largura de cada bloco é o tamanho da dívida</span>
+                <span>{plural(abasCnpj.length, "CNPJ", "CNPJs")} · {abasCnpj.filter((x) => x.total).length} com dívida{alertas.length ? ` · ${plural(alertas.length, "ponto", "pontos")} de atenção` : ""}</span>
+              </p>
             </nav>
 
             {focoAba ? (
@@ -974,6 +986,9 @@ const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "s
 const rotuloMes = (m: string) => `${MESES_CURTOS[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
 const CUSTO_EMISSAO = "R$ 0,32";
 const milCurto = (v: number) => (v >= 1e6 ? `${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : v >= 1e3 ? `${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : v ? v.toLocaleString("pt-BR", { maximumFractionDigits: 0 }) : "0");
+// Nome curto para o bloco pequeno da faixa: "Brasico77 · filial 0003" vira "Filial 0003", "Associação Genesis" vira "Genesis"
+const nomeCurto = (n: string) => n.replace(/^.*filial\s*/i, "Filial ").replace(/^Associação\s+/i, "");
+const CORES_EMPRESA = ["var(--dv-1)", "var(--dv-2)", "var(--dv-3)", "var(--dv-4)", "var(--dv-5)", "#8fb3a8", "#c98a9a"];
 const CORES_PAGADORAS = ["var(--dv-1)", "var(--dv-2)", "var(--dv-3)", "var(--dv-4)", "var(--dv-5)"];
 // Linha pequena (faísca) dentro de um número: a forma dos 13 meses, sem eixo
 function Faisca({ valores }: { valores: number[] }) {
