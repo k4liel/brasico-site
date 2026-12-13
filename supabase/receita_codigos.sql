@@ -15,8 +15,9 @@ create or replace function public.receita_pagamentos_nome()
 returns trigger language plpgsql set search_path = '' as $$
 begin
   if coalesce(new.descricao_receita, '') = '' then
-    select c.descricao into new.descricao_receita from public.receita_codigos c
-     where c.codigo = ltrim(new.codigo_receita, '0') or c.codigo = new.codigo_receita limit 1;
+    -- select into sem linha deixava nulo e a coluna é not null: os pagamentos de código sem nome não gravavam (13/12/2026)
+    new.descricao_receita := coalesce((select c.descricao from public.receita_codigos c
+     where c.codigo = ltrim(new.codigo_receita, '0') or c.codigo = new.codigo_receita limit 1), new.descricao_receita, '');
   end if;
   return new;
 end $$;
