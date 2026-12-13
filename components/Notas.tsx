@@ -11,6 +11,7 @@ import NotasEmitidas from "./NotasEmitidas";
 import ConferenciaCompras from "./ConferenciaCompras";
 import ProdutosTotvs from "./ProdutosTotvs";
 import { VisaoGeralNfce, ImpostosNfce, PendenciasNfce, ReformaNfce } from "./NfcePainel";
+import { BarraBusca, ResultadosBusca, buscaAtiva, FILTROS_VAZIOS, type Filtros } from "./BuscaNotas";
 
 // Notas fiscais (Operação · fase 1): as NF-e recebidas pelas empresas (SEFAZ) e as notas avulsas.
 // Abas: NF-e (produtos: por mês e por CNPJ, com a nota aberta e o PDF), NFS-e (serviços emitidos e tomados, do
@@ -40,6 +41,7 @@ type Mes = { mes: string; empresa_cnpj: string; notas: number; canceladas: numbe
 const dia = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" }) : "—");
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Fortaleza", hour: "2-digit", minute: "2-digit" });
 const brl = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+const brlCurto = (v: number) => (Math.abs(v) >= 10000 ? v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }) : brl(v));
 const qtd = (v: number | null) => (v == null ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 3 }));
 const cnpjMask = (c: string | null) => (c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c ?? "");
 const STATUS: Record<string, string> = { na_fila: "na fila", rodando: "rodando", ok: "concluída", sem_dados: "sem notas novas", falha: "falha" };
@@ -58,6 +60,19 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
   const [compras, setCompras] = useState(false); // setor de compras: só NF-e, índice e nota avulsa
   const [nome, setNome] = useState("");
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  // Busca geral (13/12/2026): procura em todas as notas guardadas, de todos os meses e tipos (components/BuscaNotas.tsx)
+  const [texto, setTextoEstado] = useState("");
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_VAZIOS);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [numeros, setNumeros] = useState<{ total: number; desde: string; mesNotas: number; mesValor: number; ultima: { emissao: string; nome: string | null } | null } | null>(null);
+  const setTexto = useCallback((t: string) => {
+    setTextoEstado(t);
+    try {
+      const u = new URL(window.location.href);
+      if (t.trim()) u.searchParams.set("q", t); else u.searchParams.delete("q");
+      history.replaceState(null, "", u.toString());
+    } catch { /* sem histórico */ }
+  }, []);
   // Duas partes (23/11/2026, pedido do dono): Notas (abas por tipo de nota, como antes) e Informações (menu lateral com
   // visão geral, pendências, produtos, impostos, reforma). A visão fica no endereço (#nfe-notas, #nfce-geral…).
   const [vista, setVistaEstado] = useState<string>("");
@@ -88,8 +103,32 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
       const h = window.location.hash.replace("#", "").replace("-", ":");
       const ok = [...ABAS, ...MENU.flatMap((g) => g.itens)].find((i) => i.id === h && (papel !== "compras" || i.compras));
       setVistaEstado(ok ? h : "nfe:notas");
+      const q = new URLSearchParams(window.location.search).get("q");
+      if (q) setTextoEstado(q);
+      // Números do cabeçalho: notas guardadas, o mês de agora e a última nota que chegou
+      const [m, u] = await Promise.all([
+        supabase.from("notas_meses").select("mes,notas,valor"),
+        supabase.from("notas").select("emissao,emitente_nome").neq("origem", "avulsa").not("emissao", "is", null).order("emissao", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      const ms = (m.data ?? []) as { mes: string; notas: number; valor: number }[];
+      const agora = new Date().toLocaleDateString("en-CA", { timeZone: "America/Fortaleza" }).slice(0, 7);
+      const doMes = ms.filter((x) => x.mes === agora);
+      const ul = u.data as { emissao: string; emitente_nome: string | null } | null;
+      setNumeros({
+        total: ms.reduce((s, x) => s + x.notas, 0),
+        desde: ms.map((x) => x.mes).sort()[0] ?? "",
+        mesNotas: doMes.reduce((s, x) => s + x.notas, 0),
+        mesValor: doMes.reduce((s, x) => s + Number(x.valor), 0),
+        ultima: ul ? { emissao: ul.emissao, nome: ul.emitente_nome } : null,
+      });
     })();
   }, [supabase, userId, carregarEmpresas]);
+
+  const nomeEmpresa = useCallback((cnpj: string) => {
+    const e = empresas.find((x) => x.cnpj === cnpj);
+    return (e?.nome ?? cnpjMask(cnpj)).replace(/ EMPREENDIMENTOS TURISTICOS LTDA| HOTELARIAS LTDA/i, "").replace(/^ASSOCIACAO /i, "") + (e && cnpj.slice(8, 12) !== "0001" ? ` · ${cnpj.slice(8, 12)}` : "");
+  }, [empresas]);
+  const renderNfe = useCallback((chave: string, fechar: () => void) => <NfeDaBusca chave={chave} empresas={empresas} onFechar={fechar} />, [empresas]);
 
   if (acesso === false) {
     return (
@@ -103,33 +142,50 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
   const abas = ABAS.filter((a) => !compras || a.compras);
   const parte: "notas" | "info" = ABAS.some((a) => a.id === vista) ? "notas" : "info";
   const atual = MENU.flatMap((g) => g.itens.map((i) => ({ ...i, grupo: g.grupo }))).find((i) => i.id === vista);
+  const pesquisando = buscaAtiva(texto, filtros);
 
   return (
     <div className="pagina">
       {compras ? <TopoSimples email={userEmail} nome={nome} area="Notas fiscais" outra={[{ href: "/compras", nome: "Compras" }, { href: "/precos", nome: "Índice de preços" }]} />
         : <Topo email={userEmail} ativo="notas" />}
       <main className="miolo tv es nf nf-larga">
-        <div className="es-topo">
-          <div>
-            <span className="es-sobre">Fiscal e Contábil</span>
-            <h1>Notas fiscais</h1>
-            <p>{compras ? "As notas de compra (NF-e) chegam da SEFAZ todo dia. Nota avulsa é a compra sem nota, lançada com foto. Clique numa nota para ver os detalhes."
-              : "Em Notas, cada tipo de nota numa aba, como sempre. Em Informações, a visão geral das vendas, o que precisa corrigir, os produtos, os impostos e a reforma."}</p>
+        <header className="nf-cab">
+          <div className="nf-cab-topo">
+            <div className="nf-cab-titulo">
+              <span className="es-sobre">Fiscal e Contábil</span>
+              <h1>Notas fiscais</h1>
+              <p>{compras ? "As notas de compra chegam da SEFAZ todo dia. Pesquise em todas elas pelo fornecedor, pelo produto ou pelo número."
+                : "Todas as notas do grupo num lugar só, lidas direto dos órgãos. Pesquise em todas de uma vez pelo fornecedor, pelo produto, pelo número ou pelo CNPJ."}</p>
+            </div>
+            <dl className="nf-cab-numeros">
+              <div><dt>Notas de compra guardadas</dt><dd>{numeros ? numeros.total.toLocaleString("pt-BR") : "…"}</dd>
+                <small>{numeros?.desde ? `desde ${MESES[Number(numeros.desde.slice(5, 7)) - 1]} de ${numeros.desde.slice(0, 4)}` : "\u00a0"}</small></div>
+              <div><dt>Neste mês</dt><dd>{numeros ? brlCurto(numeros.mesValor) : "…"}</dd>
+                <small>{numeros ? `${numeros.mesNotas.toLocaleString("pt-BR")} notas` : "\u00a0"}</small></div>
+              <div><dt>Última nota</dt><dd>{numeros?.ultima ? dia(numeros.ultima.emissao) : "…"}</dd>
+                <small title={numeros?.ultima?.nome ?? ""}>{numeros?.ultima?.nome ?? "\u00a0"}</small></div>
+            </dl>
           </div>
-        </div>
+          <BarraBusca texto={texto} setTexto={setTexto} filtros={filtros} setFiltros={setFiltros} empresas={empresas}
+            socio={!compras} abertos={filtrosAbertos} setAbertos={setFiltrosAbertos} />
+          {!compras && !pesquisando && (
+            <div className="nf-cab-partes" role="tablist" aria-label="Parte">
+              <button role="tab" aria-selected={parte === "notas"} className={parte === "notas" ? "on" : ""} onClick={() => setVista(ultima.current.notas)}>
+                <b>Notas</b><small>cada tipo de nota numa aba</small>
+              </button>
+              <button role="tab" aria-selected={parte === "info"} className={parte === "info" ? "on" : ""} onClick={() => setVista(ultima.current.info)}>
+                <b>Informações</b><small>visão geral, pendências, impostos e reforma</small>
+              </button>
+            </div>
+          )}
+        </header>
 
-        {!compras && (
-          <div className="nt-partes" role="tablist" aria-label="Parte">
-            <button role="tab" aria-selected={parte === "notas"} className={parte === "notas" ? "on" : ""} onClick={() => setVista(ultima.current.notas)}>
-              <b>Notas</b><small>NF-e recebidas e emitidas, NFS-e, NFC-e, CT-e e notas avulsas</small>
-            </button>
-            <button role="tab" aria-selected={parte === "info"} className={parte === "info" ? "on" : ""} onClick={() => setVista(ultima.current.info)}>
-              <b>Informações</b><small>visão geral, pendências, produtos, impostos e reforma</small>
-            </button>
-          </div>
+        {pesquisando && (
+          <ResultadosBusca texto={texto} filtros={filtros} setFiltros={setFiltros} setTexto={setTexto} nomeEmpresa={nomeEmpresa}
+            renderNfe={renderNfe} onSair={() => { setTexto(""); setFiltros(FILTROS_VAZIOS); setFiltrosAbertos(false); }} />
         )}
 
-        {parte === "notas" && (
+        {!pesquisando && parte === "notas" && (
           <>
             <div className="cp-abas" role="tablist">
               {abas.map((a) => (
@@ -145,7 +201,7 @@ export default function Notas({ userId, userEmail }: { userId: string; userEmail
           </>
         )}
 
-        {parte === "info" && !compras && (
+        {!pesquisando && parte === "info" && !compras && (
           <div className="nt">
             <aside className="nt-menu" aria-label="Informações">
               {MENU.map((g) => (
@@ -331,7 +387,7 @@ function ListaNotas({ empresas, podeConferir, modoFixo }: { empresas: Empresa[];
             <option value="cancelada">Canceladas</option>
             <option value="avulsa">Notas avulsas</option>
           </select>
-          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Fornecedor, CNPJ, número ou item" aria-label="Buscar nota" /></>}
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Filtrar neste mês: fornecedor, CNPJ, número ou item" aria-label="Filtrar as notas do mês" /></>}
         </div>
       </div>
       <div className="ft-chips nf-empresas" role="tablist" aria-label="Empresa">
@@ -452,6 +508,18 @@ function lerXml(texto: string): Extra {
     informacoes: [t(doc, "infAdFisco"), t(doc, "infCpl")].filter(Boolean).join(" "),
     transporte: FRETE[t(doc, "modFrete")] ?? "",
   };
+}
+
+// Nota da busca geral: lê a nota pela chave e abre o mesmo painel da lista
+function NfeDaBusca({ chave, empresas, onFechar }: { chave: string; empresas: Empresa[]; onFechar: () => void }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [nota, setNota] = useState<Nota | null>(null);
+  useEffect(() => {
+    supabase.from("notas").select("chave,empresa_cnpj,origem,emitente_cnpj,emitente_nome,emissao,valor,situacao,completa,foto,observacao")
+      .eq("chave", chave).maybeSingle().then(({ data }) => setNota(data as Nota | null));
+  }, [supabase, chave]);
+  if (!nota) return <p className="muted bn-abrindo">Abrindo a nota…</p>;
+  return <NotaAberta nota={nota} empresa={empresas.find((e) => e.cnpj === nota.empresa_cnpj)?.nome} onFechar={onFechar} />;
 }
 
 function NotaAberta({ nota, empresa, onFechar }: { nota: Nota; empresa?: string; onFechar: () => void }) {
