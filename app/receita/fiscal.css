@@ -1,0 +1,185 @@
+/* =====================================================================
+   Fiscal do grupo · Prévia A "Painel de comando" (13/12/2026, escolhida pelo dono; feita com a skill UI/UX Pro Max)
+   Página na largura toda, números numa faixa no topo, cartões com gráficos (Recharts) e cor só onde tem significado:
+   nada de número vermelho — o que é urgente ganha uma etiqueta pequena ("urgente", "atenção").
+   Classes dv2-* (components/PainelDividas.tsx) e ajustes do resto da página sob .fx2 (components/Receita.tsx).
+   ===================================================================== */
+
+/* Largura toda, sem o vazio das laterais */
+.miolo.fx2 { max-width: none; padding: 22px clamp(16px, 2.4vw, 40px) 64px; }
+
+/* Cores dos órgãos (iguais à prévia): Receita dourado, Prefeitura azul, FGTS verde, PGFN lilás, Estado laranja */
+:root .fx2, :root .fx2 .dv, :root .fx2 .fxf {
+  --dv-1: #a9823f; --dv-2: #3f73c4; --dv-3: #3f9a5c; --dv-4: #8a5cc7; --dv-5: #c76a35;
+  --dv2-cinza: #c9ced8; --dv2-ruim: #c0473b; --dv2-meio: #b7832a; --dv2-card: var(--panel);
+}
+:root[data-theme="dark"] .fx2, :root[data-theme="dark"] .fx2 .dv, :root[data-theme="dark"] .fx2 .fxf {
+  --dv-1: #c9a463; --dv-2: #6f9ce0; --dv-3: #7fc493; --dv-4: #b48ae0; --dv-5: #e0956a;
+  --dv2-cinza: #3a4252; --dv2-ruim: #e5806f; --dv2-meio: #e0b25c; --dv2-card: #161a22;
+}
+
+/* ---------- cabeçalho e abas ---------- */
+.fx2 .fx-topo { margin-bottom: 14px; }
+.fx2 .fx-topo h1 { font-size: 30px; margin: 2px 0 4px; }
+.fx2 .fxf-abas { gap: 8px; margin: 0 0 16px; padding: 2px 2px 8px; }
+.fx2 .fxf-abas > button { flex: 0 0 auto; max-width: none; flex-direction: row; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 11px; }
+.fx2 .fxf-abas small { display: none; }
+.fx2 .fxf-abas strong { font-size: 13.5px; }
+.fx2 .fxf-aba-valor { margin: 0; font-family: var(--font-sans), system-ui, sans-serif; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.fx2 .fxf-abas > button.on .fxf-aba-valor { color: var(--strong); }
+.fx2 .fxf-aba-pe { min-height: 0; margin: 0; }
+.fx2 .fxf-aba-pe:empty { display: none; }
+.fx2 .fxf-abas .fxf-pill { font-size: 10.5px; padding: 1px 7px; }
+
+/* ---------- cartões ---------- */
+.dv2 { position: relative; margin-bottom: 28px; }
+.dv2-card { box-sizing: border-box; min-width: 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--dv2-card);
+  animation: dv2-entra .45s cubic-bezier(.2, .7, .2, 1) both; }
+.dv2-card-topo { display: flex; flex-direction: column; gap: 1px; margin-bottom: 14px; }
+.dv2-card-topo h3 { margin: 0; font-size: 15px; font-weight: 600; color: var(--strong); font-family: var(--font-sans), system-ui, sans-serif; }
+.dv2-card-topo span { font-size: 12.5px; color: var(--muted); }
+button.dv2-card { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--dv2-card); cursor: pointer;
+  transition: border-color .2s, transform .2s, box-shadow .2s; animation: dv2-entra .45s cubic-bezier(.2, .7, .2, 1) both; }
+button.dv2-card:hover { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 10px 26px var(--shadow); }
+button.dv2-card:focus-visible, .dv2 button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@keyframes dv2-entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.dv2-kpis > :nth-child(2) { animation-delay: .04s; } .dv2-kpis > :nth-child(3) { animation-delay: .08s; } .dv2-kpis > :nth-child(4) { animation-delay: .12s; }
+.dv2-kpis > :nth-child(5) { animation-delay: .16s; } .dv2-kpis > :nth-child(6) { animation-delay: .2s; }
+.dv2-tres > :nth-child(2) { animation-delay: .1s; } .dv2-tres > :nth-child(3) { animation-delay: .16s; }
+@media (prefers-reduced-motion: reduce) { .dv2-card, button.dv2-card { animation: none; transition: none; } }
+
+/* ---------- faixa de números ---------- */
+.dv2-kpis { display: grid; grid-template-columns: minmax(300px, 1.6fr) repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.dv2.um .dv2-kpis { grid-template-columns: minmax(300px, 1.6fr) repeat(auto-fit, minmax(220px, 1fr)); }
+.dv2-heroi { background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 12%, var(--dv2-card)) 0%, var(--dv2-card) 65%);
+  border-color: color-mix(in srgb, var(--gold) 30%, var(--border)); display: flex; flex-direction: column; gap: 6px; }
+.dv2-rotulo { margin: 0; font-size: 12.5px; color: var(--muted); }
+.dv2-heroi-valor { all: unset; cursor: pointer; font-size: clamp(28px, 2.6vw, 38px); font-weight: 600; letter-spacing: -.02em; line-height: 1.1; color: var(--strong); font-variant-numeric: tabular-nums; }
+.dv2-heroi-valor small, .dv2-kpi-valor small { font-size: .45em; font-weight: 500; color: var(--muted); margin-right: 4px; letter-spacing: 0; }
+.dv2-heroi-valor:hover { color: var(--gold); }
+.dv2-situacao { display: flex; height: 10px; gap: 2px; border-radius: 6px; overflow: hidden; margin: 8px 0 2px; background: var(--seg); }
+.dv2-situacao button { all: unset; cursor: pointer; min-width: 4px; transition: filter .2s; }
+.dv2-situacao button:hover { filter: brightness(1.2); }
+.dv2 .s-vencido { background: var(--dv2-ruim); }
+.dv2 .s-parcela_atraso { background: var(--dv2-meio); }
+.dv2 .s-a_vencer { background: #7f8da6; }
+.dv2 .s-parcelado { background: var(--ok); }
+.dv2-pe { margin: 0; font-size: 12.5px; color: var(--muted); }
+.dv2-pe b { font-weight: 600; color: var(--strong); }
+.dv2-situacoes { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.dv2-situacoes button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.dv2-situacoes button:disabled { opacity: .45; cursor: default; }
+.dv2-situacoes button:not(:disabled):hover { color: var(--strong); }
+.dv2-situacoes i { width: 8px; height: 8px; border-radius: 2px; }
+.dv2-situacoes b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dv2-kpi { display: flex; flex-direction: column; gap: 4px; }
+.dv2-kpi-rotulo { font-size: 12.5px; color: var(--muted); }
+.dv2-kpi-valor { font-size: 26px; font-weight: 600; letter-spacing: -.01em; color: var(--strong); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.dv2-kpi-pe { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.dv2-faisca { display: block; margin-top: 4px; }
+.dv2-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+  color: var(--muted); background: var(--seg); }
+.dv2-tag.erro { color: var(--dv2-ruim); background: color-mix(in srgb, var(--dv2-ruim) 15%, transparent); }
+.dv2-tag.atencao { color: var(--dv2-meio); background: color-mix(in srgb, var(--dv2-meio) 15%, transparent); }
+
+/* ---------- linhas de cartões ---------- */
+.dv2-tres { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; margin-bottom: 14px; align-items: stretch; }
+.dv2-duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-bottom: 14px; }
+.dv2-duas.larga { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+@media (max-width: 1240px) { .dv2-tres { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dv2-tres > .dv2-atencao { grid-column: 1 / -1; } }
+@media (max-width: 860px) { .dv2-tres, .dv2-duas, .dv2-duas.larga { grid-template-columns: minmax(0, 1fr); } .dv2-kpis, .dv2.um .dv2-kpis { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } .dv2-heroi { grid-column: 1 / -1; } }
+
+/* Por órgão: rosca + legenda */
+.dv2-orgaos { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.dv2-rosca { position: relative; width: 170px; height: 170px; flex: 0 0 auto; }
+.dv2-rosca-meio { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; padding: 0 34px; }
+.dv2-rosca-meio b { font-size: 19px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+.dv2-rosca-meio span { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+.dv2-legenda { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 220px; display: grid; gap: 2px; }
+.dv2-legenda button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 8px; align-items: center; padding: 7px 6px; border-radius: 8px; font-size: 13px; }
+.dv2-legenda li.luz button, .dv2-legenda button:hover { background: var(--hover-bg); }
+.dv2-legenda-nome { display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.dv2-legenda-nome i, .dv2-legenda-linha i { width: 9px; height: 9px; border-radius: 3px; flex: 0 0 auto; display: inline-block; }
+.dv2-legenda b { font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; text-align: right; }
+.dv2-legenda em { font-style: normal; font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Onde está a dívida */
+.dv2-ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.dv2-ranking button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 7px 8px; border-radius: 8px; }
+.dv2-ranking button:hover { background: var(--hover-bg); }
+.dv2-rk-nome { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv2-rk-nome small { margin-left: 6px; font-size: 11.5px; color: var(--muted); }
+.dv2-ranking b { font-size: 13px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; text-align: right; }
+.dv2-trilho { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--seg); overflow: hidden; }
+.dv2-trilho i { display: block; height: 100%; border-radius: 3px; transform-origin: left; animation: dv2-cresce .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes dv2-cresce { from { transform: scaleX(0); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dv2-trilho i { animation: none; } }
+.dv2-mais { all: unset; cursor: pointer; margin-top: 10px; font-size: 12.5px; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+.dv2-mais:hover { color: var(--strong); background: var(--hover-bg); }
+
+/* O que pede atenção */
+.dv2-alertas { list-style: none; margin: 0; padding: 0; }
+.dv2-alertas li + li { border-top: 1px solid var(--border); }
+.dv2-alertas button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 11px 8px; border-radius: 8px; }
+.dv2-alertas button:hover { background: var(--hover-bg); }
+.dv2-alertas button:disabled { cursor: default; }
+.dv2-alertas .dv2-tag { margin-top: 2px; }
+.dv2-alerta-txt { display: grid; gap: 2px; min-width: 0; }
+.dv2-alerta-txt strong { font-size: 13.5px; font-weight: 500; color: var(--strong); line-height: 1.35; }
+.dv2-alerta-txt span { font-size: 12px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Gráficos */
+.dv2-grafico { min-width: 0; }
+.dv2-grafico .recharts-surface { overflow: visible; }
+.dv2-legenda-linha { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.dv2-legenda-linha span { display: inline-flex; align-items: center; gap: 6px; }
+.dv2-legenda-linha b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dv2-nota { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.dv2-dica { display: grid; gap: 3px; min-width: 160px; padding: 9px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--panel); box-shadow: 0 10px 28px var(--shadow); font-size: 12.5px; }
+.dv2-dica b { color: var(--strong); font-weight: 600; }
+.dv2-dica span { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.dv2-dica span i { width: 8px; height: 8px; border-radius: 2px; }
+.dv2-dica em { margin-left: auto; padding-left: 12px; font-style: normal; color: var(--strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dv2-dica.flutua { position: absolute; z-index: 20; pointer-events: none; transform: translate(14px, 14px); }
+
+/* Quem deve a quem */
+.dv2-quem { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.dv2-quem li { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr) 110px; gap: 16px; align-items: center; padding: 6px 0; }
+.dv2-quem-nome { all: unset; cursor: pointer; display: grid; min-width: 0; padding: 4px 8px; border-radius: 8px; }
+.dv2-quem-nome:hover { background: var(--hover-bg); }
+.dv2-quem-nome b { font-size: 13.5px; font-weight: 500; color: var(--strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv2-quem-nome small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv2-quem-barra { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; transform-origin: left; animation: dv2-cresce .8s cubic-bezier(.2, .7, .2, 1) both; }
+.dv2-quem-barra button { all: unset; cursor: pointer; min-width: 3px; transition: filter .2s; }
+.dv2-quem-barra button:hover { filter: brightness(1.25); }
+.dv2-quem-total { all: unset; cursor: pointer; text-align: right; font-size: 13.5px; font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; }
+.dv2-quem-total:hover { color: var(--gold); }
+@media (max-width: 720px) { .dv2-quem li { grid-template-columns: minmax(0, 1fr) auto; } .dv2-quem-barra { grid-column: 1 / -1; grid-row: 2; } }
+.dv2-origem { margin: 4px 2px 0; font-size: 12px; color: var(--muted); }
+
+/* ---------- resto da página no mesmo desenho ---------- */
+.fx2 .fx-bloco { margin-bottom: 24px; }
+.fx2 .fx-bloco-cabeca h2 { font-family: var(--font-sans), system-ui, sans-serif; font-size: 16px; }
+.fx2 .fx-cartoes { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+.fx2 .fx-cartao { border-radius: 14px; background: var(--dv2-card); }
+.fx2 .fx-cartao:hover { border-color: var(--line-strong); }
+/* Nada de número vermelho: o valor fica na cor normal com um pontinho na frente */
+.fx2 .fx-perigo, .fx2 .fx-alerta { color: var(--strong) !important; }
+.fx2 dd.fx-perigo::before, .fx2 dd.fx-alerta::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--dv2-ruim); }
+.fx2 dd.fx-alerta::before { background: var(--dv2-meio); }
+
+/* Aba de um CNPJ */
+.fx2 .fxf-orgaos { gap: 14px; margin: 16px 0 20px; }
+.fx2 .fxf-orgao { padding: 16px 18px; border-radius: 14px; background: var(--dv2-card); border-top-width: 3px; gap: 6px; }
+.fx2 .fxf-orgao-valor { font-family: var(--font-sans), system-ui, sans-serif; font-size: 22px; letter-spacing: -.01em; }
+.fx2 .fxf-orgao.ruim .fxf-orgao-valor { color: var(--strong); }
+.fx2 .fxf-orgao.ruim .fxf-orgao-nome::after { content: "em atraso"; margin-left: 8px; padding: 1px 6px; border-radius: 5px; font-size: 9.5px; letter-spacing: .04em;
+  color: var(--dv2-ruim); background: color-mix(in srgb, var(--dv2-ruim) 15%, transparent); }
+.fx2 .fxf-duas { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
+.fx2 .fxf-duas .fx-bloco, .fx2 .fxe-painel, .fx2 .fxe-grade-caixa { border-radius: 14px; background: var(--dv2-card); }
+.fx2 .fxf-duas .fx-bloco { border: 1px solid var(--border); padding: 18px 20px; margin-bottom: 14px; }
+.fx2 .fxe-paineis { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px; }
+.fx2 .fxe-painel-cab h3 { font-family: var(--font-sans), system-ui, sans-serif; font-size: 15px; }
+.fx2 .fx-alertas { border-radius: 12px; }
+.fx2 .fx-alerta-item.erro .fx-marca, .fx2 .fx-alerta-item.atencao .fx-marca { box-shadow: none; }
+@media (max-width: 1100px) { .fx2 .fxf-orgaos { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .fx2 .fxf-duas { grid-template-columns: minmax(0, 1fr); } }

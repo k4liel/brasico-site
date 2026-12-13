@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { lerSitfis, type Sitfis } from "@/lib/receita/sitfis";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import Topo from "./Topo";
 import Gaveta from "./Gaveta";
-import PainelDividas, { type Divida, ORGAOS, SITUACOES } from "./PainelDividas";
+import PainelDividas, { type Divida, ORGAOS, SITUACOES, DicaGrafico } from "./PainelDividas";
+import "@/app/receita/fiscal.css";
 import { Acervo, type Capitulo, type Fonte, SITUACAO_FONTE } from "./ReceitaGuia";
 
 // Fiscal do grupo numa tela só: o que pede atenção, as inscrições do grupo e o detalhe de cada uma num painel ao lado.
@@ -480,6 +481,29 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
   const totalDebitos = [...leituras.values()].reduce((s, l) => s + (l.sit?.totalDebitos ?? 0), 0);
   const certVencidas = [...leituras.values()].filter((l) => l.sit?.certidao?.vencida).length;
   const naoLidasTotal = [...leituras.values()].reduce((s, l) => s + l.naoLidas.length, 0);
+  const certTotal = [...leituras.values()].filter((l) => l.sit?.certidao).length;
+  // Pago à Receita nos 13 últimos meses, por empresa ligada (gráfico de áreas e a faísca do número)
+  const pagadoras = [...leituras.entries()].map(([raiz, l]) => ({
+    raiz, nome: (empresas.find((e) => e.raiz === raiz && e.cnpj.slice(8, 12) === "0001") ?? empresas.find((e) => e.raiz === raiz))?.apelido ?? raiz,
+    total: l.pago12m, pagamentos: l.pagamentos,
+  })).sort((a, b) => b.total - a.total);
+  const pago12Grupo = pagadoras.reduce((s, p) => s + p.total, 0);
+  const pagosMeses = (() => {
+    const hoje = hojeSP();
+    const out: ({ rotulo: string; total: number } & Record<string, number | string>)[] = [];
+    for (let i = 12; i >= 0; i--) {
+      const d = new Date(Date.UTC(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1 - i, 1));
+      const m = d.toISOString().slice(0, 7);
+      const linha: { rotulo: string; total: number } & Record<string, number | string> = { rotulo: rotuloMes(m), total: 0 };
+      for (const p of pagadoras) {
+        const v = p.pagamentos.filter((x) => (x.data_arrecadacao ?? "").startsWith(m)).reduce((s, x) => s + Number(x.valor_total ?? 0), 0);
+        linha[p.raiz] = v;
+        linha.total += v;
+      }
+      out.push(linha);
+    }
+    return out;
+  })();
   // Abas do topo: cada CNPJ com dívida, aviso ou leitura da Receita, do que mais deve para o que menos deve
   const somaDe = (cnpj: string) => dividas.filter((d) => d.cnpj === cnpj).reduce((s, d) => s + (d.total ?? 0), 0);
   const abasCnpj = empresas
@@ -494,7 +518,7 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
   return (
     <div className="pagina">
       <Topo email={userEmail} ativo="receita" />
-      <main className="miolo fx es">
+      <main className="miolo fx es fx2">
         <header className="fx-topo">
           <div>
             <span className="es-sobre">Companhia · Fiscal</span>
@@ -542,40 +566,78 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
                 abrir={abrir} respostas={respostas.filter((r) => r.empresa_id === focoAba.e.raiz)} pedir={pedir}
                 abrirRecibo={abrirRecibo} rodando={rodando(focoAba.e.raiz)} />
             ) : (<>
-            <PainelDividas dividas={dividas} empresas={empresas} irPara={irPara} />
-
-            {/* Números do grupo, num relance */}
-            <div className="fx-numeros">
-              <div><span>Débitos em aberto na Receita</span><b className={totalDebitos ? "fx-perigo" : ""}>{reaisCurto(totalDebitos)}</b><small>situação fiscal de hoje, {comAcesso.length > 0 ? "empresas ligadas" : "—"}</small></div>
-              <div><span>Certidões federais</span><b className={certVencidas ? "fx-perigo" : "fx-ok"}>{certVencidas ? `${certVencidas} vencida${certVencidas > 1 ? "s" : ""}` : "em dia"}</b><small>prévia do relatório da Receita</small></div>
-              <div><span>Caixa postal sem ler</span><b className={naoLidasTotal ? "fx-alerta" : ""}>{naoLidasTotal}</b><small>mensagens no e-CAC</small></div>
-              <div><span>Pago à Receita em 12 meses</span><b>{reaisCurto([...leituras.values()].reduce((s, l) => s + l.pago12m, 0))}</b><small>DARF e DAS das empresas ligadas</small></div>
-            </div>
-
-            {/* O que pede atenção */}
-            <section className="fx-bloco">
-              <div className="fx-bloco-cabeca">
-                <h2>O que pede atenção</h2>
-                <span className="muted">{alertas.length ? plural(alertas.length, "ponto", "pontos") : "nada pendente"}</span>
-              </div>
-              {alertas.length === 0 ? <p className="es-tudo-certo">✓ Nada pendente nas empresas ligadas à Receita.</p> : (
-                <ul className="fx-alertas">
-                  {(mostrarTodos ? alertas : alertas.slice(0, 7)).map((x, i) => {
-                    const e = empresas.find((y) => y.cnpj === x.empresa);
-                    return (
-                      <li key={i} className={`fx-alerta-item ${x.nivel}`}>
-                        <button onClick={() => e && abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|dívida|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")}>
-                          <span className="fx-marca" aria-hidden="true" />
-                          <span className="fx-alerta-texto"><strong>{x.titulo}</strong><span>{x.detalhe}</span></span>
-                          <span className="fx-seta" aria-hidden="true">›</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {alertas.length > 7 && <button className="ghost small fx-mais" onClick={() => setMostrarTodos(!mostrarTodos)}>{mostrarTodos ? "Mostrar menos" : `Ver os ${alertas.length}`}</button>}
-            </section>
+            <PainelDividas dividas={dividas} empresas={empresas} irPara={irPara}
+              kpis={<>
+                <button className="dv2-card dv2-kpi" onClick={() => comAcesso[0] && irPara(comAcesso.find((e) => e.cnpj.slice(8, 12) === "0001")?.cnpj ?? comAcesso[0].cnpj)}>
+                  <span className="dv2-kpi-rotulo">Débitos na Receita</span>
+                  <span className="dv2-kpi-valor"><small>R$</small>{reaisCurto(totalDebitos).replace(/^R\$\s?/, "")}</span>
+                  <span className="dv2-kpi-pe">situação fiscal de hoje · {plural(comAcesso.filter((e) => e.cnpj.slice(8, 12) === "0001").length, "empresa ligada", "empresas ligadas")}</span>
+                </button>
+                <div className="dv2-card dv2-kpi">
+                  <span className="dv2-kpi-rotulo">Pago à Receita em 12 meses</span>
+                  <span className="dv2-kpi-valor"><small>R$</small>{reaisCurto(pago12Grupo).replace(/^R\$\s?/, "")}</span>
+                  <Faisca valores={pagosMeses.map((m) => m.total)} />
+                </div>
+                <div className="dv2-card dv2-kpi">
+                  <span className="dv2-kpi-rotulo">Certidões federais</span>
+                  <span className="dv2-kpi-valor">{certVencidas ? <>{certVencidas} <small>de {certTotal} vencida{certVencidas > 1 ? "s" : ""}</small></> : certTotal ? "em dia" : "—"}</span>
+                  <span className="dv2-kpi-pe">{certVencidas ? <span className="dv2-tag erro">emitir de novo</span> : "prévia do relatório da Receita"}</span>
+                </div>
+                <div className="dv2-card dv2-kpi">
+                  <span className="dv2-kpi-rotulo">Caixa postal do e-CAC</span>
+                  <span className="dv2-kpi-valor">{naoLidasTotal} <small>sem ler</small></span>
+                  <span className="dv2-kpi-pe">{naoLidasTotal ? <span className="dv2-tag atencao">ler antes da ciência automática</span> : "tudo lido"}</span>
+                </div>
+              </>}
+              atencao={
+                <div className="dv2-card dv2-atencao">
+                  <div className="dv2-card-topo"><h3>O que pede atenção</h3><span>{alertas.length ? `${plural(alertas.length, "ponto", "pontos")} · os urgentes primeiro` : "nada pendente"}</span></div>
+                  {alertas.length === 0 ? <p className="es-tudo-certo">✓ Nada pendente nas empresas ligadas à Receita.</p> : (
+                    <ul className="dv2-alertas">
+                      {(mostrarTodos ? alertas : alertas.slice(0, 6)).map((x, i) => {
+                        const e = empresas.find((y) => y.cnpj === x.empresa);
+                        return (
+                          <li key={i}>
+                            <button onClick={() => e && abrir(e.cnpj, /caixa postal/.test(x.detalhe) ? "mensagens" : /débito|dívida|parcela|certid|simples|transação/i.test(x.titulo) ? "debitos" : "resumo")} disabled={!e}>
+                              <span className={`dv2-tag ${x.nivel}`}>{x.nivel === "erro" ? "urgente" : x.nivel === "atencao" ? "atenção" : "aviso"}</span>
+                              <span className="dv2-alerta-txt"><strong>{x.titulo}</strong><span>{x.detalhe}</span></span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {alertas.length > 6 && <button className="dv2-mais" onClick={() => setMostrarTodos(!mostrarTodos)}>{mostrarTodos ? "Mostrar menos" : `Ver todos os ${alertas.length}`}</button>}
+                </div>
+              }
+              pagos={
+                <div className="dv2-card">
+                  <div className="dv2-card-topo"><h3>Pago à Receita, mês a mês</h3><span>DARF e DAS arrecadados · 13 meses · {reaisCurto(pagosMeses.reduce((s, m) => s + m.total, 0))}</span></div>
+                  <div className="dv2-grafico">
+                    <ResponsiveContainer width="100%" height={230}>
+                      <AreaChart data={pagosMeses} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <defs>
+                          {pagadoras.map((p, i) => (
+                            <linearGradient key={p.raiz} id={`fx-pg-${i}`} x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor={CORES_PAGADORAS[i % CORES_PAGADORAS.length]} stopOpacity={0.45} />
+                              <stop offset="100%" stopColor={CORES_PAGADORAS[i % CORES_PAGADORAS.length]} stopOpacity={0.04} />
+                            </linearGradient>
+                          ))}
+                        </defs>
+                        <CartesianGrid vertical={false} stroke="var(--border)" />
+                        <XAxis dataKey="rotulo" tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} interval={0} />
+                        <YAxis width={48} tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11 }} tickFormatter={(v: number) => milCurto(v)} />
+                        <Tooltip content={<DicaGrafico />} cursor={{ stroke: "var(--line-strong)" }} />
+                        {pagadoras.map((p, i) => (
+                          <Area key={p.raiz} type="monotone" dataKey={p.raiz} name={p.nome} stackId="1" stroke={CORES_PAGADORAS[i % CORES_PAGADORAS.length]} strokeWidth={2} fill={`url(#fx-pg-${i})`} />
+                        ))}
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="dv2-legenda-linha">{pagadoras.map((p, i) => <span key={p.raiz}><i style={{ background: CORES_PAGADORAS[i % CORES_PAGADORAS.length] }} />{p.nome}<b>{reaisCurto(p.total)}</b></span>)}</p>
+                </div>
+              }
+            />
 
             {/* Empresas ligadas à Receita */}
             <section className="fx-bloco">
@@ -851,6 +913,18 @@ const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "s
 const rotuloMes = (m: string) => `${MESES_CURTOS[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
 const CUSTO_EMISSAO = "R$ 0,32";
 const milCurto = (v: number) => (v >= 1e6 ? `${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : v >= 1e3 ? `${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : v ? v.toLocaleString("pt-BR", { maximumFractionDigits: 0 }) : "0");
+const CORES_PAGADORAS = ["var(--dv-1)", "var(--dv-2)", "var(--dv-3)", "var(--dv-4)", "var(--dv-5)"];
+// Linha pequena (faísca) dentro de um número: a forma dos 13 meses, sem eixo
+function Faisca({ valores }: { valores: number[] }) {
+  const max = Math.max(1, ...valores), w = 120, h = 30;
+  const pts = valores.map((v, i) => `${(i * w) / Math.max(1, valores.length - 1)},${h - 3 - (v / max) * (h - 8)}`).join(" ");
+  return (
+    <svg className="dv2-faisca" width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+      <polyline points={`0,${h} ${pts} ${w},${h}`} fill="color-mix(in srgb, var(--ok) 16%, transparent)" stroke="none" />
+      <polyline points={pts} fill="none" stroke="var(--ok)" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 function Ecac({ e, l, respostas, pedir, abrirRecibo, rodando }: {
   e: FiscalEmpresa; l: Leitura; respostas: Resposta[];

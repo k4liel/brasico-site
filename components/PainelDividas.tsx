@@ -1,25 +1,28 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import Gaveta from "./Gaveta";
 
-// Painel central de dívidas e impostos do grupo. Uma faixa só no topo (o total e o mapa proporcional por órgão e
-// tributo); abaixo, a tabela de calor empresa × órgão, o que é dinheiro de terceiros e a idade da dívida.
-// Tudo abre o detalhe de cada lançamento. Junta o levantamento guardado em fiscal_dividas com o relatório de situação
-// fiscal de hoje (montado em components/Receita.tsx). Cores dos órgãos: paleta categórica validada (slots 1–4);
-// situação usa cores de status, sempre com o nome escrito.
+// Painel central de dívidas e impostos (Prévia A "Painel de comando", escolhida pelo dono em 13/12/2026, feita com a
+// skill UI/UX Pro Max): uma faixa de números no topo (o total com a barra da situação e os números que a página manda em
+// `kpis`), embaixo três cartões — por órgão (rosca), onde está a dívida (os maiores tributos) e `atencao` (o que pede
+// atenção, montado em components/Receita.tsx) —, depois `pagos` (o pago à Receita mês a mês) ao lado da idade da dívida
+// e, no fim, quem deve a quem (uma barra por empresa, dividida por órgão). Tudo abre o detalhe de cada lançamento.
+// Junta o levantamento guardado em fiscal_dividas com o relatório de situação fiscal de hoje. Na aba de um CNPJ
+// (umCnpj) fica só o total, o dinheiro de terceiros, os maiores tributos e a idade. CSS em app/receita/fiscal.css (dv2-*).
 
 export type Divida = {
   id: string; cnpj: string; orgao: string; categoria: string; detalhe: string; competencia: string | null; vencimento: string | null;
   principal: number | null; multa: number | null; juros: number | null; total: number | null;
   situacao: "vencido" | "a_vencer" | "parcela_atraso" | "parcelado"; sensivel: boolean; fonte: string; dataBase: string; aoVivo: boolean;
 };
-type Empresa = { cnpj: string; apelido: string };
+type Empresa = { cnpj: string; apelido: string; papel?: string };
 type Filtro = { orgao?: string; cnpj?: string; categoria?: string; situacao?: string; ano?: string; sensivel?: boolean };
 type Dica = { x: number; y: number; titulo: string; linhas: string[] } | null;
 
 export const ORGAOS = ["Receita Federal", "PGFN", "Estado", "Prefeitura", "FGTS"] as const;
-const COR_ORGAO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)", Estado: "var(--dv-5)" };
+export const COR_ORGAO: Record<string, string> = { "Receita Federal": "var(--dv-1)", Prefeitura: "var(--dv-2)", FGTS: "var(--dv-3)", PGFN: "var(--dv-4)", Estado: "var(--dv-5)" };
 export const SITUACOES: { id: Divida["situacao"]; nome: string; explica: string }[] = [
   { id: "vencido", nome: "Vencido", explica: "Débito em aberto, já vencido" },
   { id: "parcela_atraso", nome: "Parcelas em atraso", explica: "Parcelamento com parcelas vencidas: risco de rescisão" },
@@ -28,9 +31,10 @@ export const SITUACOES: { id: Divida["situacao"]; nome: string; explica: string 
 ];
 
 const reais = (v: number | null | undefined) => (v == null ? "—" : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
-const compacto = (v: number) =>
+export const compacto = (v: number) =>
   v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mi`
     : v >= 1e3 ? `R$ ${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil` : reais(v);
+const semRs = (v: number) => compacto(v).replace(/^R\$\s/, "");
 const pct = (v: number, t: number) => (!t ? "0%" : v > 0 && v / t < 0.001 ? "< 0,1%" : `${((v / t) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const dia = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—");
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -49,14 +53,31 @@ const casa = (d: Divida, f: Filtro) =>
   (!f.orgao || d.orgao === f.orgao) && (!f.cnpj || d.cnpj === f.cnpj) && (!f.categoria || d.categoria === f.categoria) &&
   (!f.situacao || d.situacao === f.situacao) && (!f.ano || anoDe(d) === f.ano) && (!f.sensivel || d.sensivel);
 
-// rotulo: "Total devido pelo grupo" (aba Grupo) ou "Total devido por este CNPJ" (aba de uma empresa, umCnpj: sem a
-// tabela empresa × órgão). irPara: clicar no nome da empresa na tabela leva à aba daquele CNPJ.
-export default function PainelDividas({ dividas, empresas, rotulo = "Total devido pelo grupo", umCnpj = false, irPara }: {
+// Caixinha do tooltip dos gráficos (Recharts), no mesmo desenho da página
+export function DicaGrafico({ active, payload, label, titulo }: { active?: boolean; payload?: { name?: string; value?: number; color?: string; payload?: Record<string, unknown> }[]; label?: string; titulo?: (label: string) => string }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="dv2-dica">
+      {label != null && <b>{titulo ? titulo(String(label)) : label}</b>}
+      {payload.filter((p) => p.value).map((p, i) => (
+        <span key={i}><i style={{ background: p.color }} />{p.name}<em>{reais(Number(p.value))}</em></span>
+      ))}
+    </div>
+  );
+}
+
+// rotulo: "Total devido pelo grupo" (aba Grupo) ou "Total devido por este CNPJ" (aba de uma empresa, umCnpj).
+// irPara: clicar no nome da empresa em "Quem deve a quem" leva à aba daquele CNPJ.
+// kpis, atencao e pagos: cartões que a página monta com o que só ela sabe (Receita, certidões, pagamentos).
+export default function PainelDividas({ dividas, empresas, rotulo = "Total devido pelo grupo", umCnpj = false, irPara, kpis, atencao, pagos }: {
   dividas: Divida[]; empresas: Empresa[]; rotulo?: string; umCnpj?: boolean; irPara?: (cnpj: string) => void;
+  kpis?: ReactNode; atencao?: ReactNode; pagos?: ReactNode;
 }) {
   const [filtro, setFiltro] = useState<Filtro | null>(null);
   const [dica, setDica] = useState<Dica>(null);
+  const [orgaoLuz, setOrgaoLuz] = useState<string | null>(null);
   const nome = (cnpj: string) => empresas.find((e) => e.cnpj === cnpj)?.apelido ?? cnpj;
+  const papel = (cnpj: string) => empresas.find((e) => e.cnpj === cnpj)?.papel ?? "";
   const abrir = (f: Filtro) => { setDica(null); setFiltro(f); };
   const mostrar = (ev: React.MouseEvent, titulo: string, linhas: string[]) => {
     const caixa = (ev.currentTarget as HTMLElement).closest(".dv")!.getBoundingClientRect();
@@ -76,7 +97,7 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
     if (ds.length) levantamento.push({ orgao: o, base: ds[ds.length - 1] });
   }
 
-  // Onde está a dívida: tributo por tributo (cor do órgão), do maior para o menor; os menores viram "outros"
+  // Onde está a dívida: tributo por tributo (cor do órgão), do maior para o menor; os menores ficam recolhidos
   const ranking = useMemo(() => {
     const m = new Map<string, { orgao: string; categoria: string; v: number; n: number }>();
     for (const d of dividas) {
@@ -89,186 +110,189 @@ export default function PainelDividas({ dividas, empresas, rotulo = "Total devid
     return [...m.values()].sort((a, b) => b.v - a.v);
   }, [dividas]);
   const [verTodos, setVerTodos] = useState(false);
-  const VISIVEIS = 8;
+  const VISIVEIS = 7;
   const principais = verTodos ? ranking : ranking.slice(0, VISIVEIS);
   const outros = ranking.slice(VISIVEIS);
   const maxRanking = Math.max(1, ...ranking.map((x) => x.v));
 
   const cnpjs = [...new Set(dividas.map((d) => d.cnpj))].sort((a, b) => soma(dividas.filter((d) => d.cnpj === b)) - soma(dividas.filter((d) => d.cnpj === a)));
-  const celulas = cnpjs.flatMap((c) => ORGAOS.map((o) => soma(dividas.filter((d) => d.cnpj === c && d.orgao === o))));
-  const maxCelula = Math.max(1, ...celulas);
-  const porOrgao = ORGAOS.map((o) => ({ o, v: soma(dividas.filter((d) => d.orgao === o)), n: dividas.filter((d) => d.orgao === o).length }));
+  const maxEmpresa = Math.max(1, ...cnpjs.map((c) => soma(dividas.filter((d) => d.cnpj === c))));
+  const porOrgao = ORGAOS.map((o) => ({ o, v: soma(dividas.filter((d) => d.orgao === o)), n: dividas.filter((d) => d.orgao === o).length }))
+    .sort((a, b) => b.v - a.v || b.n - a.n);
 
   const anos = useMemo(() => {
     const m = new Map<string, number>();
     for (const d of dividas) if (d.total) m.set(anoDe(d), (m.get(anoDe(d)) ?? 0) + d.total);
-    return [...m.entries()].filter(([a]) => /^\d{4}$/.test(a)).sort((a, b) => a[0].localeCompare(b[0]));
+    return [...m.entries()].filter(([a]) => /^\d{4}$/.test(a)).sort((a, b) => a[0].localeCompare(b[0])).map(([ano, v]) => ({ ano, v }));
   }, [dividas]);
-  const maxAno = Math.max(1, ...anos.map(([, v]) => v));
-  const passo = maxAno > 1e6 ? 500000 : maxAno > 4e5 ? 200000 : 100000;
-  const topo = Math.ceil(maxAno / passo) * passo;
-  const grades = Array.from({ length: Math.round(topo / passo) + 1 }, (_, i) => i * passo);
+  const anoRecente = anos.length ? Number(anos[anos.length - 1].ano) - 1 : 0;
 
   const sensPorTipo = ["INSS descontado dos funcionários", "IRRF retido", "CSRF retida", "FGTS"].map((c) => ({ c, v: soma(sensiveis.filter((d) => d.categoria === c)) })).filter((x) => x.v);
 
-  return (
-    <section className="dv" aria-label="Dívidas e impostos do grupo" onMouseLeave={() => setDica(null)}>
-      {/* ===== Faixa principal: o total e onde ele está ===== */}
-      <div className="dv-faixa">
-        <div className="dv-resumo">
-          <p className="dv-resumo-rotulo">{rotulo}</p>
-          <button className="dv-heroi" onClick={() => abrir({})} aria-label={`Total devido: ${reais(total)}. Ver todos os lançamentos`}>
-            <span className="dv-moeda">R$</span>{total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+  // ---------- cartões ----------
+  const heroi = (
+    <div className="dv2-card dv2-heroi">
+      <p className="dv2-rotulo">{rotulo}</p>
+      <button className="dv2-heroi-valor" onClick={() => abrir({})} aria-label={`Total devido: ${reais(total)}. Ver todos os lançamentos`}>
+        <small>R$</small>{total.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      </button>
+      <div className="dv2-situacao" role="img" aria-label="Divisão por situação">
+        {porSituacao.filter((s) => s.v > 0).map((s) => (
+          <button key={s.id} className={`s-${s.id}`} style={{ flexGrow: s.v }} onClick={() => abrir({ situacao: s.id })}
+            onMouseMove={(ev) => mostrar(ev, s.nome, [reais(s.v), `${pct(s.v, total)} do total`, s.explica])} onMouseLeave={() => setDica(null)} aria-label={`${s.nome}: ${reais(s.v)}`} />
+        ))}
+      </div>
+      <p className="dv2-pe"><b className="dv2-ruim">{compacto(emAtraso)}</b> já em atraso · {pct(emAtraso, total)} do total</p>
+      <div className="dv2-situacoes">
+        {porSituacao.map((s) => (
+          <button key={s.id} onClick={() => abrir({ situacao: s.id })} disabled={!s.v} title={s.explica}>
+            <i className={`s-${s.id}`} aria-hidden="true" />{s.nome}<b>{s.v ? semRs(s.v) : "—"}</b>
           </button>
-          <p className="dv-atraso"><b>{compacto(emAtraso)}</b> já em atraso, {pct(emAtraso, total)} do total</p>
+        ))}
+      </div>
+    </div>
+  );
 
-          <div className="dv-medidor" role="img" aria-label="Divisão por situação">
-            {porSituacao.filter((s) => s.v > 0).map((s) => (
-              <button key={s.id} className={`dv-seg s-${s.id}`} style={{ flexGrow: s.v }} onClick={() => abrir({ situacao: s.id })}
-                onMouseMove={(ev) => mostrar(ev, s.nome, [reais(s.v), `${pct(s.v, total)} do total`, s.explica])} aria-label={`${s.nome}: ${reais(s.v)}`} />
-            ))}
+  const terceiros = sensiveis.length > 0 && (
+    <button className="dv2-card dv2-kpi" onClick={() => abrir({ sensivel: true })} title="Descontado dos funcionários ou retido de terceiros e não repassado ao governo">
+      <span className="dv2-kpi-rotulo">Dinheiro de terceiros</span>
+      <span className="dv2-kpi-valor"><small>R$</small>{semRs(soma(sensiveis))}</span>
+      <span className="dv2-kpi-pe">{sensPorTipo.map((x) => x.c.replace(" descontado dos funcionários", "").replace(" retido", "").replace(" retida", "")).join(", ")} retidos e não repassados · vem antes de tudo</span>
+    </button>
+  );
+
+  const cartaoOrgaos = !umCnpj && (
+    <div className="dv2-card">
+      <div className="dv2-card-topo"><h3>Por órgão</h3><span>clique para ver os lançamentos</span></div>
+      <div className="dv2-orgaos">
+        <div className="dv2-rosca">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={porOrgao.filter((x) => x.v > 0)} dataKey="v" nameKey="o" innerRadius="70%" outerRadius="100%" paddingAngle={1.5} stroke="none"
+                startAngle={90} endAngle={-270} onClick={(d) => abrir({ orgao: (d as unknown as { o: string }).o })}
+                onMouseEnter={(d) => setOrgaoLuz((d as unknown as { o: string }).o)} onMouseLeave={() => setOrgaoLuz(null)}>
+                {porOrgao.filter((x) => x.v > 0).map((x) => (
+                  <Cell key={x.o} fill={COR_ORGAO[x.o]} opacity={orgaoLuz && orgaoLuz !== x.o ? 0.35 : 1} style={{ cursor: "pointer", transition: "opacity .2s" }} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="dv2-rosca-meio" aria-hidden="true">
+            {(() => { const x = orgaoLuz ? porOrgao.find((y) => y.o === orgaoLuz) : null; return x
+              ? <><b>{compacto(x.v)}</b><span>{x.o} · {pct(x.v, total)}</span></>
+              : <><b>{compacto(total)}</b><span>{porOrgao.filter((y) => y.n).length} órgãos</span></>; })()}
           </div>
-          <dl className="dv-situacoes">
-            {porSituacao.map((s) => (
-              <button key={s.id} onClick={() => abrir({ situacao: s.id })} disabled={!s.v}>
-                <dt><i className={`s-${s.id}`} aria-hidden="true" />{s.nome}</dt>
-                <dd>{reais(s.v)}</dd>
-              </button>
-            ))}
-          </dl>
-          <p className="dv-origem">
-            {vivos.length > 0 && <>Receita de hoje para {vivos.join(" e ")}. </>}
-            {levantamento.length > 0 && <>Lidos à mão nos portais: {levantamento.map((l) => `${l.orgao === "Estado" ? "Estado (SEFAZ-RN)" : l.orgao} em ${dia(l.base)}`).join(" · ")}.</>}
-          </p>
         </div>
-
-        <div className="dv-onde">
-          {!umCnpj && <>
-          <p className="dv-resumo-rotulo">Por órgão</p>
-          <div className="dv-orgaos-barra" role="img" aria-label="Divisão por órgão">
-            {porOrgao.filter((x) => x.v > 0).map((x) => (
-              <button key={x.o} style={{ flexGrow: x.v, background: COR_ORGAO[x.o] }} onClick={() => abrir({ orgao: x.o })} aria-label={`${x.o}: ${reais(x.v)}`} />
-            ))}
-          </div>
-          <div className="dv-orgaos">
-            {porOrgao.filter((x) => x.n).map((x) => (
-              <button key={x.o} onClick={() => abrir({ orgao: x.o })}>
-                <span className="dv-orgao-nome"><i style={{ background: COR_ORGAO[x.o] }} aria-hidden="true" />{x.o}</span>
-                <span className="dv-orgao-valor">{x.v ? compacto(x.v) : "negociado"}</span>
-                <span className="dv-orgao-pct">{x.v ? pct(x.v, total) : "sem saldo no relatório"}</span>
+        <ul className="dv2-legenda">
+          {porOrgao.filter((x) => x.n).map((x) => (
+            <li key={x.o} className={orgaoLuz === x.o ? "luz" : ""}>
+              <button onClick={() => abrir({ orgao: x.o })} onMouseEnter={() => setOrgaoLuz(x.o)} onMouseLeave={() => setOrgaoLuz(null)}>
+                <span className="dv2-legenda-nome"><i style={{ background: COR_ORGAO[x.o] }} aria-hidden="true" />{x.o}</span>
+                <b>{x.v ? semRs(x.v) : "negociado"}</b>
+                <em>{x.v ? pct(x.v, total) : ""}</em>
               </button>
-            ))}
-          </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 
-          </>}
-          <p className="dv-resumo-rotulo dv-onde-titulo">Onde está a dívida</p>
-          <ol className="dv-ranking">
-            {principais.map((x) => (
-              <li key={x.orgao + x.categoria}>
-                <button onClick={() => abrir({ orgao: x.orgao, categoria: x.categoria })} title={`${x.categoria} · ${x.orgao}`}>
-                  <span className="dv-rk-nome"><i style={{ background: COR_ORGAO[x.orgao] }} aria-hidden="true" />{x.categoria}{x.categoria !== x.orgao && <small>{x.orgao}</small>}</span>
-                  <span className="dv-rk-trilho"><i style={{ width: `${Math.max(1.5, (x.v / maxRanking) * 100)}%`, background: COR_ORGAO[x.orgao] }} /></span>
-                  <span className="dv-rk-valor">{compacto(x.v)}</span>
-                  <span className="dv-rk-pct">{pct(x.v, total)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          {outros.length > 0 && (
-            <button className="dv-rk-mais" onClick={() => setVerTodos(!verTodos)}>
-              {verTodos ? "Mostrar só os maiores" : `Mais ${outros.length} tributos menores: ${compacto(outros.reduce((s, x) => s + x.v, 0))} (${pct(outros.reduce((s, x) => s + x.v, 0), total)})`}
+  const cartaoRanking = (
+    <div className="dv2-card">
+      <div className="dv2-card-topo"><h3>Onde está a dívida</h3><span>os maiores tributos</span></div>
+      <ol className="dv2-ranking">
+        {principais.map((x) => (
+          <li key={x.orgao + x.categoria}>
+            <button onClick={() => abrir({ orgao: x.orgao, categoria: x.categoria })} title={`${x.categoria} · ${x.orgao} · ${x.n} lançamento${x.n > 1 ? "s" : ""}`}>
+              <span className="dv2-rk-nome">{x.categoria}{x.categoria !== x.orgao && <small>{x.orgao}</small>}</span>
+              <b>{semRs(x.v)}</b>
+              <span className="dv2-trilho"><i style={{ width: `${Math.max(1.5, (x.v / maxRanking) * 100)}%`, background: COR_ORGAO[x.orgao] }} /></span>
             </button>
-          )}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ol>
+      {outros.length > 0 && (
+        <button className="dv2-mais" onClick={() => setVerTodos(!verTodos)}>
+          {verTodos ? "Mostrar só os maiores" : `+ ${outros.length} tributos menores · ${compacto(outros.reduce((s, x) => s + x.v, 0))}`}
+        </button>
+      )}
+    </div>
+  );
 
-      {/* ===== Empresa × órgão (calor) ===== */}
-      {(!umCnpj || sensiveis.length > 0) && <div className="dv-linha">
-        {!umCnpj && <div className="dv-painel dv-painel-largo">
-          <div className="dv-painel-topo">
-            <h3>Quem deve a quem</h3>
-            <span>Quanto mais forte a cor, maior a dívida</span>
-          </div>
-          <div className="dv-matriz-caixa">
-            <table className="dv-matriz">
-              <thead>
-                <tr><th scope="col">Empresa</th>{ORGAOS.map((o) => <th key={o} scope="col"><i style={{ background: COR_ORGAO[o] }} aria-hidden="true" />{o}</th>)}<th scope="col">Total</th></tr>
-              </thead>
-              <tbody>
-                {cnpjs.map((c) => {
-                  const da = dividas.filter((d) => d.cnpj === c);
-                  return (
-                    <tr key={c}>
-                      <th scope="row"><button onClick={() => (irPara ? irPara(c) : abrir({ cnpj: c }))} title={irPara ? "Abrir a aba deste CNPJ" : undefined}>{nome(c)}</button></th>
-                      {ORGAOS.map((o) => {
-                        const l = da.filter((d) => d.orgao === o);
-                        const v = soma(l);
-                        const forca = v ? 10 + Math.round((v / maxCelula) * 55) : 0;
-                        return (
-                          <td key={o}>
-                            {l.length ? (
-                              <button style={{ background: v ? `color-mix(in srgb, ${COR_ORGAO[o]} ${forca}%, transparent)` : undefined }} onClick={() => abrir({ cnpj: c, orgao: o })}
-                                onMouseMove={(ev) => mostrar(ev, `${nome(c)} · ${o}`, [v ? reais(v) : "Negociado, sem saldo no relatório", `${l.length} lançamento${l.length > 1 ? "s" : ""}`])}>
-                                {v ? compacto(v) : "negociado"}
-                              </button>
-                            ) : <span className="dv-vazio">—</span>}
-                          </td>
-                        );
-                      })}
-                      <td className="dv-matriz-total"><button onClick={() => abrir({ cnpj: c })}>{compacto(soma(da))}</button></td>
-                    </tr>
-                  );
+  const cartaoIdade = (
+    <div className="dv2-card">
+      <div className="dv2-card-topo"><h3>Idade da dívida</h3><span>por ano da competência · quanto mais antiga, mais multa e juros</span></div>
+      <div className="dv2-grafico">
+        <ResponsiveContainer width="100%" height={230}>
+          <BarChart data={anos} margin={{ top: 22, right: 4, left: 0, bottom: 0 }}>
+            <XAxis dataKey="ano" tickLine={false} axisLine={false} tick={{ fill: "var(--muted)", fontSize: 11.5 }} />
+            <YAxis hide />
+            <Tooltip cursor={{ fill: "var(--hover-bg)" }} content={<DicaGrafico titulo={(a) => `Competência ${a}`} />} />
+            <Bar dataKey="v" name="Devido" radius={[5, 5, 0, 0]} maxBarSize={46} onClick={(d) => abrir({ ano: (d as unknown as { ano: string }).ano })}
+              label={(p: { x?: number | string; y?: number | string; width?: number | string; value?: unknown }) => Number(p.value) >= 1000
+                ? <text x={Number(p.x) + Number(p.width) / 2} y={Number(p.y) - 7} textAnchor="middle" fill="var(--text)" fontSize={11.5} fontWeight={600}>{semRs(Number(p.value))}</text>
+                : <g />}>
+              {anos.map((a) => <Cell key={a.ano} fill={Number(a.ano) >= anoRecente ? "var(--dv-1)" : "var(--dv2-cinza)"} style={{ cursor: "pointer" }} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {semValor.length > 0 && <p className="dv2-nota">{semValor.length === 1 ? "1 lançamento não tem" : `${semValor.length} lançamentos não têm`} valor no relatório (dívida ativa negociada na PGFN, parcelas do Simples sem valor) e aparece{semValor.length === 1 ? "" : "m"} só no detalhe.</p>}
+    </div>
+  );
+
+  const cartaoQuem = !umCnpj && cnpjs.length > 0 && (
+    <div className="dv2-card">
+      <div className="dv2-card-topo"><h3>Quem deve a quem</h3><span>cada empresa dividida por órgão · clique no nome para abrir a aba do CNPJ</span></div>
+      <ul className="dv2-quem">
+        {cnpjs.map((c) => {
+          const da = dividas.filter((d) => d.cnpj === c);
+          const t = soma(da);
+          return (
+            <li key={c}>
+              <button className="dv2-quem-nome" onClick={() => (irPara ? irPara(c) : abrir({ cnpj: c }))}>
+                <b>{nome(c)}</b>{papel(c) && <small>{papel(c)}</small>}
+              </button>
+              <span className="dv2-quem-barra" style={{ width: `${Math.max(3, (t / maxEmpresa) * 100)}%` }}>
+                {ORGAOS.map((o) => {
+                  const l = da.filter((d) => d.orgao === o);
+                  const v = soma(l);
+                  return v ? (
+                    <button key={o} style={{ flexGrow: v, background: COR_ORGAO[o] }} onClick={() => abrir({ cnpj: c, orgao: o })}
+                      onMouseMove={(ev) => mostrar(ev, `${nome(c)} · ${o}`, [reais(v), `${l.length} lançamento${l.length > 1 ? "s" : ""}`])} onMouseLeave={() => setDica(null)}
+                      aria-label={`${nome(c)}, ${o}: ${reais(v)}`} />
+                  ) : null;
                 })}
-              </tbody>
-              <tfoot>
-                <tr><th scope="row">Grupo</th>{porOrgao.map((x) => <td key={x.o}>{x.v ? compacto(x.v) : "—"}</td>)}<td className="dv-matriz-total">{compacto(total)}</td></tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>}
+              </span>
+              <button className="dv2-quem-total" onClick={() => abrir({ cnpj: c })}>{t ? compacto(t) : "negociado"}</button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="dv2-legenda-linha">{ORGAOS.filter((o) => dividas.some((d) => d.orgao === o)).map((o) => <span key={o}><i style={{ background: COR_ORGAO[o] }} />{o}</span>)}</p>
+    </div>
+  );
 
-        {sensiveis.length > 0 && <div className="dv-painel">
-          <div className="dv-painel-topo"><h3>Dinheiro de terceiros</h3></div>
-          <button className="dv-terceiros" onClick={() => abrir({ sensivel: true })}>
-            <span className="dv-terceiros-valor">{reais(soma(sensiveis))}</span>
-            <span className="dv-terceiros-texto">foram descontados dos funcionários ou retidos de terceiros e não chegaram ao governo. Vêm antes de qualquer outra dívida: o atraso pode virar processo criminal ou trabalhista.</span>
-          </button>
-          <ul className="dv-terceiros-lista">
-            {sensPorTipo.map((x) => (
-              <li key={x.c}><button onClick={() => abrir({ sensivel: true, categoria: x.c })}><span>{x.c}</span><b>{reais(x.v)}</b></button></li>
-            ))}
-          </ul>
-        </div>}
-      </div>}
+  return (
+    <section className={`dv dv2${umCnpj ? " um" : ""}`} aria-label="Dívidas e impostos" onMouseLeave={() => setDica(null)}>
+      <div className="dv2-kpis">{heroi}{terceiros}{kpis}</div>
 
-      {/* ===== Idade da dívida ===== */}
-      <div className="dv-painel">
-        <div className="dv-painel-topo">
-          <h3>Idade da dívida</h3>
-          <span>Valor por ano da competência. Quanto mais antigo, mais multa e juros já correram.</span>
-        </div>
-        <div className="dv-grafico">
-          <div className="dv-eixo" aria-hidden="true">
-            {[...grades].reverse().map((g) => <span key={g}>{g ? compacto(g).replace(",00", "") : "0"}</span>)}
-          </div>
-          <div className="dv-area">
-            {grades.map((g) => <i key={g} className="dv-grade-linha" style={{ bottom: `${(g / topo) * 100}%` }} aria-hidden="true" />)}
-            <div className="dv-colunas">
-              {anos.map(([a, v]) => (
-                <button key={a} className="dv-coluna" onClick={() => abrir({ ano: a })}
-                  onMouseMove={(ev) => mostrar(ev, `Competência ${a}`, [reais(v), `${pct(v, total)} do total`])} aria-label={`${a}: ${reais(v)}`}>
-                  <span className="dv-coluna-barra" style={{ height: `${(v / topo) * 100}%` }}><span className="dv-coluna-valor">{compacto(v)}</span></span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="dv-anos" aria-hidden="true">{anos.map(([a]) => <span key={a}>{a}</span>)}</div>
-        </div>
-        {semValor.length > 0 && <p className="dv-nota">{semValor.length === 1 ? "1 lançamento não tem" : `${semValor.length} lançamentos não têm`} valor no relatório (dívida ativa negociada na PGFN, parcelas do Simples sem valor informado) e aparece{semValor.length === 1 ? "" : "m"} só no detalhe.</p>}
-      </div>
+      {umCnpj ? (
+        <div className="dv2-duas">{cartaoRanking}{cartaoIdade}</div>
+      ) : (<>
+        <div className="dv2-tres">{cartaoOrgaos}{cartaoRanking}{atencao}</div>
+        <div className="dv2-duas larga">{pagos}{cartaoIdade}</div>
+        {cartaoQuem}
+      </>)}
+
+      <p className="dv2-origem">
+        {vivos.length > 0 && <>Receita lida hoje para {vivos.join(" e ")}. </>}
+        {levantamento.length > 0 && <>Lidos à mão nos portais: {levantamento.map((l) => `${l.orgao === "Estado" ? "Estado (SEFAZ-RN)" : l.orgao} em ${dia(l.base)}`).join(" · ")}.</>}
+      </p>
 
       {dica && (
-        <div className="dv-dica" style={{ left: dica.x, top: dica.y }} role="tooltip">
+        <div className="dv2-dica flutua" style={{ left: dica.x, top: dica.y }} role="tooltip">
           <b>{dica.titulo}</b>
           {dica.linhas.map((l, i) => <span key={i}>{l}</span>)}
         </div>
