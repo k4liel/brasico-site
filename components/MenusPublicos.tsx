@@ -11,7 +11,7 @@ import { MENUS_GERAL_SLUG, MENUS_URL } from "@/lib/menusLink";
 // cardápio é a página com ?ver=<código>, que já abre a janela daquele cardápio (e mostra a prévia CCHT).
 
 // `casa`: só no link geral (todas as casas), que mostra os cardápios separados por casa
-export type MenuPublico = { codigo: string; titulo: string; descricao: string; formato: string; paginas: number | null; atualizado_em: string; casa?: string };
+export type MenuPublico = { codigo: string; titulo: string; descricao: string; formato: string; paginas: number | null; atualizado_em: string; casa?: string; grupo?: string | null };
 
 const data = (s: string) => new Date(s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Fortaleza" });
 
@@ -294,12 +294,12 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
   }, [vendo]);
 
   // link geral: uma aba por casa, na ordem que vem do banco
-  const casas: { casa: string; menus: MenuPublico[] }[] = [];
+  const casas: Casa[] = [];
   for (const m of menus) {
     const c = m.casa ?? "";
     const g = casas.find((x) => x.casa === c);
     if (g) g.menus.push(m);
-    else casas.push({ casa: c, menus: [m] });
+    else casas.push({ casa: c, grupo: m.grupo ?? "", menus: [m] });
   }
   const geral = casas.some((c) => c.casa);
   const nomeDe = (m: MenuPublico) => m.casa ?? nome;
@@ -359,7 +359,12 @@ const logoDe = (c: string) =>
   : /filha da lua/i.test(c) ? { src: "/marcas/filha-da-lua.png", w: 577, h: 260, comNome: true }
   : null;
 
-function AbasCasas({ casas, cartao, vendo }: { casas: { casa: string; menus: MenuPublico[] }[]; cartao: (m: MenuPublico) => React.ReactNode; vendo: MenuPublico | null }) {
+type Casa = { casa: string; grupo: string; menus: MenuPublico[] };
+
+// Abas agrupadas por título (13/12/2026, pedido do dono): "Restaurantes Cicchetti · 3 unidades" (Pipa, João Pessoa,
+// Ponta Negra) e "Hotéis · 2 unidades" (Sempre Vivo, Filha da Lua); o grupo vem de cardapios_casas.grupo.
+// Dentro do grupo dos Cicchetti a aba mostra só o lugar. Casa sem grupo fica solta, sem título.
+function AbasCasas({ casas, cartao, vendo }: { casas: Casa[]; cartao: (m: MenuPublico) => React.ReactNode; vendo: MenuPublico | null }) {
   const [ativa, setAtiva] = useState(casas[0]?.casa ?? "");
   const faixa = useRef<HTMLDivElement>(null);
   const barra = useRef<HTMLDivElement>(null);
@@ -412,6 +417,12 @@ function AbasCasas({ casas, cartao, vendo }: { casas: { casa: string; menus: Men
     abas.current[c.casa]?.focus();
   };
 
+  const grupos: { nome: string; casas: Casa[] }[] = [];
+  for (const c of casas) {
+    const g = grupos.find((x) => x.nome === c.grupo);
+    if (g) g.casas.push(c);
+    else grupos.push({ nome: c.grupo, casas: [c] });
+  }
   const atual = casas.find((c) => c.casa === ativa) ?? casas[0];
   if (!atual) return <main className="mp-grade"><p className="mp-vazio">Nenhum cardápio disponível agora.</p></main>;
   const logo = logoDe(atual.casa);
@@ -421,8 +432,19 @@ function AbasCasas({ casas, cartao, vendo }: { casas: { casa: string; menus: Men
     <div className="mp-geral">
       <div className="mp-abas-barra" ref={barra}>
         <div className="mp-abas" role="tablist" aria-label="Casas" ref={faixa}>
-          {casas.map((c, i) => {
+          {grupos.map((g) => (
+            <div key={g.nome || "-"} className={`mp-grupo${g.nome ? "" : " solto"}`} role="presentation">
+              {g.nome && (
+                <span className="mp-grupo-nome">
+                  {g.nome}
+                  <em>{g.casas.length} {g.casas.length > 1 ? "unidades" : "unidade"}</em>
+                </span>
+              )}
+              <div className="mp-grupo-abas" role="presentation">
+          {g.casas.map((c) => {
+            const i = casas.indexOf(c);
             const on = c.casa === atual.casa;
+            const soLugar = /cicchetti/i.test(g.nome) && /^cicchetti\s/i.test(c.casa);
             return (
               <button
                 key={c.casa}
@@ -438,11 +460,14 @@ function AbasCasas({ casas, cartao, vendo }: { casas: { casa: string; menus: Men
                 onKeyDown={(e) => teclas(e, i)}
               >
                 {/* no celular a aba mostra só o lugar ("Pipa", "Ponta Negra"): cabem mais abas na tela */}
-                <span>{/^cicchetti\s/i.test(c.casa) ? <><i className="mp-aba-pre">Cicchetti </i>{c.casa.replace(/^cicchetti\s+/i, "")}</> : c.casa}</span>
+                <span>{soLugar ? c.casa.replace(/^cicchetti\s+/i, "") : /^cicchetti\s/i.test(c.casa) ? <><i className="mp-aba-pre">Cicchetti </i>{c.casa.replace(/^cicchetti\s+/i, "")}</> : c.casa}</span>
                 <b>{c.menus.length}</b>
               </button>
             );
           })}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

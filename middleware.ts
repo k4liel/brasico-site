@@ -38,7 +38,7 @@ export async function middleware(request: NextRequest) {
     u.pathname = "/";
     return NextResponse.redirect(u, 308);
   }
-  if (request.nextUrl.pathname === geral) return NextResponse.redirect(`${MENUS_URL}/${request.nextUrl.search}`, 308);
+  if (request.nextUrl.pathname === geral && process.env.NODE_ENV === "production") return NextResponse.redirect(`${MENUS_URL}/${request.nextUrl.search}`, 308);
 
   // Se o Supabase devolver o login para outra página (ex.: a raiz do site,
   // quando a Redirect URL não está cadastrada), encaminha o código para o callback.

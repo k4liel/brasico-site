@@ -5469,6 +5469,11 @@ body:has(.mp) { background: #f6f2ea; }
 .mp-abas > :last-child { margin-right: auto; }
 .mp-aba { all: unset; box-sizing: border-box; cursor: pointer; flex: 0 0 auto; scroll-snap-align: center; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px 0 18px; border-radius: 999px; border: 1px solid var(--mp-linha); background: #fffdf8; color: var(--mp-navy); font-size: 14.5px; font-weight: 600; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease; }
 .mp-aba-pre { font-style: normal; }
+.mp-grupo { flex: 0 0 auto; display: flex; flex-direction: column; gap: 7px; }
+.mp-grupo + .mp-grupo { margin-left: 10px; padding-left: 18px; border-left: 1px solid var(--mp-linha); }
+.mp-grupo-nome { display: flex; align-items: baseline; gap: 8px; padding-left: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--mp-navy); white-space: nowrap; }
+.mp-grupo-nome em { font-style: normal; font-weight: 600; letter-spacing: .04em; text-transform: none; font-size: 11.5px; color: #8a6a33; }
+.mp-grupo-abas { display: flex; gap: 8px; }
 .mp-aba b { box-sizing: border-box; min-width: 26px; height: 26px; padding: 0 7px; display: inline-grid; place-items: center; border-radius: 999px; background: #f1eadb; color: #8a6a33; font-size: 12px; font-weight: 700; transition: background .2s ease, color .2s ease; }
 .mp-aba:hover { border-color: var(--mp-gold); }
 .mp-aba:focus-visible { outline: 2px solid var(--mp-gold); outline-offset: 2px; }
@@ -5490,6 +5495,17 @@ body:has(.mp) { background: #f6f2ea; }
   .mp-aba { min-height: 42px; padding: 0 6px 0 15px; gap: 8px; font-size: 14px; }
   .mp-aba b { min-width: 24px; height: 24px; font-size: 11.5px; }
   .mp-aba-pre { display: none; }
+  /* celular: um grupo por linha, para os restaurantes e os hotéis aparecerem logo ao abrir */
+  .mp-abas:has(> .mp-grupo + .mp-grupo) { flex-direction: column; gap: 8px; padding: 10px 0; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .mp-abas > .mp-grupo { margin: 0; }
+  .mp-grupo { gap: 5px; min-width: 0; }
+  .mp-grupo + .mp-grupo { margin: 0; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--mp-linha); }
+  .mp-grupo-nome { padding: 0 16px 0 18px; font-size: 9.5px; letter-spacing: .12em; gap: 6px; }
+  .mp-grupo-nome em { font-size: 10.5px; }
+  .mp-grupo-abas { gap: 6px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .mp-grupo-abas::-webkit-scrollbar { display: none; }
+  .mp-grupo-abas .mp-aba { min-height: 38px; padding: 0 5px 0 13px; font-size: 13.5px; gap: 7px; }
+  .mp-grupo-abas .mp-aba b { min-width: 22px; height: 22px; font-size: 11px; }
   .mp .mp-cab:has(+ .mp-compartilhar-pagina + .mp-geral) { padding-bottom: 20px; }
   .mp-painel-cab { padding: 24px 16px 0; gap: 8px; }
   .mp-painel-logo { height: 68px; }
