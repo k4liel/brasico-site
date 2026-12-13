@@ -5390,6 +5390,13 @@ button.rc-cartao:focus-visible { outline: 2px solid var(--gold); outline-offset:
 .rc-chave:focus-visible > span { outline: 2px solid var(--gold); outline-offset: 2px; }
 .rc-chave:disabled { opacity: .5; cursor: default; }
 .rc-geral-menus { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-geral-insta { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.rc-geral-insta > span { min-width: 64px; }
+.rc-geral-insta i { font-style: normal; color: var(--muted); }
+.rc-geral-insta input { flex: 1; min-width: 0; max-width: 300px; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--strong); font: inherit; font-size: 13px; }
+.rc-geral-insta input:focus { outline: none; border-color: var(--gold); }
+.rc-geral-insta a { color: var(--muted); font-size: 12px; }
+.rc-geral-insta a:hover { color: var(--strong); }
 .rc-geral-menu { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--border)); font-size: 12.5px; color: var(--text); }
 .rc-geral-menu > span { color: var(--ok); font-size: 11px; }
 .rc-geral-menu:hover:not(:disabled) { border-color: var(--gold); color: var(--strong); }
@@ -5487,6 +5494,19 @@ body:has(.mp) { background: #f6f2ea; }
 .mp-painel-cab h2 { margin: 0; color: var(--mp-navy); font-family: var(--font-serif), Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: -.01em; line-height: 1.1; }
 .mp-painel-cab span { font-size: 13px; color: var(--mp-suave); }
 .mp-geral .mp-grade { padding-top: 22px; }
+/* Instagram da casa, embaixo do nome: discreto, no tom da página; o ícone leva as cores do Instagram */
+.mp-insta { display: inline-flex; align-items: center; gap: 12px; margin-top: 8px; padding: 8px 14px 8px 8px; border-radius: 999px; border: 1px solid var(--mp-linha); background: #fffdf8; color: var(--mp-navy); text-decoration: none; text-align: left; box-shadow: 0 1px 2px rgba(31,45,74,.04); transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; -webkit-tap-highlight-color: transparent; }
+.mp-insta:hover { border-color: var(--mp-gold); box-shadow: 0 8px 22px rgba(31,45,74,.10); transform: translateY(-1px); }
+.mp-insta:focus-visible { outline: 2px solid var(--mp-gold); outline-offset: 3px; }
+.mp-insta-icone { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+.mp-insta-icone svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 1.9; }
+.mp-insta-icone svg .ponto { fill: #fff; stroke: none; }
+.mp-insta-texto { display: grid; gap: 1px; line-height: 1.2; }
+.mp-insta-texto small { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8a6a33; }
+.mp-insta-texto b { font-size: 15px; font-weight: 600; color: var(--mp-navy); }
+.mp-insta-seta { width: 18px; height: 18px; margin-left: 4px; fill: none; stroke: var(--mp-suave); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: stroke .2s ease, transform .2s ease; }
+.mp-insta:hover .mp-insta-seta { stroke: var(--mp-gold); transform: translate(1px, -1px); }
+@media (prefers-reduced-motion: reduce) { .mp-insta, .mp-insta-seta { transition: none; } .mp-insta:hover { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .mp-painel { animation: none; } }
 
 /* celular: abas que deslizam de lado e cartões compactos (capa ao lado, botões embaixo) */

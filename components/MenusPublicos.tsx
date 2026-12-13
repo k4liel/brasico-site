@@ -11,7 +11,7 @@ import { MENUS_GERAL_SLUG, MENUS_URL } from "@/lib/menusLink";
 // cardápio é a página com ?ver=<código>, que já abre a janela daquele cardápio (e mostra a prévia CCHT).
 
 // `casa`: só no link geral (todas as casas), que mostra os cardápios separados por casa
-export type MenuPublico = { codigo: string; titulo: string; descricao: string; formato: string; paginas: number | null; atualizado_em: string; casa?: string; grupo?: string | null };
+export type MenuPublico = { codigo: string; titulo: string; descricao: string; formato: string; paginas: number | null; atualizado_em: string; casa?: string; grupo?: string | null; instagram?: string | null };
 
 const data = (s: string) => new Date(s).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Fortaleza" });
 
@@ -299,7 +299,7 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
     const c = m.casa ?? "";
     const g = casas.find((x) => x.casa === c);
     if (g) g.menus.push(m);
-    else casas.push({ casa: c, grupo: m.grupo ?? "", menus: [m] });
+    else casas.push({ casa: c, grupo: m.grupo ?? "", instagram: m.instagram ?? "", menus: [m] });
   }
   const geral = casas.some((c) => c.casa);
   const nomeDe = (m: MenuPublico) => m.casa ?? nome;
@@ -359,7 +359,24 @@ const logoDe = (c: string) =>
   : /filha da lua/i.test(c) ? { src: "/marcas/filha-da-lua.png", w: 577, h: 260, comNome: true }
   : null;
 
-type Casa = { casa: string; grupo: string; menus: MenuPublico[] };
+// Instagram da casa (13/12/2026, pedido do dono: "caso só queira conhecer o local"): o perfil vem de
+// cardapios_casas.instagram; sem perfil, nada aparece.
+function Instagram({ perfil, casa }: { perfil: string; casa: string }) {
+  return (
+    <a className="mp-insta" href={`https://www.instagram.com/${perfil}/`} target="_blank" rel="noopener noreferrer" aria-label={`Instagram de ${casa}: @${perfil} (abre em outra aba)`}>
+      <span className="mp-insta-icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5.2" /><circle cx="12" cy="12" r="4.1" /><circle cx="17.4" cy="6.6" r="1.1" className="ponto" /></svg>
+      </span>
+      <span className="mp-insta-texto">
+        <small>Conheça a casa no Instagram</small>
+        <b>@{perfil}</b>
+      </span>
+      <svg className="mp-insta-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+    </a>
+  );
+}
+
+type Casa = { casa: string; grupo: string; instagram: string; menus: MenuPublico[] };
 
 // Abas agrupadas por título (13/12/2026, pedido do dono): "Restaurantes Cicchetti · 3 unidades" (Pipa, João Pessoa,
 // Ponta Negra) e "Hotéis · 2 unidades" (Sempre Vivo, Filha da Lua); o grupo vem de cardapios_casas.grupo.
@@ -482,6 +499,7 @@ function AbasCasas({ casas, cartao, vendo }: { casas: Casa[]; cartao: (m: MenuPu
             {atual.menus.length} {atual.menus.length > 1 ? "cardápios" : "cardápio"}
             {recente && ` · atualizado em ${data(recente)}`}
           </span>
+          {atual.instagram && <Instagram perfil={atual.instagram} casa={atual.casa} />}
         </header>
         <div className="mp-grade">{atual.menus.map(cartao)}</div>
       </section>

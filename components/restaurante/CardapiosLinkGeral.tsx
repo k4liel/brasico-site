@@ -13,7 +13,7 @@ import { baixar, qrPdf, qrPng, qrSvg } from "@/lib/menusQr";
 // Dados de `cardapios_geral_dados()` (null para quem não gerencia: o painel nem aparece).
 
 export type GeralMenu = { id: string; codigo: string; titulo: string; situacao: "ativo" | "pausado" };
-export type GeralCasa = { workspace_id: string; chave: string; nome: string; ordem: number; no_link: boolean; menus: GeralMenu[] };
+export type GeralCasa = { workspace_id: string; chave: string; nome: string; ordem: number; no_link: boolean; instagram?: string | null; menus: GeralMenu[] };
 export type GeralDados = { link: { slug: string; nome: string; ativo: boolean; criado_em: string } | null; casas: GeralCasa[] };
 
 export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem }: { dados: GeralDados; supabase: SupabaseClient; recarregar: () => void; origem: string }) {
@@ -60,6 +60,11 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
   function casa(c: GeralCasa) {
     if (c.no_link && !confirm(`Tirar ${c.nome} do link com todas as casas? A aba dela some da página pública (o link da própria casa continua).`)) return;
     rodar("cardapios_geral_casa", { p_ws: c.workspace_id, p_no_link: !c.no_link });
+  }
+  function instagram(c: GeralCasa, valor: string) {
+    const novo = valor.trim().replace(/^@/, "");
+    if (novo === (c.instagram ?? "")) return;
+    rodar("cardapios_geral_instagram", { p_ws: c.workspace_id, p_instagram: novo });
   }
   function menu(m: GeralMenu) {
     const pausar = m.situacao === "ativo";
@@ -130,6 +135,21 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
                       {c.no_link ? "No link" : "Fora"}
                     </button>
                   </div>
+                  <label className="rc-geral-insta">
+                    <span>Instagram</span>
+                    <i aria-hidden="true">@</i>
+                    <input
+                      key={c.instagram ?? ""}
+                      defaultValue={c.instagram ?? ""}
+                      placeholder="perfil da casa (aparece na página pública)"
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      disabled={mexendo}
+                      onBlur={(e) => instagram(c, e.currentTarget.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                    />
+                    {c.instagram && <a href={`https://www.instagram.com/${c.instagram}/`} target="_blank" rel="noopener noreferrer">abrir</a>}
+                  </label>
                   {c.menus.length === 0 ? (
                     <span className="rc-geral-sem">Nenhum menu nesta casa ainda.</span>
                   ) : (
