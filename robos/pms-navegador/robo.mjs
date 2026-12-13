@@ -833,7 +833,8 @@ async function sessaoDaPessoa(page) {
     const partes = await Promise.all(page.frames().map((f) => f.locator("body").innerText({ timeout: 3000 }).catch(() => "")));
     const t = partes.join(" ");
     if (/Acessar/.test(t) && /CNPJ/.test(t)) return;          // lista de empresas
-    if (/PMS SaaS/.test(t) && /Suporte/.test(t)) return;      // já dentro de uma empresa
+    // já dentro de uma empresa (em 13/12/2026 o texto "Suporte" do topo virou só ícone: vale também a saudação do painel)
+    if (/PMS SaaS/.test(t) && /Suporte|Você está n[oa]\b|Acomodações/.test(t)) return;
     await espera(3000);
   }
   throw new Error("precisa de login manual: a sessão do PMS caiu; entre no PMS na janela do Chrome do robô no computador do escritório");
