@@ -51,6 +51,17 @@ export const LIBERADOS: Record<string, { endpoint: Endpoint; sistema: string; se
   // Última declaração do PGDAS-D de um mês, com o recibo
   "PGDASD/CONSULTIMADECREC14": { endpoint: "Consultar", sistema: "PGDASD", servico: "CONSULTIMADECREC14", versao: "1.0" },
   "REGIMEAPURACAO/CONSULTAROPCAOREGIME103": { endpoint: "Consultar", sistema: "REGIMEAPURACAO", servico: "CONSULTAROPCAOREGIME103", versao: "1.0" },
+  // Varredura completa (13/12/2026): mais leituras, nada declarado nem transmitido. Resolução da opção de regime
+  // ({anoCalendario}), declaração e recibo de um número do PGDAS-D ({numeroDeclaracao}), pagamento de uma parcela
+  // ({numeroParcelamento, anoMesParcela}) e o Relp do Simples (ficha, parcelas em aberto e pagamento de uma parcela)
+  "REGIMEAPURACAO/CONSULTARRESOLUCAO104": { endpoint: "Consultar", sistema: "REGIMEAPURACAO", servico: "CONSULTARRESOLUCAO104", versao: "1.0" },
+  "PGDASD/CONSDECREC15": { endpoint: "Consultar", sistema: "PGDASD", servico: "CONSDECREC15", versao: "1.0" },
+  "PARCSN/DETPAGTOPARC165": { endpoint: "Consultar", sistema: "PARCSN", servico: "DETPAGTOPARC165", versao: "1.0" },
+  "RELPSN/OBTERPARC194": { endpoint: "Consultar", sistema: "RELPSN", servico: "OBTERPARC194", versao: "1.0" },
+  "RELPSN/PARCELASPARAGERAR192": { endpoint: "Consultar", sistema: "RELPSN", servico: "PARCELASPARAGERAR192", versao: "1.0" },
+  "RELPSN/DETPAGTOPARC195": { endpoint: "Consultar", sistema: "RELPSN", servico: "DETPAGTOPARC195", versao: "1.0" },
+  "PERTSN/OBTERPARC184": { endpoint: "Consultar", sistema: "PERTSN", servico: "OBTERPARC184", versao: "1.0" },
+  "PARCSN-ESP/OBTERPARC174": { endpoint: "Consultar", sistema: "PARCSN-ESP", servico: "OBTERPARC174", versao: "1.0" },
   // Emissões (08/12/2026, área do e-CAC na aba de cada CNPJ): só geram o PDF de guia ou comprovante, nada é
   // declarado nem transmitido. Comprovante de um pagamento ({numeroDocumento}), guia da DCTFWeb de um mês (o mesmo
   // pedido do recibo: {categoria, anoPA, mesPA}), DAS do mês do Simples ({periodoApuracao: "AAAAMM"}) e DAS de uma
