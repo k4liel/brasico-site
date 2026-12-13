@@ -5363,6 +5363,47 @@ button.rc-cartao:focus-visible { outline: 2px solid var(--gold); outline-offset:
 .rc-mais > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; display: grid; min-width: 250px; padding: 6px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 12px 30px var(--shadow); }
 .rc-mais > div button { all: unset; cursor: pointer; padding: 9px 10px; border-radius: 8px; font-size: 13.5px; color: var(--text); }
 .rc-mais > div button:hover { background: var(--hover-bg); color: var(--strong); }
+/* Link com todas as casas (topo da página Menus) e Pausar/Ativar nos cartões, 13/12/2026 */
+.rc-geral + .rc-abas { margin-top: -20px; }
+.rc-geral-corpo { flex: 1 1 100%; border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 12px; }
+.rc-geral-abrir { all: unset; cursor: pointer; display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 650; color: var(--strong); }
+.rc-geral-abrir:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+.rc-geral-seta { width: 12px; color: var(--gold); }
+.rc-geral-dica { font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.rc-geral-casas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rc-geral-casa { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.rc-geral-casa.fora { background: transparent; border-style: dashed; }
+.rc-geral-casa.fora .rc-geral-menus, .rc-geral-casa.fora b { opacity: .55; }
+.rc-geral-casa-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rc-geral-casa-cab b { font-size: 14.5px; color: var(--strong); }
+.rc-geral-conta { font-size: 12.5px; color: var(--muted); margin-right: auto; }
+.rc-geral-ordem { display: inline-flex; gap: 2px; }
+.rc-geral-ordem button { all: unset; cursor: pointer; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; color: var(--text); }
+.rc-geral-ordem button:hover:not(:disabled) { border-color: var(--gold); color: var(--strong); }
+.rc-geral-ordem button:disabled { opacity: .3; cursor: default; }
+.rc-chave { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 650; color: var(--muted); }
+.rc-chave > span { position: relative; width: 32px; height: 18px; border-radius: 999px; background: var(--seg); border: 1px solid var(--border); transition: background .15s ease; }
+.rc-chave > span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform .15s ease, background .15s ease; }
+.rc-chave.on { color: var(--ok); }
+.rc-chave.on > span { background: color-mix(in srgb, var(--ok) 25%, transparent); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.rc-chave.on > span::after { transform: translateX(14px); background: var(--ok); }
+.rc-chave:focus-visible > span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.rc-chave:disabled { opacity: .5; cursor: default; }
+.rc-geral-menus { display: flex; flex-wrap: wrap; gap: 6px; }
+.rc-geral-menu { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--border)); font-size: 12.5px; color: var(--text); }
+.rc-geral-menu > span { color: var(--ok); font-size: 11px; }
+.rc-geral-menu:hover:not(:disabled) { border-color: var(--gold); color: var(--strong); }
+.rc-geral-menu.pausado { border-style: dashed; border-color: var(--border); color: var(--muted); }
+.rc-geral-menu.pausado > span { color: var(--muted); font-size: 9px; letter-spacing: -1px; }
+.rc-geral-menu em { font-style: normal; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.rc-geral-menu:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.rc-geral-menu:disabled { opacity: .5; cursor: default; }
+.rc-geral-sem { font-size: 12.5px; color: var(--muted); }
+.rc-pausar { all: unset; cursor: pointer; margin-top: 8px; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px; border-radius: 8px; }
+.rc-pausar:hover:not(:disabled) { color: var(--strong); background: var(--hover-bg); }
+.rc-pausar:focus-visible { outline: 2px solid var(--gold); }
+.rc-pausar:disabled { opacity: .5; cursor: default; }
+.rc-cartao.pausado .rc-pausar { color: var(--ok); }
 @media (max-width: 640px) {
   .rc-main { padding: 20px 16px 56px; gap: 32px; }
   .rc-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

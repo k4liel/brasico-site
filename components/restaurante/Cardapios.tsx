@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "../Topo";
 import Link from "next/link";
 import { RESTAURANTES } from "@/lib/restaurantes";
+import CardapiosLinkGeral, { type GeralDados } from "./CardapiosLinkGeral";
 
 // Página Menus (/cardapios/<casa>, 25/11/2026): uma aba por casa no topo; a casa sem projeto ainda não tem menus.
 // Só os PDFs (02/12/2026, pedido do dono: "tire essa opção de editar dos menus, somente os PDFs"): a parte
@@ -12,6 +13,8 @@ import { RESTAURANTES } from "@/lib/restaurantes";
 // Os PDFs (cardapios_impressos) e o link público (/menus/<código>) que a equipe e o marketing usam para baixar
 // sempre a versão atual. Quando um menu muda, o Claude troca `arquivo`; o link continua o mesmo.
 // Os pausados aparecem marcados e ficam fora do link.
+// No topo, o link geral com os menus de todas as casas (CardapiosLinkGeral) e, em cada cartão, Pausar/Ativar,
+// só para quem gerencia (13/12/2026; `cardapios_geral_dados` devolve null para os outros).
 
 type Impresso = {
   id: string; codigo: string; menu_codigo: string | null; menu_versao: number | null; titulo: string; descricao: string; formato: string;
@@ -28,7 +31,7 @@ function capaDe(projeto: string, arquivo: string) {
 }
 
 // `previa`: dados de exemplo, sem ler o banco (para conferir o visual)
-export type PreviaCardapios = { impressos: Impresso[]; link: LinkPub | null };
+export type PreviaCardapios = { impressos: Impresso[]; link: LinkPub | null; geral?: GeralDados | null };
 
 export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { casa: string; nome: string; projeto: string | null; userEmail: string; previa?: PreviaCardapios }) {
   const supabase = useRef(createClient()).current;
@@ -39,15 +42,19 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
   const [copiado, setCopiado] = useState(false);
   const [mexendo, setMexendo] = useState(false);
   const [origem, setOrigem] = useState("");
+  const [geral, setGeral] = useState<GeralDados | null>(null);
 
   const carregar = useCallback(async () => {
-    if (!projeto) {
-      setCarregado(true);
-      return;
-    }
     if (previa) {
       setImpressos(previa.impressos);
       setLink(previa.link);
+      setGeral(previa.geral ?? null);
+      setCarregado(true);
+      return;
+    }
+    const g = supabase.rpc("cardapios_geral_dados").then((r) => setGeral((r.data as GeralDados | null) ?? null));
+    if (!projeto) {
+      await g;
       setCarregado(true);
       return;
     }
@@ -58,6 +65,7 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
     if (i.error) setErro("Não foi possível ler os menus. Você precisa fazer parte do projeto da casa.");
     setImpressos((i.data ?? []) as Impresso[]);
     setLink((l.data as LinkPub | null) ?? null);
+    await g;
     setCarregado(true);
   }, [supabase, projeto, previa]);
   useEffect(() => {
@@ -86,6 +94,15 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
     if (error) return alert(error.message);
     carregar();
   }
+  async function situacao(i: Impresso) {
+    const pausar = i.situacao === "ativo";
+    if (pausar && !confirm(`Pausar "${i.titulo}"? Ele sai do link da casa e do link com todas as casas. Continua aqui, marcado como pausado.`)) return;
+    setMexendo(true);
+    const { error } = await supabase.rpc("cardapios_impresso_situacao", { p_id: i.id, p_situacao: pausar ? "pausado" : "ativo" });
+    setMexendo(false);
+    if (error) return alert(error.message);
+    carregar();
+  }
   async function ligar(ligado: boolean) {
     if (!ligado && !confirm("Desligar o link? Ninguém consegue baixar até você ligar de novo.")) return;
     setMexendo(true);
@@ -104,6 +121,8 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
           <h1>Menus</h1>
           <p>Escolha a casa. Os PDFs prontos para imprimir e o link para a equipe e o marketing baixarem.</p>
         </header>
+
+        {geral && <CardapiosLinkGeral dados={geral} supabase={supabase} recarregar={carregar} origem={origem} />}
 
         <nav className="rc-abas" aria-label="Casas">
           {RESTAURANTES.map((r) => (
@@ -198,6 +217,12 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
                         <a className="rc-botao" href={pdf} target="_blank" rel="noreferrer">Abrir</a>
                         <a className="rc-botao forte" href={`${pdf}?baixar`}>Baixar</a>
                       </span>
+                      {geral && (
+                        <button type="button" className="rc-pausar" onClick={() => situacao(i)} disabled={mexendo}
+                          title={i.situacao === "pausado" ? "Volta para o link da casa e o link com todas as casas" : "Sai do link da casa e do link com todas as casas"}>
+                          {i.situacao === "pausado" ? "▶ Ativar" : "❚❚ Pausar"}
+                        </button>
+                      )}
                     </span>
                   </div>
                 );
