@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import MenusPublicos, { type MenuPublico } from "@/components/MenusPublicos";
 import { createClient } from "@supabase/supabase-js";
+import { MENUS_GERAL_SLUG, MENUS_URL } from "@/lib/menusLink";
 
 // Página pública dos cardápios de uma casa (22/11/2026, pedido do dono: "uma página que fique aberta para
 // qualquer um que tiver o link baixar ... sempre atualizado", para o grupo da casa e o marketing).
@@ -44,7 +45,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (d?.geral) {
     return {
       metadataBase: new URL(base), title: titulo, description: descricao, robots: { index: false, follow: false }, referrer: "no-referrer",
-      openGraph: { type: "website", url: `${base}/menus/${slug}`, title: titulo, description: descricao, locale: "pt_BR" },
+      openGraph: { type: "website", url: slug === MENUS_GERAL_SLUG ? `${MENUS_URL}/` : `${base}/menus/${slug}`, title: titulo, description: descricao, locale: "pt_BR" },
     };
   }
   const selo = { url: `${base}/marcas/ccht-selo.png`, width: 1024, height: 1024, alt: "CCHT", type: "image/png" };

@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { MENUS_GERAL_SLUG, MENUS_URL } from "@/lib/menusLink";
+import { baixar, qrPdf, qrPng, qrSvg } from "@/lib/menusQr";
 
 // Link geral com os menus de todas as casas (/menus/<código>), gerenciado na página Menus (13/12/2026, pedido do
 // dono: "eu deveria conseguir gerenciar essa parte, onde aparece todos os menus, essa área pública").
-// Ver, copiar e abrir o link; desligar/ligar; gerar um novo (derruba o anterior); escolher quais casas entram e a
+// Endereço curto e fixo: menus.brasico.com.br (13/12/2026; lib/menusLink.ts). Ver, copiar e abrir; desligar/ligar
+// (sem "gerar novo": o endereço é sempre o mesmo); escolher quais casas entram e a
 // ordem das abas; pausar/ativar cada menu (pausado sai do link da casa e do link geral, fica só aqui, marcado).
 // Dados de `cardapios_geral_dados()` (null para quem não gerencia: o painel nem aparece).
 
@@ -17,8 +20,11 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
   const [aberto, setAberto] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [mexendo, setMexendo] = useState(false);
+  const [qr, setQr] = useState(false);
   const link = dados.link;
-  const url = link ? `${origem}/menus/${link.slug}` : "";
+  const fixo = link?.slug === MENUS_GERAL_SLUG;
+  const url = !link ? "" : fixo ? MENUS_URL : `${origem}/menus/${link.slug}`;
+  const mostrar = !link ? "" : fixo ? MENUS_URL.replace("https://", "") : url || `/menus/${link.slug}`;
 
   const casasNoLink = dados.casas.filter((c) => c.no_link);
   const menusNoLink = casasNoLink.reduce((n, c) => n + c.menus.filter((m) => m.situacao === "ativo").length, 0);
@@ -44,7 +50,7 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
     }
   }
   function gerar() {
-    if (link && !confirm("Gerar um link novo? O link atual para de abrir na hora (quem já recebeu precisa do novo).")) return;
+    if (link && !confirm(`Trocar para o endereço ${MENUS_URL.replace("https://", "")}? O link atual para de abrir na hora.`)) return;
     rodar("cardapios_geral_gerar", {});
   }
   function ligar(ligado: boolean) {
@@ -70,24 +76,25 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
         </span>
         <span className="rc-link-desc">
           {!link
-            ? "Uma página pública só, com os menus de todas as casas em abas. Gere o link para mandar ao marketing."
+            ? "Uma página pública só, com os menus de todas as casas em abas. Ligue o endereço para mandar à equipe e aos clientes."
             : link.ativo
-              ? `Uma página pública com os menus de todas as casas, em abas: hoje ${menusNoLink} ${menusNoLink === 1 ? "menu" : "menus"} de ${casasNoLink.length} ${casasNoLink.length === 1 ? "casa" : "casas"}. Sem login.`
+              ? `Uma página pública com os menus de todas as casas, em abas: hoje ${menusNoLink} ${menusNoLink === 1 ? "menu" : "menus"} de ${casasNoLink.length} ${casasNoLink.length === 1 ? "casa" : "casas"}. Sem login; o endereço é sempre o mesmo.`
               : "Ninguém consegue abrir agora. Ligue de novo para voltar a funcionar no mesmo endereço."}
         </span>
-        {link && <code className="rc-url">{url || `/menus/${link.slug}`}</code>}
+        {link && <code className="rc-url">{mostrar}</code>}
       </div>
       <div className="rc-link-acoes">
         {!link ? (
-          <button type="button" className="rc-botao forte" onClick={gerar} disabled={mexendo}>Gerar link</button>
+          <button type="button" className="rc-botao forte" onClick={gerar} disabled={mexendo}>Ligar o link</button>
         ) : link.ativo ? (
           <>
             <button type="button" className="rc-botao forte" onClick={copiar}>{copiado ? "Copiado ✓" : "Copiar link"}</button>
-            <a className="rc-botao" href={`/menus/${link.slug}`} target="_blank" rel="noreferrer">Abrir a página</a>
+            <a className="rc-botao" href={fixo ? MENUS_URL : `/menus/${link.slug}`} target="_blank" rel="noreferrer">Abrir a página</a>
+            <button type="button" className="rc-botao" onClick={() => setQr(true)}>QR Code</button>
             <details className="rc-mais">
               <summary className="rc-botao">Mais</summary>
               <div>
-                <button type="button" onClick={gerar} disabled={mexendo}>Gerar link novo (derruba o atual)</button>
+                {!fixo && <button type="button" onClick={gerar} disabled={mexendo}>Trocar para o endereço curto (derruba o atual)</button>}
                 <button type="button" onClick={() => ligar(false)} disabled={mexendo}>Desligar o link</button>
               </div>
             </details>
@@ -96,6 +103,8 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
           <button type="button" className="rc-botao forte" onClick={() => ligar(true)} disabled={mexendo}>Ligar o link</button>
         )}
       </div>
+
+      {qr && link && <JanelaQr url={url} endereco={mostrar} fechar={() => setQr(false)} />}
 
       <div className="rc-geral-corpo">
         <button type="button" className="rc-geral-abrir" aria-expanded={aberto} onClick={() => setAberto((a) => !a)}>
@@ -148,5 +157,44 @@ export default function CardapiosLinkGeral({ dados, supabase, recarregar, origem
         )}
       </div>
     </section>
+  );
+}
+
+// QR Code do link: na tela e para baixar em PDF (folha A4 para imprimir ou mandar) ou imagem
+function JanelaQr({ url, endereco, fechar }: { url: string; endereco: string; fechar: () => void }) {
+  const [svg, setSvg] = useState("");
+  const [gerando, setGerando] = useState(false);
+  useEffect(() => {
+    qrSvg(url).then(setSvg);
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [url, fechar]);
+  async function pdf() {
+    setGerando(true);
+    try {
+      baixar(await qrPdf(url, endereco), "menus-qr-code.pdf", "application/pdf");
+    } finally {
+      setGerando(false);
+    }
+  }
+  async function png() {
+    baixar(await qrPng(url), "menus-qr-code.png", "image/png");
+  }
+  return (
+    <div className="rc-qr-fundo" onClick={fechar}>
+      <div className="rc-qr" role="dialog" aria-modal="true" aria-label="QR Code do link com todas as casas" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="rc-qr-fechar" aria-label="Fechar" onClick={fechar}>×</button>
+        <span className="rc-olho">Todas as casas</span>
+        <b className="rc-qr-titulo">QR Code dos menus</b>
+        <span className="rc-qr-desc">Quem apontar a câmera do celular abre direto a página com os menus.</span>
+        <div className="rc-qr-img" dangerouslySetInnerHTML={{ __html: svg }} />
+        <code className="rc-qr-url">{endereco}</code>
+        <div className="rc-qr-acoes">
+          <button type="button" className="rc-botao forte" onClick={pdf} disabled={gerando}>{gerando ? "Gerando…" : "Baixar PDF"}</button>
+          <button type="button" className="rc-botao" onClick={png}>Baixar imagem</button>
+        </div>
+      </div>
+    </div>
   );
 }

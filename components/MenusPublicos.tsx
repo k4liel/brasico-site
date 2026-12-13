@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MENUS_GERAL_SLUG, MENUS_URL } from "@/lib/menusLink";
 
 // Página pública dos cardápios (/menus/<código>): cartões com Baixar PDF, Ver e Compartilhar.
 // Ver (22/11/2026, pedido do dono): abre o cardápio numa janela por cima da página, sem sair dela, com
@@ -267,7 +268,11 @@ export default function MenusPublicos({ slug, nome, menus }: { slug: string; nom
   const [vendo, setVendo] = useState<MenuPublico | null>(null);
   const [origem, setOrigem] = useState("");
 
-  const urlDe = useCallback((m?: MenuPublico) => `${origem}/menus/${slug}${m ? `?ver=${m.codigo}` : ""}`, [origem, slug]);
+  // o link geral se compartilha pelo endereço curto (menus.brasico.com.br/?ver=...)
+  const urlDe = useCallback(
+    (m?: MenuPublico) => `${slug === MENUS_GERAL_SLUG ? `${MENUS_URL}/` : `${origem}/menus/${slug}`}${m ? `?ver=${m.codigo}` : ""}`,
+    [origem, slug],
+  );
 
   // ?ver=<código> abre direto a janela daquele cardápio (é o link que se compartilha)
   useEffect(() => {

@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { MENUS_GERAL_SLUG, MENUS_HOST, MENUS_URL } from "@/lib/menusLink";
 
 // Páginas de cada área (as mesmas do menu, components/Topo.tsx; tabela usuario_areas). A primeira é a de entrada.
 const PAGINAS_DA_AREA: Record<string, string[]> = {
@@ -22,6 +23,23 @@ const PAGINAS_DA_AREA: Record<string, string[]> = {
 };
 
 export async function middleware(request: NextRequest) {
+  // Endereço curto dos menus (lib/menusLink.ts): no domínio menus.brasico.com.br só existe a página com os
+  // menus de todas as casas; qualquer outro caminho volta para "/". No endereço do site, o caminho fixo do
+  // link geral vai para o endereço curto (fica um link só, o curto).
+  const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
+  const geral = `/menus/${MENUS_GERAL_SLUG}`;
+  if (host === MENUS_HOST) {
+    const u = request.nextUrl.clone();
+    if (u.pathname === "/") {
+      u.pathname = geral;
+      return NextResponse.rewrite(u);
+    }
+    if (u.pathname !== geral) u.search = "";
+    u.pathname = "/";
+    return NextResponse.redirect(u, 308);
+  }
+  if (request.nextUrl.pathname === geral) return NextResponse.redirect(`${MENUS_URL}/${request.nextUrl.search}`, 308);
+
   // Se o Supabase devolver o login para outra página (ex.: a raiz do site,
   // quando a Redirect URL não está cadastrada), encaminha o código para o callback.
   const code = request.nextUrl.searchParams.get("code");

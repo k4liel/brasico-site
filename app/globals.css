@@ -5404,6 +5404,16 @@ button.rc-cartao:focus-visible { outline: 2px solid var(--gold); outline-offset:
 .rc-pausar:focus-visible { outline: 2px solid var(--gold); }
 .rc-pausar:disabled { opacity: .5; cursor: default; }
 .rc-cartao.pausado .rc-pausar { color: var(--ok); }
+.rc-qr-fundo { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(0,0,0,.55); }
+.rc-qr { position: relative; display: grid; justify-items: center; gap: 8px; width: min(420px, 100%); padding: 28px 24px 24px; border-radius: 18px; border: 1px solid var(--border); background: var(--panel); box-shadow: 0 24px 60px rgba(0,0,0,.35); text-align: center; }
+.rc-qr-fechar { all: unset; cursor: pointer; position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; font-size: 22px; color: var(--muted); }
+.rc-qr-fechar:hover { background: var(--hover-bg); color: var(--strong); }
+.rc-qr-titulo { font-family: var(--font-serif), Georgia, serif; font-size: 22px; font-weight: 600; color: var(--strong); }
+.rc-qr-desc { font-size: 13.5px; color: var(--muted); max-width: 320px; }
+.rc-qr-img { width: 240px; height: 240px; margin: 10px 0 4px; padding: 10px; border-radius: 14px; background: #fff; }
+.rc-qr-img svg { display: block; width: 100%; height: 100%; }
+.rc-qr-url { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--strong); }
+.rc-qr-acoes { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; justify-content: center; }
 @media (max-width: 640px) {
   .rc-main { padding: 20px 16px 56px; gap: 32px; }
   .rc-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
