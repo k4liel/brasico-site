@@ -104,7 +104,8 @@ export function LinhaPreco({ meses, unidade, altura = 260 }:
   if (meses.length === 0) return <p className="ix-mudo">Sem preço comparável neste período.</p>;
   const L = 52, B = 26, T = 14;
   const vals = meses.flatMap((m) => [m.preco, m.maior ?? null, m.menor ?? null]).filter((x): x is number => x != null);
-  const mx = Math.max(...vals) * 1.08, mn = 0;
+  // o eixo começa perto do menor preço (começar no zero achatava a linha e escondia as altas e baixas)
+  const mx = Math.max(...vals) * 1.06, mn = Math.max(0, Math.min(...vals) * 0.85);
   const qmx = Math.max(1, ...meses.map((m) => m.qtd ?? 0));
   const bw = (w - L - 8) / meses.length;
   const y = (v: number) => altura - B - ((altura - B - T) * (v - mn)) / (mx - mn || 1);
@@ -119,7 +120,7 @@ export function LinhaPreco({ meses, unidade, altura = 260 }:
   return (
     <div ref={ref} className="ix-grafico" onMouseLeave={() => setSel(null)}>
       <svg width={w} height={altura} viewBox={`0 0 ${w} ${altura}`}>
-        {Array.from({ length: linhas + 1 }, (_, k) => (mx * k) / linhas).map((v, k) => (
+        {Array.from({ length: linhas + 1 }, (_, k) => mn + ((mx - mn) * k) / linhas).map((v, k) => (
           <g key={k}><line x1={L} x2={w - 4} y1={y(v)} y2={y(v)} className="ix-grade" /><text x={L - 8} y={y(v) + 4} textAnchor="end" className="ix-eixo">{brl(v, v >= 100 ? 0 : 2)}</text></g>
         ))}
         {meses.map((m, i) => {
@@ -140,7 +141,7 @@ export function LinhaPreco({ meses, unidade, altura = 260 }:
           <b>{mesCurto(s.mes)}</b> · mediana {brl(s.preco)}{porUn(unidade)}
           {s.menor != null && s.maior != null && s.menor !== s.maior && <> · de {brl(s.menor)} a {brl(s.maior)}</>}
           {s.qtd != null && <> · {num(s.qtd, 1)} {unidade} comprados</>}
-        </> : <span className="ix-mudo">Passe o mouse num mês para ver o detalhe · faixa = menor e maior preço do mês · barras = quantidade comprada</span>}
+        </> : <span className="ix-mudo">Passe o mouse ou toque num mês para ver o detalhe · faixa = menor e maior preço do mês · barras = quantidade comprada</span>}
       </div>
     </div>
   );

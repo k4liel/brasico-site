@@ -31,7 +31,7 @@
 /* números do topo */
 .ix-kpis { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--border); border-radius: var(--ix-raio); background: var(--border); overflow: hidden; margin-bottom: 18px; }
 .ix-kpis.pequenos { grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); margin-bottom: 0; }
-.ix-kpi { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 16px 20px; border: 0; background: var(--panel); color: inherit; text-align: left; font: inherit; }
+.ix-kpi { display: flex; flex-direction: column; gap: 3px; min-width: 0; white-space: normal; padding: 16px 20px; border: 0; background: var(--panel); color: inherit; text-align: left; font: inherit; }
 button.ix-kpi { cursor: pointer; transition: background .15s; }
 button.ix-kpi:hover { background: var(--hover-bg); }
 .ix-kpi b { white-space: nowrap; font-family: var(--font-serif), Georgia, serif; font-size: 24px; font-weight: 600; color: var(--strong); letter-spacing: -.01em; line-height: 1.15; }
@@ -214,7 +214,10 @@ button.ix-kpi:hover { background: var(--hover-bg); }
   .ix-tabela-rola { overflow: visible; margin: 0; }
   .ix-tabela, .ix-tabela tbody { display: block; }
   .ix-tabela thead { display: none; }
-  .ix-tabela tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 12px 2px; border-bottom: 1px solid var(--border); }
+  .ix-tabela tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 2px; border-bottom: 1px solid var(--border); }
+  .ix-tabela td[data-vazio]:not(:first-child) { display: none; }
+  .ix-tabela td:has(.ix-faisca) { grid-column: span 2; }
+  .ix-barra-acoes .ix-busca { flex: 1 1 100%; }
   .ix-tabela td { display: block; padding: 0; border: 0; text-align: left !important; white-space: normal; min-width: 0; }
   .ix-tabela td:first-child, .ix-tabela td[colspan] { grid-column: 1 / -1; }
   .ix-tabela td[data-rotulo]:not(:first-child)::before { content: attr(data-rotulo); display: block; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 1px; }

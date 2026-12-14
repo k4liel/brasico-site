@@ -105,6 +105,8 @@ export default function IndiceCompras() {
           tr.querySelectorAll(":scope > td").forEach((td) => {
             const cel = td as HTMLTableCellElement;
             if (cel.colSpan <= 1 && cel.dataset.rotulo !== nomes[c]) cel.dataset.rotulo = nomes[c] ?? "";
+            const vazio = ["", "—", "um fornecedor só"].includes((cel.textContent ?? "").trim()) ? "1" : "";
+            if ((cel.dataset.vazio ?? "") !== vazio) { if (vazio) cel.dataset.vazio = vazio; else delete cel.dataset.vazio; }
             c += cel.colSpan || 1;
           });
         });
