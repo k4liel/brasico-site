@@ -1,5 +1,26 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "regions": ["iad1"]
+  "regions": [
+    "iad1"
+  ],
+  "ci": {
+    "tasks": [
+      {
+        "name": "build",
+        "env": {
+          "NEXT_PUBLIC_SUPABASE_URL": {
+            "constant": {
+              "value": "https://exemplo.supabase.co"
+            }
+          },
+          "NEXT_PUBLIC_SUPABASE_ANON_KEY": {
+            "constant": {
+              "value": "chave-ficticia"
+            }
+          }
+        }
+      }
+    ]
+  }
 }
