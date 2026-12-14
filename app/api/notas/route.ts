@@ -19,7 +19,7 @@ function db() {
 }
 
 type Execucao = { id: string; empresa_cnpj: string; tipo: "distribuicao" | "ciencia" | "chave" | "confirmacao" };
-type Pego = { execucao: Execucao; empresa: { cnpj: string; nome: string; ult_nsu: string; lacunas?: Lacuna[] }; chaves: string[]; certificado: string | null };
+type Pego = { execucao: Execucao; empresa: { cnpj: string; nome: string; ult_nsu: string; uf?: string | null; lacunas?: Lacuna[] }; chaves: string[]; certificado: string | null };
 
 // Regra de 1 hora da SEFAZ, com 5 min de folga: no dia 28/10 uma consulta 12 s depois da hora exata levou 656.
 const UMA_HORA = 65 * 60 * 1000;
@@ -58,7 +58,7 @@ async function processar(segredo: string, id: string) {
       let buscadas = 0, vazias = 0;
       while (lacunas.length && buscadas < LACUNA_POR_LEITURA && Date.now() - inicio < LIMITE_MS / 2) {
         const l = lacunas[0];
-        const r = await consultarNSU(cred, empresa.cnpj, l.de);
+        const r = await consultarNSU(cred, empresa.cnpj, l.de, empresa.uf);
         chamadas++; buscadas++;
         cstat = r.cstat;
         if (r.cstat === 656) {
@@ -84,7 +84,7 @@ async function processar(segredo: string, id: string) {
       }
 
       for (; !parar;) {
-        const r = await distribuir(cred, empresa.cnpj, ult);
+        const r = await distribuir(cred, empresa.cnpj, ult, empresa.uf);
         chamadas++;
         cstat = r.cstat;
         if (r.cstat === 138) {
@@ -141,7 +141,7 @@ async function processar(segredo: string, id: string) {
       const respostas: string[] = [];
       for (const ch of chaves) {
         if (Date.now() - inicio > LIMITE_MS) { resultado.continua = true; break; }
-        const r = await consultarChave(cred, empresa.cnpj, ch);
+        const r = await consultarChave(cred, empresa.cnpj, ch, empresa.uf);
         tentadas++;
         cstat = r.cstat;
         const resposta = `${r.cstat ?? "?"} ${r.motivo ?? ""}`.trim();

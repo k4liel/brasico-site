@@ -5,7 +5,9 @@ import { el, lerDocumento, txt, xml, type Evento, type Nota } from "./documentos
 
 export type Credencial = { certificado: string; cadeia: string; chave: string };
 
-const UF_RN = "24"; // cUFAutor: UF da empresa (todas no Rio Grande do Norte)
+// cUFAutor: código IBGE da UF da empresa (notas_empresas.uf; 24 = RN, 25 = PB)
+const UF_PADRAO = "24";
+const ufValida = (uf?: string | null) => (uf && /^[0-9]{2}$/.test(uf) ? uf : UF_PADRAO);
 
 export type Rodada = {
   cstat: number | null; motivo: string | null; ultNSU: string | null; maxNSU: string | null;
@@ -13,23 +15,23 @@ export type Rodada = {
 };
 
 // Uma chamada da distribuição por NSU (até 50 documentos)
-export function distribuir(cred: Credencial, cnpj: string, ultNSU: string): Promise<Rodada> {
-  return rodada(cred, cnpj, `<distNSU><ultNSU>${ultNSU}</ultNSU></distNSU>`);
+export function distribuir(cred: Credencial, cnpj: string, ultNSU: string, uf?: string | null): Promise<Rodada> {
+  return rodada(cred, cnpj, `<distNSU><ultNSU>${ultNSU}</ultNSU></distNSU>`, uf);
 }
 
 // Um documento pelo NSU exato (consNSU): busca o que outro sistema consultando o mesmo CNPJ já levou na sequência
-export function consultarNSU(cred: Credencial, cnpj: string, nsu: string): Promise<Rodada> {
-  return rodada(cred, cnpj, `<consNSU><NSU>${nsu}</NSU></consNSU>`);
+export function consultarNSU(cred: Credencial, cnpj: string, nsu: string, uf?: string | null): Promise<Rodada> {
+  return rodada(cred, cnpj, `<consNSU><NSU>${nsu}</NSU></consNSU>`, uf);
 }
 
 // Uma nota pela chave de acesso (consChNFe): para as que chegaram só em resumo
-export function consultarChave(cred: Credencial, cnpj: string, chave: string): Promise<Rodada> {
-  return rodada(cred, cnpj, `<consChNFe><chNFe>${chave}</chNFe></consChNFe>`);
+export function consultarChave(cred: Credencial, cnpj: string, chave: string, uf?: string | null): Promise<Rodada> {
+  return rodada(cred, cnpj, `<consChNFe><chNFe>${chave}</chNFe></consChNFe>`, uf);
 }
 
-async function rodada(cred: Credencial, cnpj: string, pedido: string): Promise<Rodada> {
+async function rodada(cred: Credencial, cnpj: string, pedido: string, uf?: string | null): Promise<Rodada> {
   const msg =
-    `<distDFeInt xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01"><tpAmb>1</tpAmb><cUFAutor>${UF_RN}</cUFAutor>` +
+    `<distDFeInt xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.01"><tpAmb>1</tpAmb><cUFAutor>${ufValida(uf)}</cUFAutor>` +
     `<CNPJ>${cnpj}</CNPJ>${pedido}</distDFeInt>`;
   const resposta = await chamar("distribuicao", msg, cred.cadeia, cred.chave);
   const doc = xml(resposta);

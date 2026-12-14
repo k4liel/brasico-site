@@ -20,7 +20,7 @@ function db() {
 type Lacuna = { de: string; ate: string };
 type Pego = {
   execucao: { id: string; origem: string };
-  empresa: { cnpj: string; nome: string; ult_nsu: string; lacunas?: Lacuna[] };
+  empresa: { cnpj: string; nome: string; ult_nsu: string; uf?: string | null; lacunas?: Lacuna[] };
   cert_cnpj: string | null;
   certificado: string | null;
 };
@@ -70,7 +70,7 @@ async function processar(segredo: string, id: string) {
     let buscadas = 0;
     while (lacunas.length && buscadas < LACUNA_POR_LEITURA && Date.now() - inicio < LIMITE_MS / 2) {
       const l = lacunas[0];
-      const r = await consultarNSU(cadeia, chave, empresa.cnpj, l.de);
+      const r = await consultarNSU(cadeia, chave, empresa.cnpj, l.de, empresa.uf);
       chamadas++; buscadas++;
       cstat = r.cstat;
       if (r.cstat === 656) {
@@ -91,7 +91,7 @@ async function processar(segredo: string, id: string) {
 
     // 2) Distribuição normal, a partir do último NSU
     for (; !parar;) {
-      const r = await distribuir(cadeia, chave, empresa.cnpj, ult);
+      const r = await distribuir(cadeia, chave, empresa.cnpj, ult, empresa.uf);
       chamadas++;
       cstat = r.cstat;
       if (chamadas === 1) resultado.primeira = { cstat: r.cstat, motivo: r.motivo, ult_nsu: r.ultNSU, max_nsu: r.maxNSU };

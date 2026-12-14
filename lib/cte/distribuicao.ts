@@ -4,7 +4,9 @@
 import { chamar } from "@/lib/notas/sefaz";
 import { el, lerDocumento, todos, txt, xml, type Conhecimento, type EventoCte } from "./documentos";
 
-const UF_RN = "24"; // cUFAutor: todas as empresas no Rio Grande do Norte
+// cUFAutor: código IBGE da UF da empresa (cte_empresas.uf; 24 = RN, 25 = PB)
+const UF_PADRAO = "24";
+const ufValida = (uf?: string | null) => (uf && /^[0-9]{2}$/.test(uf) ? uf : UF_PADRAO);
 
 export type Ilegivel = { nsu: number; esquema: string; xml: string };
 export type RodadaCte = {
@@ -12,16 +14,16 @@ export type RodadaCte = {
   ctes: Conhecimento[]; eventos: EventoCte[]; ilegiveis: Ilegivel[];
 };
 
-export function distribuir(cadeia: string, chave: string, cnpj: string, ultNSU: string) {
-  return rodada(cadeia, chave, cnpj, `<distNSU><ultNSU>${ultNSU}</ultNSU></distNSU>`);
+export function distribuir(cadeia: string, chave: string, cnpj: string, ultNSU: string, uf?: string | null) {
+  return rodada(cadeia, chave, cnpj, `<distNSU><ultNSU>${ultNSU}</ultNSU></distNSU>`, uf);
 }
-export function consultarNSU(cadeia: string, chave: string, cnpj: string, nsu: string) {
-  return rodada(cadeia, chave, cnpj, `<consNSU><NSU>${nsu}</NSU></consNSU>`);
+export function consultarNSU(cadeia: string, chave: string, cnpj: string, nsu: string, uf?: string | null) {
+  return rodada(cadeia, chave, cnpj, `<consNSU><NSU>${nsu}</NSU></consNSU>`, uf);
 }
 
-async function rodada(cadeia: string, chavePem: string, cnpj: string, pedido: string): Promise<RodadaCte> {
+async function rodada(cadeia: string, chavePem: string, cnpj: string, pedido: string, uf?: string | null): Promise<RodadaCte> {
   const msg =
-    `<distDFeInt xmlns="http://www.portalfiscal.inf.br/cte" versao="1.00"><tpAmb>1</tpAmb><cUFAutor>${UF_RN}</cUFAutor>` +
+    `<distDFeInt xmlns="http://www.portalfiscal.inf.br/cte" versao="1.00"><tpAmb>1</tpAmb><cUFAutor>${ufValida(uf)}</cUFAutor>` +
     `<CNPJ>${cnpj}</CNPJ>${pedido}</distDFeInt>`;
   const resposta = await chamar("cte", msg, cadeia, chavePem);
   const doc = xml(resposta);
