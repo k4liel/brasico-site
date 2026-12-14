@@ -7830,3 +7830,4 @@ a.pv-indice-cartao:hover { border-color: var(--gold); transform: translateY(-2px
 /* Precificação · de que estado são as notas (14/12/2026) */
 .pv-estado { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .pv-estado .pv-etiqueta { margin-left: 0; }
+.pv-numeros .pv-alerta button { display: block; margin-top: 6px; }

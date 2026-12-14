@@ -134,10 +134,12 @@ function Painel({ regiao }: { regiao: Regiao }) {
 
   useEffect(() => { carregar(); }, [carregar]);
   // Só as notas de compra das casas do mesmo estado da aba (RN ou PB), para não misturar custo de um estado no outro
-  useEffect(() => {
+  // Relida ao abrir a aba e toda vez que alguém abre "Trazer das notas": nota de vinho que chegou depois já aparece
+  const lerNotas = useCallback(() =>
     sb.rpc("precificacao_vinhos_notas", { p_dias: 730, p_regiao: regiao }).then(({ data: d }) =>
-      setNotas(((d as DaNota[] | null) ?? []).map((n) => ({ ...n, custo: +n.custo }))));
-  }, [sb, regiao]);
+      setNotas(((d as DaNota[] | null) ?? []).map((n) => ({ ...n, custo: +n.custo })))), [sb, regiao]);
+  useEffect(() => { lerNotas(); }, [lerNotas]);
+  useEffect(() => { if (trazer) lerNotas(); }, [trazer, lerNotas]);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 3500); return () => clearTimeout(t); }, [aviso]);
 
   // Percentuais em edição (o rascunho só existe enquanto alguém mexe)
@@ -184,7 +186,23 @@ function Painel({ regiao }: { regiao: Regiao }) {
   }, [vinhos, busca, arquivados]);
   const ativos = (vinhos ?? []).filter((v) => !v.arquivado_em);
   const nArquivados = (vinhos ?? []).length - ativos.length;
-  const comCustoNovo = ativos.filter((v) => { const n = ultimaNota.get(chaveNota(v.nota_descricao, v.nota_emitente)); return n && Math.abs(n.custo - v.custo) > 0.01; }).length;
+  const custoNovo = ativos.flatMap((v) => { const n = ultimaNota.get(chaveNota(v.nota_descricao, v.nota_emitente)); return n && Math.abs(n.custo - v.custo) > 0.01 ? [{ v, n }] : []; });
+  const comCustoNovo = custoNovo.length;
+  const [atualizando, setAtualizando] = useState(false);
+
+  // Põe em cada vinho ligado a uma nota o custo da garrafa na última compra (cada mudança fica no histórico)
+  async function atualizarPelaNota() {
+    if (!confirm(`Atualizar o custo de ${comCustoNovo} ${comCustoNovo === 1 ? "vinho" : "vinhos"} para o da última nota de compra?`)) return;
+    setAtualizando(true);
+    let ok = 0;
+    for (const { v, n } of custoNovo) {
+      const { error } = await sb.rpc("precificacao_vinho_salvar", { p_id: v.id, p_dados: { custo: Math.round(n.custo * 100) / 100, regiao } });
+      if (!error) ok++;
+    }
+    setAtualizando(false);
+    setAviso(ok === comCustoNovo ? `${ok} ${ok === 1 ? "custo atualizado" : "custos atualizados"} pela última nota.` : `Atualizou ${ok} de ${comCustoNovo}; tente de novo.`);
+    carregar();
+  }
 
   function baixarPlanilha() {
     const cab = regiao === "pb"
@@ -218,7 +236,12 @@ function Painel({ regiao }: { regiao: Regiao }) {
       <dl className="pv-numeros">
         <div><dt>Vinhos</dt><dd>{ativos.length}</dd></div>
         <div><dt>Preço de venda</dt><dd>{num(multiplicador(efetivo, regiao))}× <small>o custo</small></dd></div>
-        {comCustoNovo > 0 && <div className="pv-alerta"><dt>Custo novo na nota</dt><dd>{comCustoNovo}</dd></div>}
+        {comCustoNovo > 0 && (
+          <div className="pv-alerta">
+            <dt>Custo novo na nota</dt><dd>{comCustoNovo}</dd>
+            <button className="small" disabled={atualizando} onClick={atualizarPelaNota}>{atualizando ? "Atualizando…" : "Atualizar todos pela nota"}</button>
+          </div>
+        )}
       </dl>
     </div>
 
