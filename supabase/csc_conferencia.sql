@@ -2,6 +2,7 @@
 -- O hash do QR v2 = SHA1(chave|2|1|idToken + CSC). Se a SEFAZ-RN mostrar a nota com o hash 'certo'
 -- e recusar o 'errado', o CSC guardado no cofre está certo. O site da SEFAZ-RN estava fora do ar na madrugada
 -- de 14/12; a agenda tenta às 10h, 13h e 16h de Fortaleza de 14 a 16/12 e se apaga na primeira resposta.
+-- Endereço novo da SEFAZ-RN (sefaz.rn.gov.br; as notas antigas usavam set.rn.gov.br).
 -- Resultado em csc_conferencias (só o começo do texto da página; o hash não revela o CSC).
 create table if not exists public.csc_conferencias (
   id bigserial primary key,
@@ -19,7 +20,7 @@ create or replace function public.csc_conferir_gaspar()
 returns void language plpgsql security definer set search_path to 'public', 'extensions'
 as $f$
 declare
-  base text := 'http://nfce.set.rn.gov.br/consultarNFCe.aspx?p=24261245535181000199650010000005971525881776|2|1|1|';
+  base text := 'https://nfce.sefaz.rn.gov.br/consultarNFCe.aspx?p=24261245535181000199650010000005971525881776|2|1|1|';
   casos text[][] := array[['certo','FA78584DD97B2CBEF1FB4EC53BE4356EC21ADF9F'],['errado','FA78584DD97B2CBEF1FB4EC53BE4356EC21ADF90']];
   i int; r extensions.http_response; t text; ok boolean := false;
 begin
