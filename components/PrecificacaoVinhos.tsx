@@ -18,13 +18,14 @@ type Vinho = {
 };
 type DaNota = {
   descricao: string; emitente_cnpj: string; emitente_nome: string; ultima: string; unidade: string; custo: number;
-  importado: boolean; ipi_pct: number | null; icms_pct: number | null; quantidade: number; compras: number;
+  importado: boolean; ipi_pct: number | null; icms_pct: number | null; quantidade: number; compras: number; casas: string[] | null;
 };
 type Campo = { chave: keyof Parametros; nome: string; como: string };
 
-const REGIOES: Record<Regiao, { nome: string; casas: string; texto: string; campos: Campo[]; padrao: Parametros; nota: string }> = {
+const REGIOES: Record<Regiao, { nome: string; casas: string; texto: string; campos: Campo[]; padrao: Parametros; nota: string; notas: string }> = {
   rn: {
     nome: "RN", casas: "Natal e Tibau do Sul",
+    notas: "do Rio Grande do Norte (Cicchetti Pipa, Filha da Lua, Sempre Vivo e Ponta Negra)",
     texto: "Natal e Tibau do Sul (mesmo estado, mesma conta). A conta é a da planilha Simulador Preço.",
     padrao: PADRAO, nota: "com IPI",
     campos: [
@@ -37,6 +38,7 @@ const REGIOES: Record<Regiao, { nome: string; casas: string; texto: string; camp
   },
   pb: {
     nome: "PB", casas: "João Pessoa",
+    notas: "da Paraíba (Cicchetti João Pessoa)",
     texto: "João Pessoa. A mesma conta do RN, partindo do preço da garrafa na nota: ele já traz o IPI e o ICMS-ST, então não se soma ICMS.",
     padrao: PADRAO_PB, nota: "com IPI e ST",
     campos: [
@@ -131,10 +133,9 @@ function Painel({ regiao }: { regiao: Regiao }) {
   }, [sb, regiao, R.padrao]);
 
   useEffect(() => { carregar(); }, [carregar]);
-  // As notas de compra são das empresas do grupo (RN); a franqueada de João Pessoa não está no Brasico
+  // Só as notas de compra das casas do mesmo estado da aba (RN ou PB), para não misturar custo de um estado no outro
   useEffect(() => {
-    if (regiao !== "rn") return;
-    sb.rpc("precificacao_vinhos_notas", { p_dias: 730 }).then(({ data: d }) =>
+    sb.rpc("precificacao_vinhos_notas", { p_dias: 730, p_regiao: regiao }).then(({ data: d }) =>
       setNotas(((d as DaNota[] | null) ?? []).map((n) => ({ ...n, custo: +n.custo }))));
   }, [sb, regiao]);
   useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(null), 3500); return () => clearTimeout(t); }, [aviso]);
@@ -279,7 +280,7 @@ function Painel({ regiao }: { regiao: Regiao }) {
         )}
         <span className="pv-barra-espaco" />
         <button className="ghost small" onClick={baixarPlanilha} disabled={!filtrados.length}>Baixar planilha</button>
-        {regiao === "rn" && <button className="ghost small" onClick={() => setTrazer(true)}>Trazer das notas de compra</button>}
+        <button className="ghost small" onClick={() => setTrazer(true)}>Trazer das notas {regiao === "pb" ? "da PB" : "do RN"}</button>
         <button className="small" onClick={() => setAberto("novo")}>+ Novo vinho</button>
       </div>
 
@@ -289,10 +290,10 @@ function Painel({ regiao }: { regiao: Regiao }) {
             : busca ? <p className="muted">Nenhum vinho com “{busca}”.</p>
             : (<>
               <p><b>Nenhum vinho na lista ainda.</b></p>
-              <p className="muted">{regiao === "rn" ? "Traga os vinhos das notas de compra (com o último custo de cada um) ou cadastre à mão." : "Cadastre os vinhos com o preço da garrafa na nota."}</p>
+              <p className="muted">Traga os vinhos das notas de compra {R.notas}, com o último custo de cada um, ou cadastre à mão.</p>
               <div>
-                {regiao === "rn" && <><button className="small" onClick={() => setTrazer(true)}>Trazer das notas de compra</button>{" "}</>}
-                <button className={regiao === "rn" ? "ghost small" : "small"} onClick={() => setAberto("novo")}>+ Novo vinho</button>
+                <button className="small" onClick={() => setTrazer(true)}>Trazer das notas {regiao === "pb" ? "da PB" : "do RN"}</button>{" "}
+                <button className="ghost small" onClick={() => setAberto("novo")}>+ Novo vinho</button>
               </div>
             </>)}
         </div>
@@ -343,7 +344,7 @@ function Painel({ regiao }: { regiao: Regiao }) {
     )}
 
     {trazer && (
-      <GavetaNotas notas={notas} naLista={naLista} calc={calc} fechar={() => setTrazer(false)}
+      <GavetaNotas regiao={regiao} notas={notas} naLista={naLista} calc={calc} fechar={() => setTrazer(false)}
         incluir={(n) => salvarVinho(null, { nome: n.descricao, fornecedor: n.emitente_nome, custo: Math.round(n.custo * 100) / 100, nota_descricao: n.descricao, nota_emitente: n.emitente_cnpj }, `${n.descricao} entrou na lista.`)} />
     )}
 
@@ -421,7 +422,7 @@ function GavetaVinho({ regiao, vinho, param, nota, fechar, salvar }: {
 
       <h3 className="pv-sub">A conta</h3>
       <ContaTabela conta={c} />
-      {vinho?.nota_descricao && <p className="pv-origem muted">Ligado ao item “{vinho.nota_descricao}” das notas de compra.</p>}
+      {vinho?.nota_descricao && <p className="pv-origem muted">Ligado ao item “{vinho.nota_descricao}” das notas de compra {REGIOES[regiao].notas}.</p>}
 
       <div className="pv-gaveta-acoes">
         {vinho && (vinho.arquivado_em
@@ -438,8 +439,8 @@ function GavetaVinho({ regiao, vinho, param, nota, fechar, salvar }: {
   );
 }
 
-function GavetaNotas({ notas, naLista, calc, fechar, incluir }: {
-  notas: DaNota[] | null; naLista: Set<string>; calc: (custo: number) => Conta; fechar: () => void; incluir: (n: DaNota) => Promise<unknown>;
+function GavetaNotas({ regiao, notas, naLista, calc, fechar, incluir }: {
+  regiao: Regiao; notas: DaNota[] | null; naLista: Set<string>; calc: (custo: number) => Conta; fechar: () => void; incluir: (n: DaNota) => Promise<unknown>;
 }) {
   const [busca, setBusca] = useState("");
   const [indo, setIndo] = useState<string | null>(null);
@@ -453,14 +454,21 @@ function GavetaNotas({ notas, naLista, calc, fechar, incluir }: {
   }
 
   return (
-    <Gaveta titulo="Trazer das notas de compra" sub="Vinhos (NCM 2204) das NF-e dos últimos 2 anos, com o custo da garrafa na última compra" fechar={fechar}>
+    <Gaveta titulo={`Trazer das notas de compra · ${REGIOES[regiao].nome}`}
+      sub={`Só os vinhos (NCM 2204) das NF-e de compra ${REGIOES[regiao].notas}, dos últimos 2 anos, com o custo da garrafa na última compra`} fechar={fechar}>
+      <p className="pv-estado">
+        <span className="pv-etiqueta">{regiao === "pb" ? "Notas da Paraíba" : "Notas do Rio Grande do Norte"}</span>
+        {regiao === "pb"
+          ? " Os vinhos comprados no RN não aparecem aqui: estão na aba Vinhos · RN."
+          : " Os vinhos comprados em João Pessoa não aparecem aqui: estão na aba Vinhos · PB."}
+      </p>
       <div className="pv-barra">
         <input type="search" className="pv-busca" placeholder="Buscar vinho ou fornecedor" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar nas notas" />
         <span className="pv-barra-espaco" />
         {faltam.length > 1 && <button className="small" disabled={!!indo} onClick={todos}>Incluir os {faltam.length}</button>}
       </div>
       {notas === null ? <div className="sk-carregando"><span /><span /><span /></div>
-        : !lista.length ? <p className="muted">Nenhum vinho encontrado nas notas.</p>
+        : !lista.length ? <p className="muted">Nenhum vinho encontrado nas notas {REGIOES[regiao].notas}.</p>
         : (
           <ul className="pv-notas">
             {lista.map((n) => {
@@ -470,7 +478,7 @@ function GavetaNotas({ notas, naLista, calc, fechar, incluir }: {
                 <li key={k}>
                   <div>
                     <b>{n.descricao}</b>
-                    <small>{n.emitente_nome} · última compra {data(n.ultima)} · {num(n.quantidade)} {n.unidade} em {n.compras} {n.compras === 1 ? "nota" : "notas"}
+                    <small>{n.emitente_nome}{n.casas?.length ? ` → ${n.casas.join(", ")}` : ""} · última compra {data(n.ultima)} · {num(n.quantidade)} {n.unidade} em {n.compras} {n.compras === 1 ? "nota" : "notas"}
                       {n.importado && <span className="pv-etiqueta neutra">importado</span>}
                       {n.ipi_pct ? <span className="pv-etiqueta neutra">IPI {pct(n.ipi_pct)}</span> : null}
                       {n.icms_pct !== null && <span className="pv-etiqueta neutra">ICMS {pct(+n.icms_pct)}</span>}
