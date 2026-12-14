@@ -8,9 +8,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// o = quartos ocupados na noite, t = total de quartos, c = chegadas, s = saídas, h = hóspedes, f = de onde veio
-export type OcupDia = { o: number; t: number; c: number; s: number; h: number; f: "oficial" | "reservas" };
-export type Ocupacao = { local: string; dias: Record<string, OcupDia>; lidoEm: string | null };
+// o = quartos ocupados na noite, t = total de quartos, c = chegadas, s = saídas, h = hóspedes, f = de onde veio.
+// Desde 14/12/2026 (balão com mais detalhes, supabase/escala_ocupacao_detalhe.sql): a/k = adultos/crianças,
+// cm = café da manhã (hóspedes da noite anterior), p = quartos com reserva pendente, tp = ocupados por tipo,
+// aa = quartos no mesmo dia da semana do ano passado, pk = quanto mudou nos últimos 7 dias,
+// q = cada quarto com movimento no dia (n noite, e chegada, s saída, p pendente, b bloqueado).
+export type OcupDia = {
+  o: number; t: number; c: number; s: number; h: number; f: "oficial" | "reservas";
+  a?: number; k?: number; cm?: number; p?: number; tp?: Record<string, number>; aa?: number; pk?: number; q?: Record<string, string>;
+};
+export type Ocupacao = {
+  local: string; dias: Record<string, OcupDia>; lidoEm: string | null;
+  // Total de quartos e os números dos quartos de cada tipo
+  tipos: Record<string, number>; quartos: Record<string, string[]>;
+};
 
 // Locais da escala que são hotéis com PMS (o local é o nome da casa na grade do RH)
 export const HOTEIS_COM_PMS = ["Filha da Lua", "Sempre Vivo"];
@@ -36,6 +47,7 @@ export function textoOcupacao(o: OcupDia, lidoEm: string | null) {
 // Ocupação do hotel do local escolhido nos dias da tela; null quando o local não é hotel ou a pessoa não pode ver
 export function useOcupacao(supabase: SupabaseClient | undefined, local: string, dias: string[]): Ocupacao | null {
   const [porLocal, setPorLocal] = useState<Record<string, Record<string, OcupDia>>>({});
+  const [cadastro, setCadastro] = useState<Record<string, { tipos: Record<string, number>; quartos: Record<string, string[]> }>>({});
   const [lidoEm, setLidoEm] = useState<string | null>(null);
   const de = dias[0] ?? "", ate = dias[dias.length - 1] ?? "";
   const ativo = !!supabase && ehHotelComPms(local) && !!de;
@@ -47,11 +59,16 @@ export function useOcupacao(supabase: SupabaseClient | undefined, local: string,
     if (!supabase || !d0) return;
     const { data, error } = await supabase.rpc("escala_ocupacao", { p_de: d0, p_ate: d1 });
     if (error || !data) return;
-    const r = data as { hoteis: { local: string; dias: Record<string, OcupDia> }[]; lido_em: string | null };
+    const r = data as { hoteis: { local: string; dias: Record<string, OcupDia>; tipos?: Record<string, number>; quartos?: Record<string, string[]> }[]; lido_em: string | null };
     // Junta com o que já foi lido: trocar de semana ou rolar o mês não apaga o cabeçalho enquanto lê
     setPorLocal((v) => {
       const n = { ...v };
       for (const h of r.hoteis) n[h.local] = { ...(n[h.local] ?? {}), ...h.dias };
+      return n;
+    });
+    setCadastro((v) => {
+      const n = { ...v };
+      for (const h of r.hoteis) n[h.local] = { tipos: h.tipos ?? {}, quartos: h.quartos ?? {} };
       return n;
     });
     setLidoEm(r.lido_em);
@@ -70,5 +87,5 @@ export function useOcupacao(supabase: SupabaseClient | undefined, local: string,
   }, [ativo, ler]);
 
   if (!ativo || !porLocal[local]) return null;
-  return { local, dias: porLocal[local], lidoEm };
+  return { local, dias: porLocal[local], lidoEm, tipos: cadastro[local]?.tipos ?? {}, quartos: cadastro[local]?.quartos ?? {} };
 }

@@ -13,7 +13,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { tipoPorEntrada, type TipoTurno } from "@/lib/markdown";
 import { TEXTOS } from "@/lib/idioma";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
-import { nivelOcupacao, textoOcupacao, type Ocupacao } from "./EscalaOcupacao";
+import { nivelOcupacao, type Ocupacao } from "./EscalaOcupacao";
+import { BalaoOcupacao } from "./EscalaOcupacaoBalao";
 import { CODIGOS, localDoCodigo, minutos, partesSplit, type Aviso, type DiaPlano } from "@/lib/escala/regras";
 
 export type BatidaEscala = { hora: string; tipo?: string; origem?: string; classificacao?: string; justificada?: boolean };
@@ -286,6 +287,43 @@ export default function PontoEscala({
     return n;
   });
   const [dica, setDica] = useState<Dica | null>(null);
+  // Balão da ocupação do hotel no cabeçalho do dia (components/EscalaOcupacaoBalao.tsx): abre com o mouse,
+  // fica enquanto o mouse está no dia ou no balão; clicar no dia prende (fixo)
+  const [balaoOc, setBalaoOc] = useState<{ dia: string; rect: DOMRect; fixo: boolean } | null>(null);
+  const balaoTempo = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const balaoFixo = useRef(false);
+  balaoFixo.current = !!balaoOc?.fixo;
+  const pararBalao = () => { if (balaoTempo.current) clearTimeout(balaoTempo.current); balaoTempo.current = null; };
+  const abrirBalao = (th: HTMLElement, dia: string) => {
+    pararBalao();
+    if (balaoFixo.current) return;
+    balaoTempo.current = setTimeout(() => setBalaoOc({ dia, rect: th.getBoundingClientRect(), fixo: false }), 90);
+  };
+  const sairBalao = () => {
+    pararBalao();
+    if (balaoFixo.current) return;
+    balaoTempo.current = setTimeout(() => setBalaoOc(null), 220);
+  };
+  const fixarBalao = (th: HTMLElement, dia: string) => {
+    pararBalao();
+    setBalaoOc((b) => (b?.fixo && b.dia === dia ? null : { dia, rect: th.getBoundingClientRect(), fixo: true }));
+  };
+  const fecharBalao = useRef(() => { pararBalao(); setBalaoOc(null); }).current;
+  // Rolou a grade ou a página: o balão solto some (o dia saiu do lugar)
+  useEffect(() => {
+    if (!balaoOc) return;
+    const rolou = (e: Event) => {
+      if ((e.target as HTMLElement)?.closest?.(".ob")) return;
+      if (balaoFixo.current) {
+        const th = quadro.current?.querySelector<HTMLElement>(`th.pe-dia[data-dia="${balaoOc.dia}"]`);
+        if (th) setBalaoOc((b) => (b ? { ...b, rect: th.getBoundingClientRect() } : b));
+        return;
+      }
+      setBalaoOc(null);
+    };
+    window.addEventListener("scroll", rolou, true);
+    return () => window.removeEventListener("scroll", rolou, true);
+  }, [balaoOc?.dia]); // eslint-disable-line react-hooks/exhaustive-deps
   const ativo = useRef<HTMLElement | null>(null);
   const quadro = useRef<HTMLDivElement | null>(null);
   // Arrastar: quem está sendo levado, o "fantasma" que segue o dedo/mouse e onde vai cair
@@ -710,7 +748,7 @@ export default function PontoEscala({
           <thead>
             <tr>
               <th className="pe-nome">{pessoas.length} {pessoas.length === 1 ? "pessoa" : "pessoas"}
-                {ocupacao && <small className="pe-ocup-legenda" title={`Quartos ocupados na noite de cada dia no PMS: os dias que passaram pela ocupação oficial, hoje e os próximos pelas reservas (atualiza sozinho)`}>
+                {ocupacao && <small className="pe-ocup-legenda" title={`Quartos ocupados na noite de cada dia no PMS: os dias que passaram pela ocupação oficial, hoje e os próximos pelas reservas (atualiza sozinho). Passe o mouse num dia para ver os detalhes e os quartos.`}>
                   Ocupação · {ocupacao.local}</small>}
               </th>
               {dias.map((d) => {
@@ -719,12 +757,20 @@ export default function PontoEscala({
                 const mes1 = visao === "mes" && d.endsWith("-01");
                 const oc = ocupacao?.dias[d];
                 const pct = oc && oc.t ? Math.round((oc.o / oc.t) * 100) : 0;
-                const titulo = [fer ? "Feriado" : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : "",
-                  oc ? `${ocupacao!.local} · ${DIAS_SEMANA[dow]} ${dataBR(d)}: ${textoOcupacao(oc, ocupacao!.lidoEm)}` : ""].filter(Boolean).join("\n");
+                // Com a ocupação do hotel, o detalhe vai no balão (sem o aviso de texto do navegador por cima)
+                const titulo = oc ? "" : fer ? "Feriado" : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : "";
                 return (
                   <th key={d} data-dia={d} data-mes1={mes1 ? "" : undefined}
-                    className={`pe-dia${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${fer ? " feriado" : ""}${mes1 ? " mes1" : ""}`}
-                    title={titulo || undefined}>
+                    className={`pe-dia${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${fer ? " feriado" : ""}${mes1 ? " mes1" : ""}${oc ? " com-ocup" : ""}${balaoOc?.dia === d ? " ocup-on" : ""}`}
+                    title={titulo || undefined}
+                    {...(oc ? {
+                      tabIndex: 0,
+                      "aria-haspopup": "dialog" as const,
+                      onMouseEnter: (e: React.MouseEvent<HTMLElement>) => abrirBalao(e.currentTarget, d),
+                      onMouseLeave: sairBalao,
+                      onClick: (e: React.MouseEvent<HTMLElement>) => fixarBalao(e.currentTarget, d),
+                      onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fixarBalao(e.currentTarget, d); } },
+                    } : {})}>
                     <span>{mes1 ? MESES_CURTOS[Number(d.slice(5, 7)) - 1] : visao === "mes" ? DIAS_SEMANA[dow].slice(0, 1) : DIAS_SEMANA[dow]}</span><b>{Number(d.slice(8, 10))}</b>
                     {ocupacao && (oc ? (
                       <span className={`pe-ocup ${nivelOcupacao(pct)}`} aria-label={`${oc.o} de ${oc.t} quartos, ${pct}%`}>
@@ -848,6 +894,10 @@ export default function PontoEscala({
         </div>
       )}
 
+      {balaoOc && ocupacao?.dias[balaoOc.dia] && (
+        <BalaoOcupacao ocupacao={ocupacao} dia={balaoOc.dia} ancora={balaoOc.rect} fixo={balaoOc.fixo} hoje={agora}
+          feriado={feriados?.has(balaoOc.dia)} onFechar={fecharBalao} onEntrar={pararBalao} onSair={sairBalao} />
+      )}
       {dica && (
         <div className="esc-dica pt-dica on" role="tooltip" style={{ left: dica.x, top: dica.y, transform: `translate(-50%, ${dica.acima ? "-100%" : "0"})` }}>
           <div className="esc-dica-top">{dica.quem} · {dica.dia}</div>
