@@ -12,6 +12,7 @@
     "@modelcontextprotocol/sdk": "^1.17.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.50.0",
+    "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "@xmldom/xmldom": "^0.9.12",
     "mcp-handler": "^1.0.0",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Lora } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import AnalisesVercel from "@/components/AnalisesVercel";
 import "./globals.css";
 import "./documento.css";
 
@@ -27,6 +28,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         {/* Vercel Speed Insights: mede a velocidade real das páginas para quem usa o site. */}
         <SpeedInsights />
+        {/* Vercel Web Analytics (o import { Analytics } from "@vercel/analytics/next" fica em components/AnalisesVercel.tsx, com o filtro dos endereços). */}
+        <AnalisesVercel />
       </body>
     </html>
   );
