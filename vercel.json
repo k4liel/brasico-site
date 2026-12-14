@@ -5,6 +5,9 @@
     "iad1"
   ],
   "ci": {
+    "bootstrapping": {
+      "installEnv": {}
+    },
     "tasks": [
       {
         "name": "build",
