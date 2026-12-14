@@ -1,7 +1,7 @@
 -- Conferência do CSC do J B Gaspar (Cicchetti Ponta Negra) pelo QR code de uma NFC-e real (14/12/2026).
 -- O hash do QR v2 = SHA1(chave|2|1|idToken + CSC). Se a SEFAZ-RN mostrar a nota com o hash 'certo'
 -- e recusar o 'errado', o CSC guardado no cofre está certo. O site da SEFAZ-RN estava fora do ar na madrugada
--- de 14/12; a agenda tenta às 10h, 13h e 16h de Fortaleza de 14 a 16/12 e se apaga na primeira resposta.
+-- de 14/12; a agenda tenta a cada 15 min de 14 a 16/12 e se apaga na primeira resposta.
 -- Endereço novo da SEFAZ-RN (sefaz.rn.gov.br; as notas antigas usavam set.rn.gov.br).
 -- Resultado em csc_conferencias (só o começo do texto da página; o hash não revela o CSC).
 create table if not exists public.csc_conferencias (
@@ -40,4 +40,4 @@ begin
 end $f$;
 revoke all on function public.csc_conferir_gaspar() from public, anon, authenticated;
 
-select cron.schedule('csc-conferir-gaspar', '0 13,16,19 14-16 12 *', 'select public.csc_conferir_gaspar()');
+select cron.schedule('csc-conferir-gaspar', '*/15 * 14-16 12 *', 'select public.csc_conferir_gaspar()');
