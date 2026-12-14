@@ -12,6 +12,7 @@ type Certificado = {
   validade: string; atualizado_em: string; atualizado_por: string | null; so_guardar: boolean;
 };
 type Empresa = { id: string; nome: string };
+type Csc = { cnpj: string; id_token: string; atualizado_em: string; atualizado_por: string | null };
 type Grupo = { raiz: string; nome: string; certs: Certificado[] };
 
 const dia = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -32,19 +33,22 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
   const [acesso, setAcesso] = useState<boolean | null>(null);
   const [certs, setCerts] = useState<Certificado[]>([]);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [cscs, setCscs] = useState<Csc[]>([]);
   const [nomes, setNomes] = useState<Record<string, string>>({});
   const [carregado, setCarregado] = useState(false);
   const [aviso, setAviso] = useState("");
 
   const carregar = useCallback(async () => {
-    const [c, e] = await Promise.all([
+    const [c, e, k] = await Promise.all([
       supabase.from("certificados").select("cnpj,raiz,matriz,nome,titular,emissor,validade,atualizado_em,atualizado_por,so_guardar").order("cnpj"),
       supabase.from("esocial_empresas").select("id,nome").order("ordem").order("nome"),
+      supabase.from("certificados_csc").select("cnpj,id_token,atualizado_em,atualizado_por").order("cnpj"),
     ]);
+    setCscs((k.data ?? []) as Csc[]);
     const lista = (c.data ?? []) as Certificado[];
     setCerts(lista);
     setEmpresas((e.data ?? []) as Empresa[]);
-    const uids = [...new Set(lista.map((x) => x.atualizado_por).filter(Boolean))] as string[];
+    const uids = [...new Set([...lista, ...((k.data ?? []) as Csc[])].map((x) => x.atualizado_por).filter(Boolean))] as string[];
     if (uids.length) {
       const { data: perfis } = await supabase.from("profiles").select("id,email,display_name").in("id", uids);
       const r: Record<string, string> = {};
@@ -167,6 +171,8 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
           </div>
         )}
 
+        <GuardarCsc certs={certs} cscs={cscs} nomes={nomes} onPronto={(m) => { setAviso(m); carregar(); }} />
+
         <p className="muted es-nota">
           Cada CNPJ tem o seu certificado: o de uma filial nunca substitui o da matriz. Enviar de novo o mesmo CNPJ troca só aquele
           (é assim que se renova). O arquivo fica no cofre do Supabase; a senha só é usada para abrir o arquivo e não é guardada.
@@ -211,6 +217,61 @@ function EnviarCertificado({ onPronto }: { onPronto: (r: { nome: string; cnpj?: 
         <button className="small" disabled={!arquivo || enviando}>{enviando ? "Conferindo…" : "Guardar certificado"}</button>
       </form>
       {erro && <p className="tv-alerta">{erro}</p>}
+    </section>
+  );
+}
+
+// CSC das NFC-e: o código vai direto para o cofre (csc_guardar); a página só mostra o ID do token e quando foi guardado.
+function GuardarCsc({ certs, cscs, nomes, onPronto }: {
+  certs: Certificado[]; cscs: Csc[]; nomes: Record<string, string>; onPronto: (m: string) => void;
+}) {
+  const [cnpj, setCnpj] = useState("");
+  const [idToken, setIdToken] = useState("");
+  const [csc, setCsc] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState("");
+  const supabase = useMemo(() => createClient(), []);
+  const nomeDe = (c: string) => certs.find((x) => x.cnpj === c)?.nome ?? "";
+
+  async function guardar(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (!cnpj || !idToken || !csc) return;
+    setEnviando(true);
+    setErro("");
+    const { data, error } = await supabase.rpc("csc_guardar", { p_cnpj: cnpj, p_id_token: idToken, p_csc: csc });
+    setEnviando(false);
+    setCsc("");
+    if (error) return setErro(error.message);
+    setIdToken("");
+    const d = data as { cnpj: string; id_token: string };
+    onPronto(`CSC de ${nomeDe(d.cnpj) || cnpjMask(d.cnpj)} guardado no cofre (ID ${d.id_token}).`);
+  }
+
+  return (
+    <section className="es-bloco es-certificado cert-envio">
+      <h2>CSC das NFC-e</h2>
+      <p className="muted">O código de segurança do contribuinte que a SEFAZ dá para emitir NFC-e. Escolha a empresa, digite o ID e o
+        código. O código vai direto para o cofre: depois de guardado, nem esta página mostra. Guardar de novo troca o anterior.</p>
+      <form className="es-form" onSubmit={guardar}>
+        <select value={cnpj} onChange={(v) => setCnpj(v.target.value)} aria-label="Empresa do CSC">
+          <option value="">Empresa…</option>
+          {certs.map((c) => <option key={c.cnpj} value={c.cnpj}>{c.nome} · {cnpjMask(c.cnpj)}</option>)}
+        </select>
+        <input value={idToken} onChange={(v) => setIdToken(v.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="ID do CSC (ex.: 000001)" inputMode="numeric" autoComplete="off" aria-label="ID do CSC" />
+        <input type="password" value={csc} onChange={(v) => setCsc(v.target.value.trim())} placeholder="Código CSC" autoComplete="off" aria-label="Código CSC" />
+        <button className="small" disabled={!cnpj || !idToken || !csc || enviando}>{enviando ? "Guardando…" : "Guardar CSC"}</button>
+      </form>
+      {erro && <p className="tv-alerta">{erro}</p>}
+      {cscs.length > 0 && (
+        <dl className="cert-dados">
+          {cscs.map((k) => (
+            <div key={k.cnpj} style={{ display: "contents" }}>
+              <dt>{nomeDe(k.cnpj) || cnpjMask(k.cnpj)}</dt>
+              <dd>ID {k.id_token} · guardado em {dataHora(k.atualizado_em)}{k.atualizado_por && nomes[k.atualizado_por] ? ` · ${nomes[k.atualizado_por]}` : ""}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }
