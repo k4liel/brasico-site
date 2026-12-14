@@ -83,7 +83,7 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
 
   function pronto(r: { nome: string; cnpj?: string; matriz?: boolean; so_guardar?: boolean }) {
     setAviso(r.so_guardar
-      ? `Certificado de ${r.nome} guardado. Fica só no cofre, fora do eSocial, da Receita e das rotinas.`
+      ? `Certificado de ${r.nome} guardado. Usado só nas notas, fora do eSocial e da Receita.`
       : r.matriz === false
       ? `Certificado da filial ${cnpjMask(r.cnpj ?? "")} (${r.nome}) guardado. O da matriz continua o mesmo.`
       : `Certificado da matriz de ${r.nome} guardado.`);
@@ -160,7 +160,7 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
                           <dt>Enviado</dt>
                           <dd>{dataHora(c.atualizado_em)}{c.atualizado_por && nomes[c.atualizado_por] ? ` · ${nomes[c.atualizado_por]}` : ""}</dd>
                           <dt>Usado em</dt>
-                          <dd>{c.so_guardar ? "Só guardado (fora das rotinas)" : c.matriz ? "RH · eSocial e Receita Federal" : "Guardado (ainda não usado pelo site)"}</dd>
+                          <dd>{c.so_guardar ? "Notas (NF-e, NFS-e, CT-e) · fora do eSocial e da Receita" : c.matriz ? "RH · eSocial e Receita Federal" : "Guardado (ainda não usado pelo site)"}</dd>
                         </dl>
                       </div>
                     );
