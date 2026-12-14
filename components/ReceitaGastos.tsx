@@ -91,18 +91,34 @@ export default function ReceitaGastos({ userEmail }: { userEmail: string }) {
     ler();
     const salvo = typeof window !== "undefined" ? window.localStorage.getItem("brasico-gastos-periodo") : null;
     if (salvo === "ciclo" || salvo === "3m" || salvo === "tudo") setPeriodo(salvo);
-    // Ao vivo: cada chamada nova ao SERPRO relê os números (juntando as que chegam em sequência)
+    // Ao vivo: chamadas novas ao SERPRO releem os números no máximo a cada 30 s, só com a aba à vista
+    // (numa varredura chega uma chamada a cada poucos segundos; reler a cada uma pesou no banco em 13/12/2026).
+    let ultima = Date.now();
+    let pendente = false;
     const canal = supabase.channel("receita-gastos")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "receita_chamadas" }, () => {
+        if (document.visibilityState !== "visible") { pendente = true; return; }
         setNovo(true);
-        if (espera.current) clearTimeout(espera.current);
-        espera.current = setTimeout(() => { ler(); setTimeout(() => setNovo(false), 1200); }, 1500);
+        if (espera.current) return;
+        const falta = Math.max(1500, 30_000 - (Date.now() - ultima));
+        espera.current = setTimeout(() => {
+          espera.current = null;
+          ultima = Date.now();
+          ler();
+          setTimeout(() => setNovo(false), 1200);
+        }, falta);
       })
       .subscribe();
     const relogio = setInterval(() => setAgora(Date.now()), 1000);
-    const volta = () => { if (document.visibilityState === "visible") ler(); };
+    const volta = () => {
+      if (document.visibilityState !== "visible" || espera.current) return;
+      if (pendente || Date.now() - ultima > 30_000) { pendente = false; ultima = Date.now(); ler(); }
+    };
     document.addEventListener("visibilitychange", volta);
-    return () => { supabase.removeChannel(canal); clearInterval(relogio); document.removeEventListener("visibilitychange", volta); };
+    return () => {
+      supabase.removeChannel(canal); clearInterval(relogio); document.removeEventListener("visibilitychange", volta);
+      if (espera.current) { clearTimeout(espera.current); espera.current = null; }
+    };
   }, [supabase, ler]);
 
   function escolher(p: Periodo) {

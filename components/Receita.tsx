@@ -55,6 +55,8 @@ const diaSP = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZ
 const hojeSP = () => diaSP(new Date().toISOString());
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86400000);
 const dia = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—");
+// Página Fiscal: no máximo uma releitura completa por minuto vinda do "ao vivo"
+const INTERVALO_RECARGA = 60_000;
 const diaCurto = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
 const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const reais = (v: number | null | undefined) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
@@ -217,21 +219,48 @@ export default function Receita({ userId, userEmail }: { userId: string; userEma
     carregarAcervo();
   }, [acesso, carregar, carregarAcervo]);
 
-  // Ao vivo: cada chamada cobrada e cada pedido que termina
+  // Ao vivo: cada chamada cobrada entra na hora (só o gasto); um pedido que termina relê a página,
+  // no máximo uma vez por minuto e só com a aba à vista. Reler as 17 tabelas a cada pedido da varredura
+  // derrubou o banco em 13/12/2026 (a aba aberta relia ~13 vezes por minuto).
   const carregarRef = useRef(carregar);
   carregarRef.current = carregar;
+  const ultimaRecarga = useRef(0);
+  const agendada = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendente = useRef(false);
+  const pedirRecarga = useCallback(() => {
+    if (document.visibilityState !== "visible") { pendente.current = true; return; }
+    if (agendada.current) return;
+    const falta = Math.max(0, INTERVALO_RECARGA - (Date.now() - ultimaRecarga.current));
+    agendada.current = setTimeout(() => {
+      agendada.current = null;
+      pendente.current = false;
+      ultimaRecarga.current = Date.now();
+      carregarRef.current();
+    }, falta);
+  }, []);
   useEffect(() => {
     if (!acesso) return;
+    ultimaRecarga.current = Date.now();
     const canal = supabase
       .channel("fiscal-ao-vivo")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "receita_chamadas" }, (ev) => {
         const k = ev.new as Chamada & { ambiente: string };
         if (k.ambiente === "producao") setChamadas((v) => (v.some((x) => x.id === k.id) ? v : [{ ...k, custo: Number(k.custo) }, ...v]));
       })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "receita_execucoes" }, () => carregarRef.current())
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "receita_execucoes" }, (ev) => {
+        const st = (ev.new as { status?: string }).status;
+        if (st === "na_fila" || st === "rodando") return; // só quando o pedido termina
+        pedirRecarga();
+      })
       .subscribe((s) => setAoVivo(s === "SUBSCRIBED"));
-    return () => { supabase.removeChannel(canal); };
-  }, [supabase, acesso]);
+    const volta = () => { if (document.visibilityState === "visible" && pendente.current) pedirRecarga(); };
+    document.addEventListener("visibilitychange", volta);
+    return () => {
+      supabase.removeChannel(canal);
+      document.removeEventListener("visibilitychange", volta);
+      if (agendada.current) { clearTimeout(agendada.current); agendada.current = null; }
+    };
+  }, [supabase, acesso, pedirRecarga]);
 
   // O painel abre pelo endereço (?empresa=<cnpj>), para dar para voltar e compartilhar
   useEffect(() => {
