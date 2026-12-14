@@ -179,9 +179,9 @@ export default function ReceitaGastos({ userEmail }: { userEmail: string }) {
                 <span className="rg-d">só a rotina automática: {reais(c.mediaRotina)}/dia</span>
               </div>
               <div className="rg-card">
-                <span className="rg-eyebrow">Preço da consulta</span>
+                <span className="rg-eyebrow">Preço da próxima consulta</span>
                 <Valor v={c.precoAgora} />
-                <span className="rg-d">até 300 por mês em cada contrato · emissão R$ 0,32</span>
+                <span className="rg-d">{c.maiorNoCiclo} no ciclo na empresa que mais usou · R$ 0,24 até 300, R$ 0,21 de 301 a 1.000</span>
               </div>
             </section>
 
@@ -262,7 +262,7 @@ export default function ReceitaGastos({ userEmail }: { userEmail: string }) {
                     </li>
                   ))}
                 </ul>
-                <p className="rg-d rg-nota">Os valores são os do contrato (R$ 0,24 por consulta e R$ 0,32 por emissão até 300 por mês). A fatura do SERPRO de cada empresa chega depois do dia 20.</p>
+                <p className="rg-d rg-nota">Os valores são os do contrato, por faixa e por empresa no ciclo: consulta R$ 0,24 até 300 e R$ 0,21 de 301 a 1.000; emissão R$ 0,32 até 500. A fatura do SERPRO de cada empresa chega depois do dia 20.</p>
               </div>
             </section>
           </>
@@ -340,6 +340,7 @@ function contas(d: Dados, periodo: Periodo) {
     primeiro, cicloIni, cicloFim, totalPeriodo, pagasPeriodo, gratisPeriodo, gastoCiclo, anterior, previsao, faltam,
     hoje: soma(hojeL), hojeN: hojeL.reduce((a, b) => a + b.n, 0), mediaDia: totalPeriodo / diasPeriodo, mediaRotina,
     precoAgora: precoConsulta(Math.max(0, ...d.empresas.map((e) => Number(e.no_ciclo)))),
+    maiorNoCiclo: Math.max(0, ...d.empresas.map((e) => Number(e.no_ciclo))),
     tetoTotal: d.empresas.reduce((a, e) => a + Number(e.teto), 0),
     serie, porEmpresa, maiorEmpresa: Math.max(0, ...porEmpresa.map((e) => e.periodo)), servicos, origens,
   };
