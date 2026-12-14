@@ -33,3 +33,6 @@ task_plan.md
 findings.md
 progress.md
 .planning/
+
+# Turborepo (cache local do Vercel CI)
+.turbo
