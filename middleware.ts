@@ -163,5 +163,5 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // A rota do Claude (/api/...) tem autenticação própria por token.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|escala/logos/|marcas/|marca/).*)"],
+  matcher: ["/((?!api|_vercel|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|escala/logos/|marcas/|marca/).*)"],
 };

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Lora } from "next/font/google";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import "./documento.css";
 
@@ -22,7 +23,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* Vercel Speed Insights: mede a velocidade real das páginas para quem usa o site. */}
+        <SpeedInsights />
+      </body>
     </html>
   );
 }
