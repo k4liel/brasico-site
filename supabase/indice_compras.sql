@@ -464,7 +464,7 @@ begin
       and not exists (select 1 from public.indice_produto_nomes pn where pn.descricao_norm = c.descricao_norm)
     group by 1;
   alter table _ind_novos add column chave text;
-  update _ind_novos set chave = public.precos_nome_base(d) || '|' || coalesce(n4, '');
+  update _ind_novos set chave = public.precos_nome_base(d) || '|' || coalesce(n4, '') where true;  -- chamadas da API exigem where (safeupdate)
 
   insert into public.indice_produtos (chave, nome)
   select distinct on (n.chave) n.chave, n.d from _ind_novos n
