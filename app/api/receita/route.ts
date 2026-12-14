@@ -10,7 +10,8 @@ import { Cliente, ErroSerpro, type Ambiente, type Credenciais } from "@/lib/rece
 import { Receita, type Conclusao } from "@/lib/receita/servicos";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// 5 min: lotes da varredura (um ano de pagamentos, PDFs da DCTFWeb) passavam de 60 s e eram cortados (13/12/2026)
+export const maxDuration = 300;
 
 function db() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
