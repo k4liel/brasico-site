@@ -27,3 +27,18 @@ begin
 end $f$;
 revoke all on function public.notas_itens_atf_importar(text, text, text, jsonb, jsonb) from public, authenticated;
 grant execute on function public.notas_itens_atf_importar(text, text, text, jsonb, jsonb) to anon;
+
+-- Lista as notas de origem 'uvt' de uma empresa ainda sem itens (para a leitura dos itens pelo portal), só com chave temporária.
+-- O PostgREST devolve no máximo 1000 linhas por chamada: chame de novo até vir vazio.
+create or replace function public.notas_uvt_sem_itens(p_chave text, p_empresa text, p_limite int default 2000)
+returns setof text language plpgsql security definer set search_path = public, extensions as $f$
+begin
+  if not exists (select 1 from public.notas_uvt_chaves where chave_hash = encode(digest(p_chave, 'sha256'), 'hex') and expira_em > now()) then
+    raise exception 'chave inválida ou vencida' using errcode = '42501';
+  end if;
+  return query select n.chave from public.notas n
+    where n.empresa_cnpj = p_empresa and n.origem = 'uvt' and not exists (select 1 from public.notas_itens i where i.chave = n.chave)
+    order by n.emissao desc limit least(greatest(p_limite, 1), 5000);
+end $f$;
+revoke all on function public.notas_uvt_sem_itens(text, text, int) from public, authenticated;
+grant execute on function public.notas_uvt_sem_itens(text, text, int) to anon;
