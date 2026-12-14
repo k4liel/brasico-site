@@ -6,7 +6,7 @@
 // fornecedor. Tudo vem da base única de compras (indice_compras) pelas funções indice_* (supabase/indice_leitura.sql).
 // A seção fica no endereço (#produtos, #produto-362, #fornecedor-35659234, #casas…); os filtros ficam no aparelho.
 import "@/app/precos/indice.css";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Barras, Carregando, Erro, Faisca, ListaBarra, type Filtros, num, pct, reais, mesCurto, dia, fornecedorNome, legivel } from "./ui";
 import { Produtos, FichaProduto, Juntar } from "./Produtos";
@@ -87,8 +87,18 @@ export default function IndiceCompras() {
   const ir: Ir = useCallback((s: string) => {
     window.location.hash = s;
     setSecao(s);
-    document.querySelector(".ix-conteudo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
+
+  // ao trocar de seção ou abrir uma ficha, volta ao começo do conteúdo (depois que a tela nova aparece)
+  const primeira = useRef(true);
+  useEffect(() => {
+    if (primeira.current) { primeira.current = false; return; }
+    const id = requestAnimationFrame(() => {
+      const el = document.querySelector(".ix-conteudo");
+      if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [secao]);
 
   // atalho "/" para a busca
   useEffect(() => {

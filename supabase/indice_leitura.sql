@@ -61,7 +61,7 @@ begin
   pf as (select produto_id, unidade_base, fornecedor_raiz, percentile_cont(0.5) within group (order by preco_base) pr, sum(qtd_base) q, sum(gasto) g
          from public.indice_base(180, p_casa, p_categoria, p_insumos)
          where produto_id is not null and conv <> 'sem' and not fora_da_curva group by 1, 2, 3),
-  eco as (select greatest(pf.g - pf.q * m.mp, 0) e from pf
+  eco as (select greatest(pf.q * pf.pr - pf.q * m.mp, 0) e from pf
           join (select produto_id, unidade_base, min(pr) mp, count(*) n from pf group by 1, 2) m using (produto_id, unidade_base) where m.n >= 2),
   meses as (select date_trunc('month', data)::date m, sum(gasto) g from p
             where data >= date_trunc('month', current_date) - interval '23 months' group by 1)
@@ -154,7 +154,7 @@ begin
          from public.indice_base(180, p_casa, null, false) c join top on top.produto_id = c.produto_id and c.unidade_base = top.ub
          where c.conv <> 'sem' and not c.fora_da_curva group by 1, 2),
   barato as (select produto_id, (array_agg(fornecedor_raiz order by pr))[1] raiz, min(pr) pr, count(*) n,
-               sum(g) - sum(q) * min(pr) eco from pf group by 1),
+               sum(q * pr) - sum(q) * min(pr) eco from pf group by 1),
   faisca as (select c.produto_id, jsonb_agg(round(x.pr::numeric, 2) order by x.m) pts
              from top c cross join lateral (
                select date_trunc('month', k.data) m, percentile_cont(0.5) within group (order by k.preco_base) pr
@@ -215,7 +215,7 @@ begin
                       sum(qtd_base) q, sum(gasto) g from bp where data >= date_trunc('month', current_date) - interval '35 months' group by 1) x),
     'fornecedores', (select coalesce(jsonb_agg(jsonb_build_object('raiz', raiz, 'nome', public.indice_nome_fornecedor(raiz), 'compras', n,
                         'preco', round(pr::numeric, 2), 'ultimo', round(ultimo::numeric, 2), 'ultima', ultima, 'gasto', round(g), 'qtd', round(q::numeric, 1),
-                        'economia', round(greatest(g - q * (select min(pr) from forn), 0))) order by g desc), '[]') from forn),
+                        'economia', round(greatest(q * pr - q * (select min(pr) from forn), 0))) order by g desc), '[]') from forn),
     'casas', (select coalesce(jsonb_agg(jsonb_build_object('casa', casa, 'compras', n, 'preco', round(pr::numeric, 2), 'qtd', round(q::numeric, 1),
                  'gasto', round(g), 'ultima', ultima) order by g desc), '[]')
               from (select casa, count(*) n, percentile_cont(0.5) within group (order by preco_base) pr, sum(qtd_base) q, sum(gasto) g, max(data) ultima
@@ -387,7 +387,7 @@ begin
                   count(*) n, max(data) ultima
                 from public.indice_base(180, p_casa, p_categoria, p_insumos)
                 where produto_id is not null and conv <> 'sem' and not fora_da_curva group by 1, 2, 3),
-    m as (select produto_id, unidade_base, min(pr) mn, count(*) nf, sum(g) g, sum(g) - sum(q) * min(pr) eco from pf group by 1, 2 having count(*) >= 2)
+    m as (select produto_id, unidade_base, min(pr) mn, count(*) nf, sum(g) g, sum(q * pr) - sum(q) * min(pr) eco from pf group by 1, 2 having count(*) >= 2)
     select jsonb_build_object('tipo', 'fornecedor',
       'economia', (select round(sum(eco)) from m),
       'itens', coalesce((select jsonb_agg(jsonb_build_object('id', m.produto_id, 'nome', ip.nome, 'unidade', m.unidade_base, 'gasto', round(m.g), 'economia', round(m.eco),
@@ -505,3 +505,6 @@ grant execute on function public.indice_topo(int, text, text, boolean), public.i
   public.indice_fornecedores(text, int, text, text, boolean, int), public.indice_fornecedor(text, text),
   public.indice_altas_baixas(int, text, text, boolean, numeric), public.indice_cruzamento(text, text, text, boolean),
   public.indice_juntar_sugestoes(text, int), public.indice_produtos_diferentes(bigint, bigint), public.indice_posso_editar() to authenticated;
+
+-- 14/12/2026: economia = quantidade × (mediana do fornecedor − mediana do mais barato); antes usava o gasto real,
+-- e as compras do próprio fornecedor mais barato acima da mediana dele contavam como economia.

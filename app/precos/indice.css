@@ -35,8 +35,8 @@
 .ix-kpi:first-child { border-left: 0; }
 button.ix-kpi { cursor: pointer; transition: background .15s; }
 button.ix-kpi:hover { background: var(--hover-bg); }
-.ix-kpi b { font-family: var(--font-serif), Georgia, serif; font-size: 24px; font-weight: 600; color: var(--strong); letter-spacing: -.01em; line-height: 1.15; }
-.ix-kpi.grande b { font-size: 32px; }
+.ix-kpi b { white-space: nowrap; font-family: var(--font-serif), Georgia, serif; font-size: 24px; font-weight: 600; color: var(--strong); letter-spacing: -.01em; line-height: 1.15; }
+.ix-kpi.grande b { font-size: clamp(24px, 2.2vw, 32px); }
 .ix-kpi .ix-faisca { margin-top: 6px; width: 100%; max-width: 280px; }
 
 /* corpo: menu lateral + conteúdo */
