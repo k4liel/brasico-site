@@ -1,12 +1,13 @@
 "use client";
 
 // Página do Índice de preços (Operação). Sócios usam o menu do Brasico; a Fernanda (papel compras) usa o topo simples,
-// com Compras e Notas fiscais. Quem vê: precos_pode (supabase/precos_painel.sql).
+// com Compras e Notas fiscais. Quem vê: precos_pode. Desde 14/12/2026 a página é components/indice/IndiceCompras.tsx,
+// sobre a base única de compras (supabase/indice_compras.sql e indice_leitura.sql).
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { TopoSimples } from "./Compras";
-import IndicePrecos from "./IndicePrecos";
+import IndiceCompras from "./indice/IndiceCompras";
 
 export default function PaginaPrecos({ userId, userEmail }: { userId: string; userEmail: string }) {
   const [papel, setPapel] = useState<string | null | undefined>(undefined);
@@ -23,8 +24,8 @@ export default function PaginaPrecos({ userId, userEmail }: { userId: string; us
       {papel === undefined ? null : equipe
         ? <TopoSimples email={userEmail} nome={nome} area="Índice de preços" outra={[{ href: "/compras", nome: "Compras" }, { href: "/notas", nome: "Notas fiscais" }]} />
         : <Topo email={userEmail} ativo="precos" />}
-      <main className="miolo tv es nf nf-larga">
-        <IndicePrecos />
+      <main className="miolo ix-miolo">
+        <IndiceCompras />
       </main>
     </div>
   );
