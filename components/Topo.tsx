@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 
-const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao"];
+const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao", "precificacao", "avaliacoes"];
 // Fiscal e Contábil: a página Fiscal (/receita), as Notas fiscais (15/11/2026, pedido do dono; as notas saíram de Operação)
 // e as Skills contábeis (25/11/2026); Certificados digitais entrou aqui em 27/11/2026 (pedido do dono)
 const FISCAL = ["receita", "gastos", "notas", "skills", "certificados"];
 const RH = ["esocial", "escala"];
-// Precificação (12/12/2026, pedido do dono): hoje só os vinhos do RN; só os admins (sem linha em usuario_areas)
-const PRECIFICACAO = ["precificacao"];
 // Hotéis e restaurantes (22/11/2026, pedido do dono): uma página por hotel (/hoteis/<id>, tabela hoteis).
 // Os cardápios saíram daqui em 25/11/2026: página Menus (/cardapios, lib/restaurantes.ts), com todas as casas.
 const HOTEIS = [
@@ -63,7 +61,6 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
   const [opAberta, setOpAberta] = useState(OPERACAO.includes(ativo ?? ""));
   const [fiscalAberta, setFiscalAberta] = useState(FISCAL.includes(ativo ?? ""));
   const [rhAberta, setRhAberta] = useState(RH.includes(ativo ?? ""));
-  const [precAberta, setPrecAberta] = useState(PRECIFICACAO.includes(ativo ?? ""));
   const [hotAberta, setHotAberta] = useState(/^(op)?hotel:/.test(ativo ?? ""));
   // cada hotel abre e fecha (Gestão e Operação dentro); começa aberto o da página atual
   const hotelAtual = (ativo ?? "").replace(/^(op)?hotel:/, "").split("/")[0];
@@ -171,8 +168,6 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
               })}
             </div></div>
           </>)}
-          {/* Avaliações de todas as casas (Google, Tripadvisor, Booking, Expedia; 24/11/2026) */}
-          {ve("hoteis") && <Item href="/avaliacoes" on={ativo === "avaliacoes"} vis={aberto} icone={I.avaliacoes}>Avaliações</Item>}
           {/* Operação: compras, índice de preços, fichas, menus e câmara fria. Menus (todas as casas: editar na tela, PDFs para
               imprimir e o link público) entrou aqui em 27/11/2026, pedido do dono; quem só tem a área de hotéis também vê */}
           {(ve("operacao") || ve("hoteis") || ve("camara_fria")) && (<>
@@ -183,14 +178,10 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
               {ve("operacao") && <Item href="/fichas" on={ativo === "fichas"} vis={aberto && opAberta} icone={I.fichas}>Fichas técnicas</Item>}
               <Item href="/cardapios" on={ativo === "cardapios"} vis={aberto && opAberta} icone={I.cardapios}>Menus</Item>
               {(ve("operacao") || ve("camara_fria")) && <Item href="/estoque" on={ativo === "estoque"} vis={aberto && opAberta} icone={I.estoque}>Câmara fria</Item>}
-            </div></div>
-          </>)}
-
-          {/* Precificação: como chegamos aos preços de venda (12/12/2026); só os admins, como as Skills contábeis */}
-          {areas === null && (<>
-            <Pasta id="menu-precificacao" on={PRECIFICACAO.includes(ativo ?? "")} aberta={precAberta} alternar={() => setPrecAberta((o) => !o)} vis={aberto} icone={I.precificacao}>Precificação</Pasta>
-            <div id="menu-precificacao" className={precAberta ? "menu-sub aberto" : "menu-sub"}><div>
-              <Item href="/precificacao/vinhos" on={ativo === "precificacao"} vis={aberto && precAberta} icone={I.vinho}>Vinhos e doses</Item>
+              {/* Avaliações de todas as casas (Google, Tripadvisor, Booking, Expedia; 24/11/2026); dentro de Operação desde 14/12/2026, pedido do dono */}
+              {ve("hoteis") && <Item href="/avaliacoes" on={ativo === "avaliacoes"} vis={aberto && opAberta} icone={I.avaliacoes}>Avaliações</Item>}
+              {/* Precificação (vinhos e doses): dentro de Operação desde 14/12/2026, pedido do dono; só os admins (sem linha em usuario_areas) */}
+              {areas === null && <Item href="/precificacao/vinhos" on={ativo === "precificacao"} vis={aberto && opAberta} icone={I.precificacao}>Precificação</Item>}
             </div></div>
           </>)}
 
