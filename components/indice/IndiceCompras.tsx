@@ -225,15 +225,16 @@ export default function IndiceCompras() {
           {topo && <p className="ix-menu-pe">Atualizado {new Date(topo.atualizado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>}
         </nav>
 
+        {/* key: cada seção e cada ficha começa do zero (sem key, o cruzamento novo era desenhado com os dados do anterior e a página caía) */}
         <main className="ix-conteudo">
           {!pronto ? <Carregando /> :
             base === "geral" ? <VisaoGeral args={args} ir={ir} periodo={periodo} /> :
             base === "produtos" ? <Produtos args={args} ir={ir} busca={busca} setBusca={setBusca} /> :
-            base === "produto" ? <FichaProduto id={Number(secao.split("-")[1])} ir={ir} podeEditar={podeEditar} /> :
+            base === "produto" ? <FichaProduto key={secao} id={Number(secao.split("-")[1])} ir={ir} podeEditar={podeEditar} /> :
             base === "fornecedores" ? <Fornecedores args={args} ir={ir} /> :
-            base === "fornecedor" ? <FichaFornecedor raiz={secao.split("-")[1]} casa={f.casa} ir={ir} /> :
+            base === "fornecedor" ? <FichaFornecedor key={secao} raiz={secao.split("-")[1]} casa={f.casa} ir={ir} /> :
             base === "altas" ? <AltasBaixas f={f} ir={ir} /> :
-            ["casas", "trocar", "epoca", "producao"].includes(base) ? <Cruzamento tipo={base as "casas" | "trocar" | "epoca" | "producao"} f={f} ir={ir} /> :
+            ["casas", "trocar", "epoca", "producao"].includes(base) ? <Cruzamento key={base} tipo={base as "casas" | "trocar" | "epoca" | "producao"} f={f} ir={ir} /> :
             base === "juntar" ? <Juntar ir={ir} podeEditar={podeEditar} /> :
             <VisaoGeral args={args} ir={ir} periodo={periodo} />}
         </main>

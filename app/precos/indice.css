@@ -158,6 +158,7 @@ button.ix-kpi:hover { background: var(--hover-bg); }
 .ix-cats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
 .ix-cat { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; min-width: 150px; background: var(--bg); }
 .ix-cat > span:first-child { font-size: 13px; font-weight: 600; }
+.ix-cat .ix-tag { align-self: flex-start; }
 
 /* juntar */
 .ix-pares { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
@@ -224,4 +225,14 @@ button.ix-kpi:hover { background: var(--hover-bg); }
   .ix-tabela td[data-rotulo=""]::before { display: none; }
   .ix-tabela .ix-faisca { width: 100%; }
   .ix-casas { max-width: none; }
+  .ix-tabela td::before { white-space: normal; }
+  .ix-tabela td:has(.ix-casas) { grid-column: 1 / -1; }
+  .ix-tabela tr.ix-clicavel:hover td { background: transparent; }
+  .ix-tabela tr.ix-clicavel:active { background: var(--hover-bg); }
+  .ix-abre { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ix-abre > div { min-width: 0; }
+  .ix-abre > button { grid-column: 1 / -1; justify-self: start; }
+  .ix-cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ix-cat { min-width: 0; }
+  .ix-ficha-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

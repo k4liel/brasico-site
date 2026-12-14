@@ -86,7 +86,13 @@ export function Barras({ dados, altura = 220, rotulo, destaqueUltima = true, aoC
             <g key={i} className={aoClicar ? "ix-clicavel" : undefined} onClick={aoClicar ? () => aoClicar(i) : undefined}>
               <title>{d.dica ?? `${d.x}: ${rotulo ? rotulo(d.y) : d.y}`}</title>
               <rect x={x} y={altura - 22 - bh} width={bw * 0.68} height={bh} rx={Math.min(5, bw * 0.2)} className={ult ? "ix-barra ult" : "ix-barra"} />
-              {bw >= 34 && rotulo && <text x={x + bw * 0.34} y={altura - 28 - bh} textAnchor="middle" className="ix-rot">{rotulo(d.y)}</text>}
+              {rotulo && (() => {
+                // o valor só aparece se couber em cima da barra (no celular as barras são estreitas) e nunca sai do gráfico
+                const t = rotulo(d.y), tw = t.length * 6.1;
+                if (tw > bw + 4) return null;
+                const cx = Math.min(Math.max(x + bw * 0.34, tw / 2 + 2), w - tw / 2 - 2);
+                return <text x={cx} y={altura - 28 - bh} textAnchor="middle" className="ix-rot">{t}</text>;
+              })()}
               {i % passo === 0 && <text x={x + bw * 0.34} y={altura - 6} textAnchor="middle" className="ix-eixo">{d.x}</text>}
             </g>
           );
