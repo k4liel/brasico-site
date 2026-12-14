@@ -73,7 +73,8 @@ export function Barras({ dados, altura = 220, rotulo, destaqueUltima = true, aoC
   const [ref, w] = useLargura<HTMLDivElement>();
   const mx = Math.max(1, ...dados.map((d) => d.y));
   const bw = (w - 8) / Math.max(1, dados.length);
-  const passo = bw < 26 ? Math.ceil(26 / bw) : 1;
+  const lw = Math.max(1, ...dados.map((d) => d.x.length)) * 6.6 + 8; // largura do rótulo do eixo
+  const passo = bw < lw ? Math.ceil(lw / bw) : 1;
   return (
     <div ref={ref} className="ix-grafico">
       <svg width={w} height={altura} viewBox={`0 0 ${w} ${altura}`}>
@@ -109,7 +110,8 @@ export function LinhaPreco({ meses, unidade, altura = 260 }:
   const y = (v: number) => altura - B - ((altura - B - T) * (v - mn)) / (mx - mn || 1);
   const xs = meses.map((_, i) => L + i * bw + bw / 2);
   const linhas = 4;
-  const passo = bw < 34 ? Math.ceil(34 / bw) : 1;
+  const lw = Math.max(1, ...meses.map((m) => mesCurto(m.mes).length)) * 6.6 + 8;
+  const passo = bw < lw ? Math.ceil(lw / bw) : 1;
   const pts = meses.map((m, i) => (m.preco == null ? null : `${xs[i].toFixed(1)},${y(m.preco).toFixed(1)}`)).filter(Boolean).join(" ");
   const faixa = meses.map((m, i) => (m.maior == null ? null : `${xs[i]},${y(m.maior)}`)).filter(Boolean).join(" ") + " " +
     [...meses].map((m, i) => ({ m, i })).reverse().map(({ m, i }) => (m.menor == null ? null : `${xs[i]},${y(m.menor)}`)).filter(Boolean).join(" ");

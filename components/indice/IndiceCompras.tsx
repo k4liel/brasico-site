@@ -89,6 +89,33 @@ export default function IndiceCompras() {
     setSecao(s);
   }, []);
 
+  // no celular as tabelas viram cartões: cada célula ganha o nome da coluna (data-rotulo) tirado do cabeçalho
+  useEffect(() => {
+    const raiz = document.querySelector(".ix");
+    if (!raiz) return;
+    const rotular = () => {
+      raiz.querySelectorAll<HTMLTableElement>("table.ix-tabela").forEach((t) => {
+        const nomes: string[] = [];
+        t.querySelectorAll("thead th").forEach((th) => {
+          const n = (th as HTMLTableCellElement).colSpan || 1;
+          for (let k = 0; k < n; k++) nomes.push((th.textContent ?? "").trim());
+        });
+        t.querySelectorAll("tbody tr").forEach((tr) => {
+          let c = 0;
+          tr.querySelectorAll(":scope > td").forEach((td) => {
+            const cel = td as HTMLTableCellElement;
+            if (cel.colSpan <= 1 && cel.dataset.rotulo !== nomes[c]) cel.dataset.rotulo = nomes[c] ?? "";
+            c += cel.colSpan || 1;
+          });
+        });
+      });
+    };
+    rotular();
+    const obs = new MutationObserver(rotular);
+    obs.observe(raiz, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+
   // ao trocar de seção ou abrir uma ficha, volta ao começo do conteúdo (depois que a tela nova aparece)
   const primeira = useRef(true);
   useEffect(() => {
