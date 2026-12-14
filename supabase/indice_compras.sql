@@ -350,7 +350,7 @@ declare
   tam numeric;      -- tamanho já em kg ou L
   ub text;          -- 'kg' ou 'L'
   t numeric;
-  medida constant text := '(KG|KGS|KILO|KILOS|K|G|GR|GRS|GRAMAS|L|LT|LTS|LITRO|LITROS|ML)';
+  medida constant text := '(KG|KGS|KILO|KILOS|G|GR|GRS|GRAMAS|L|LT|LTS|LITRO|LITROS|ML)';  -- "K" sozinho só com decimal (1.033K), abaixo
   multi constant text[] := array['CX','FD','FAR','FARDO','CT','CJ','JG','DP','KIT'];
 begin
   letras := regexp_replace(u, '[0-9]', '', 'g');
@@ -368,7 +368,7 @@ begin
   m := regexp_match(d, '(\d+)\s*X\s*(\d+(?:\.\d+)?)\s*' || medida || '\M');
   if m is not null then
     n := m[1]::numeric; t := m[2]::numeric;
-    if m[3] in ('KG','KGS','KILO','KILOS','K') then ub := 'kg'; tam := t;
+    if m[3] in ('KG','KGS','KILO','KILOS') then ub := 'kg'; tam := t;
     elsif m[3] in ('G','GR','GRS','GRAMAS') then ub := 'kg'; tam := t / 1000;
     elsif m[3] = 'ML' then ub := 'L'; tam := t / 1000;
     else ub := 'L'; tam := t; end if;
@@ -378,13 +378,18 @@ begin
   -- tamanho solto: vale o maior que aparece (BURRATINHA 50GR BD 1,5KG = 1,5 kg)
   for m in select regexp_matches(d, '\m(\d+(?:\.\d+)?)\s*' || medida || '\M', 'g') loop
     t := m[1]::numeric;
-    if m[2] in ('KG','KGS','KILO','KILOS','K') then null;
+    if m[2] in ('KG','KGS','KILO','KILOS') then null;
     elsif m[2] in ('G','GR','GRS','GRAMAS') then t := t / 1000;
     elsif m[2] = 'ML' then t := t / 1000;
     end if;
     if t > 0 and (tam is null or t > tam) then
       tam := t; ub := case when m[2] in ('ML','L','LT','LTS','LITRO','LITROS') then 'L' else 'kg' end;
     end if;
+  end loop;
+  -- "1.033K" = 1,033 kg; "1500K" sem decimal é código de modelo, não peso
+  for m in select regexp_matches(d, '\m(\d+\.\d+)\s*K\M', 'g') loop
+    t := m[1]::numeric;
+    if t > 0 and (tam is null or t > tam) then tam := t; ub := 'kg'; end if;
   end loop;
 
   if letras = any(multi) then
