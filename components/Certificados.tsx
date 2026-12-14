@@ -9,7 +9,7 @@ import Topo from "./Topo";
 // à parte e nunca substitui o da matriz.
 type Certificado = {
   cnpj: string; raiz: string; matriz: boolean; nome: string; titular: string | null; emissor: string | null;
-  validade: string; atualizado_em: string; atualizado_por: string | null;
+  validade: string; atualizado_em: string; atualizado_por: string | null; so_guardar: boolean;
 };
 type Empresa = { id: string; nome: string };
 type Grupo = { raiz: string; nome: string; certs: Certificado[] };
@@ -38,7 +38,7 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
 
   const carregar = useCallback(async () => {
     const [c, e] = await Promise.all([
-      supabase.from("certificados").select("cnpj,raiz,matriz,nome,titular,emissor,validade,atualizado_em,atualizado_por").order("cnpj"),
+      supabase.from("certificados").select("cnpj,raiz,matriz,nome,titular,emissor,validade,atualizado_em,atualizado_por,so_guardar").order("cnpj"),
       supabase.from("esocial_empresas").select("id,nome").order("ordem").order("nome"),
     ]);
     const lista = (c.data ?? []) as Certificado[];
@@ -77,8 +77,10 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
     return [...g.values()];
   }, [certs, empresas]);
 
-  function pronto(r: { nome: string; cnpj?: string; matriz?: boolean }) {
-    setAviso(r.matriz === false
+  function pronto(r: { nome: string; cnpj?: string; matriz?: boolean; so_guardar?: boolean }) {
+    setAviso(r.so_guardar
+      ? `Certificado de ${r.nome} guardado. Fica só no cofre, fora do eSocial, da Receita e das rotinas.`
+      : r.matriz === false
       ? `Certificado da filial ${cnpjMask(r.cnpj ?? "")} (${r.nome}) guardado. O da matriz continua o mesmo.`
       : `Certificado da matriz de ${r.nome} guardado.`);
     carregar();
@@ -123,7 +125,7 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
         ) : (
           <div className="cert-lista">
             {grupos.map((g) => {
-              const temMatriz = g.certs.some((c) => c.matriz);
+              const temMatriz = g.certs.some((c) => c.matriz) || g.certs.some((c) => c.so_guardar);
               return (
                 <section key={g.raiz} className="es-bloco cert-cartao">
                   <div className="es-linha">
@@ -154,7 +156,7 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
                           <dt>Enviado</dt>
                           <dd>{dataHora(c.atualizado_em)}{c.atualizado_por && nomes[c.atualizado_por] ? ` · ${nomes[c.atualizado_por]}` : ""}</dd>
                           <dt>Usado em</dt>
-                          <dd>{c.matriz ? "RH · eSocial e Receita Federal" : "Guardado (ainda não usado pelo site)"}</dd>
+                          <dd>{c.so_guardar ? "Só guardado (fora das rotinas)" : c.matriz ? "RH · eSocial e Receita Federal" : "Guardado (ainda não usado pelo site)"}</dd>
                         </dl>
                       </div>
                     );
@@ -174,7 +176,7 @@ export default function Certificados({ userId, userEmail }: { userId: string; us
   );
 }
 
-function EnviarCertificado({ onPronto }: { onPronto: (r: { nome: string; cnpj?: string; matriz?: boolean }) => void }) {
+function EnviarCertificado({ onPronto }: { onPronto: (r: { nome: string; cnpj?: string; matriz?: boolean; so_guardar?: boolean }) => void }) {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [senha, setSenha] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -195,7 +197,7 @@ function EnviarCertificado({ onPronto }: { onPronto: (r: { nome: string; cnpj?: 
     if (r.erro) return setErro(r.erro);
     setArquivo(null);
     form.reset();
-    onPronto({ nome: r.nome ?? "a empresa", cnpj: r.cnpj, matriz: r.matriz });
+    onPronto({ nome: r.nome ?? "a empresa", cnpj: r.cnpj, matriz: r.matriz, so_guardar: r.so_guardar });
   }
 
   return (
