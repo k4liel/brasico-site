@@ -17,6 +17,7 @@ Central de projetos em https://brasico.vercel.app. Cada projeto é um documento 
 2. Faça mudanças pequenas. Antes de enviar, rode `npx tsc --noEmit` e `npm run build`.
 3. Envie para a `main`. A Vercel publica em ~1 min (projeto `brasico`, time `brasico1`). Acompanhe o deploy até ficar READY e teste o site.
 4. Se o `git push` for recusado, rode `git pull` de novo, resolva os conflitos com cuidado e só então envie.
+5. **Vercel CI** (desde 13/12/2026; beta, cobrado por minuto de máquina, ~US$ 0,05 por envio): a cada `git push` a Vercel roda `typecheck`, `test` e `build` (tarefas com `"tags": ["ci"]` no turbo.json; Turborepo só para isso — o deploy continua com `next build`). O build do CI usa chaves fictícias (`vercel.json` → `ci.tasks`; o `ci` exige `bootstrapping.installEnv`, mesmo vazio, senão o deploy recusa o vercel.json). Ver a rodada: `npx vercel@latest ci inspect --wait --scope brasico1` (ou aba CI do time na Vercel); falha: `vercel ci logs --failed`. O GitHub Actions (`.github/workflows/ci.yml`) continua junto. Tarefa nova para o CI: script no package.json + tarefa com a tag `ci` no turbo.json (nunca `dev`/`start`, que não terminam).
 
 ## Este repositório é público
 - Nunca coloque aqui: chave `service_role`, senhas, tokens, links do conector, e-mails, dados de clientes, propostas, PDFs, seeds com dados reais. O `.gitignore` bloqueia `privado/`, `*.pdf`, `supabase/seed_*.sql` e `.env*`, mas confira antes de cada commit.
