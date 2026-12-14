@@ -484,14 +484,23 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
         ...itens.filter((i) => i.codigo).map((i) => ({ ...i, obs: "" })),
       ],
     });
-    const { error } = await supabase.rpc("escala_gravar", { p_itens: itens });
+    const { data: gravados, error } = await supabase.rpc("escala_gravar", { p_itens: itens });
     lerComp();
-    if (error) {
-      avisar({ nivel: "erro", texto: `Não salvou: ${error.message}` });
-      // Relê só os dias que tentou gravar (o resto da tela não mudou)
+    // Relê só os dias que tentou gravar (o resto da tela não mudou)
+    const reler = () => {
       const dias = itens.map((i) => i.dia).sort();
       if (dias.length) ler(dias[0], dias[dias.length - 1] < somarDias(dias[0], 75) ? dias[dias.length - 1] : somarDias(dias[0], 75));
+    };
+    if (error) {
+      avisar({ nivel: "erro", texto: `Não salvou: ${error.message}` });
+      reler();
       return false;
+    }
+    // Trava do empréstimo (14/12/2026): o banco mantém o horário ou a folga que a outra casa montou
+    const mantidos = typeof gravados === "number" ? itens.length - gravados : 0;
+    if (mantidos > 0) {
+      avisar({ nivel: "aviso", texto: `${mantidos === 1 ? "1 dia ficou" : `${mantidos} dias ficaram`} como a outra casa montou: quem está emprestado tem o horário e a folga feitos lá. Para trazer a pessoa de volta, marque o dia aqui com horário ou folga.` });
+      reler();
     }
     return true;
   }
