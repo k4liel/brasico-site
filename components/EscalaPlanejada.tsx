@@ -338,7 +338,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }, [dados?.planejada, alts, numAlt, usaAlt]);
   const feriados = useMemo(() => new Set(dados?.feriados ?? []), [dados?.feriados]);
   // Ocupação do hotel no cabeçalho dos dias (aba Filha da Lua ou Sempre Vivo; components/EscalaOcupacao.ts)
-  const ocupacao = useOcupacao(supabase, grupo, periodo);
+  // Quem lidera uma casa só não tem abas (grupo fica vazio): vale a casa dele
+  const ocupacao = useOcupacao(supabase, grupo || (locais.length === 1 ? locais[0].local : ""), periodo);
   const pessoaDe = useMemo(() => new Map((dados?.pessoas ?? []).map((p) => [chaveDe(p.cliente_id, p.id), p])), [dados?.pessoas]);
 
   const proprias: PessoaEscala[] = vistas.map((p) => {
