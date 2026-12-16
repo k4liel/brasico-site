@@ -2,10 +2,11 @@
 
 import { useMemo } from "react";
 import {
-  type Dia, type Ponto, MESES, SEMANA, agruparGarcons, agruparProdutos, comMovimento, dataBr, diaSemana, diasNoMes, horaBr,
+  type Dia, type Ponto, MESES, SEMANA, agruparGarcons, agruparProdutos, comMovimento, dataBr, diaSemana, horaBr,
   inteiro, maiuscula, nomeMes, pct, plural, reais, somar, titulo,
 } from "@/lib/totvs-painel";
 import Calendario from "./Calendario";
+import FaturamentoPorDia from "./FaturamentoPorDia";
 import { Barras, Faixa, ListaBarra, Var, milCurto, reaisInt } from "./ui";
 
 // Tela do restaurante na página de faturamento (mistura das prévias A e B, 13/12/2026):
@@ -66,18 +67,6 @@ export default function Restaurante({ mes, hoje, dias, serie, escolhido, onEscol
   const nDias = ativos.length;
   const maxDia = Math.max(...ativos.map((x) => Number(x.total)), 1);
   const melhor = ativos.reduce<Dia | undefined>((m, x) => (!m || Number(x.total) > Number(m.total) ? x : m), undefined);
-  // A média do gráfico usa só os dias fechados: o de hoje ainda está em andamento
-  const fechados = ativos.filter((x) => x.dia !== hoje);
-  const mediaDia = fechados.length ? fechados.reduce((a, x) => a + Number(x.total), 0) / fechados.length : 0;
-  const barrasMes = Array.from({ length: diasNoMes(mes) }, (_, k) => {
-    const dia = `${mes}-${String(k + 1).padStart(2, "0")}`;
-    const a = doMes.find((x) => x.dia === dia);
-    const valor = a && comMovimento(a) ? Number(a.total) : 0;
-    return {
-      chave: `d${dia}`, rotulo: String(k + 1), valor, forte: [5, 6, 0].includes(diaSemana(dia)),
-      titulo: `${nomeDia(dia)}: ${valor ? reais(valor) : dia > hoje ? "ainda não chegou" : "sem vendas"}${dia === hoje ? " (em andamento)" : ""}`,
-    };
-  });
   const prodMes = sm.comida + sm.bebida + sm.outros;
 
   // Dia da semana: média dos últimos 56 dias com venda (série de 24 meses), até o fim do mês escolhido
@@ -140,17 +129,9 @@ export default function Restaurante({ mes, hoje, dias, serie, escolhido, onEscol
         </div>
 
         <div className="fa-hero-dir">
-          <div className="fa-topo">
-            <h3>Faturamento por dia · {nomeMes(mes)}</h3>
-            {nDias > 0 && <span className="fa-nota">total <b>{reaisInt(resumo.total)}</b>{melhor && <> · melhor dia <b>{dataBr(melhor.dia)}</b>, {reaisInt(Number(melhor.total))}</>}</span>}
-          </div>
-          {nDias > 0 ? (
-            <Barras altura={250} largura={900} rotuloMin={0.01} destaque={escolhido ? `d${escolhido}` : null}
-              formato={(v) => (v >= 10000 ? `${Math.round(v / 1000)}k` : milCurto(v))}
-              linha={mediaDia ? { valor: mediaDia, rotulo: `média ${reaisInt(mediaDia)}` } : null}
-              onClique={(k) => { const x = k.slice(1); if (doMes.some((y) => y.dia === x)) onEscolher(x); }}
-              dados={barrasMes} />
-          ) : <p className="fa-vazio">Sem vendas neste mês.</p>}
+          <FaturamentoPorDia mes={mes} hoje={hoje} total={resumo.total} escolhido={escolhido}
+            valores={ativos.map((x) => ({ dia: x.dia, valor: Number(x.total) }))}
+            onEscolher={(x) => { if (doMes.some((y) => y.dia === x)) onEscolher(x); }} />
           {s && prodDia > 0 && (
             <div className="fa-mix">
               <span className="fa-mix-barra" aria-hidden="true">

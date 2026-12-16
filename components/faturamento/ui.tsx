@@ -75,6 +75,8 @@ export function Barras({ dados, altura = 180, largura = 1000, destaque, formato 
   const topo = Math.ceil(max / passo) * passo;
   const y = (v: number) => pt + (1 - v / topo) * (H - pt - pb);
   const bw = (W - pl) / Math.max(1, dados.length);
+  // Barras finas: um rótulo a cada "pulo", e nenhum encostado no do dia escolhido
+  const pulo = Math.ceil(18 / bw), iOn = dados.findIndex((d) => d.chave === destaque);
   const grade = Array.from({ length: Math.round(topo / passo) + 1 }, (_, i) => i * passo);
   return (
     <div ref={caixa} className="fa-barras-caixa">
@@ -104,7 +106,7 @@ export function Barras({ dados, altura = 180, largura = 1000, destaque, formato 
             {rotuloMin != null && d.valor >= rotuloMin && bw >= 22 && (
               <text x={x + bw / 2} y={y(0) - h - 5} className="fa-valor" textAnchor="middle">{formato(d.valor)}</text>
             )}
-            {(bw >= 18 || i % Math.ceil(18 / bw) === 0 || destaque === d.chave) && <text x={x + bw / 2} y={H - 6} className={`fa-eixo${d.forte ? " forte" : ""}${destaque === d.chave ? " on" : ""}`} textAnchor="middle">{d.rotulo}</text>}
+            {(bw >= 18 || destaque === d.chave || (i % pulo === 0 && (iOn < 0 || Math.abs(i - iOn) >= pulo))) && <text x={x + bw / 2} y={H - 6} className={`fa-eixo${d.forte ? " forte" : ""}${destaque === d.chave ? " on" : ""}`} textAnchor="middle">{d.rotulo}</text>}
           </g>
         );
       })}

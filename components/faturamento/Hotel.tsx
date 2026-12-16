@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MESES, SEMANA, dataBr, diaSemana, diasNoMes, horaBr, inteiro, maiuscula, nomeMes, pct, reais } from "@/lib/totvs-painel";
 import Calendario from "./Calendario";
-import { Anel, Barras, Faixa, ListaBarra, Var, milCurto, reaisInt } from "./ui";
+import FaturamentoPorDia from "./FaturamentoPorDia";
+import { Anel, Faixa, ListaBarra, Var, milCurto, reaisInt } from "./ui";
 
 // Tela do hotel na página de faturamento (mistura das prévias A e B, 13/12/2026): em cima o dia
-// (hoje, por padrão), com a ocupação e o faturamento do dia, e o gráfico das noites do mês
-// (passadas cheias, reservadas tracejadas); embaixo os números do mês e o calendário de ocupação.
+// (hoje, por padrão), com a ocupação e o faturamento do dia, e o gráfico do faturamento por dia
+// do mês; embaixo os números do mês e o calendário de ocupação (noites passadas cheias, reservadas tracejadas).
 
 const SEM_CURTO = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const nomeDia = (d: string) => `${SEMANA[diaSemana(d)]}, ${+d.slice(8, 10)} de ${MESES[+d.slice(5, 7) - 1]}`;
@@ -64,7 +65,7 @@ export default function Hotel({ supabase, hotelId, nome, mes, hoje, fat, mh, mhA
     const total = real ? n(real.total) : p ? n(p.uhs) : 0;
     return { dia, futuro, real, p, ocupadas, total, bloqueadas: p ? n(p.bloqueadas) : 0, hosp: f?.hosp ?? 0, rest: f?.rest ?? 0, tem: !!real || !!p || (f && f.hosp + f.rest !== 0) };
   }), [mes, ocup, prev, fat, hoje]);
-  const uhs = Math.max(0, ...noites.map((x) => x.total)) || 0;
+
 
   // Dia escolhido: hoje (no mês atual) ou o último com dados
   const padrao = useMemo(() => {
@@ -143,20 +144,10 @@ export default function Hotel({ supabase, hotelId, nome, mes, hoje, fat, mh, mhA
         </div>
 
         <div className="fa-hero-dir">
-          <div className="fa-topo">
-            <h3>Noites de {MESES[+mes.slice(5, 7) - 1]}</h3>
-            <span className="fa-legenda"><i className="c-hosp" />ocupadas <i className="c-prev" />reservadas</span>
-          </div>
-          {ocup === null ? <div className="fa-carregando" /> : (
-            <Barras altura={240} tom="azul" destaque={dia ? `d${dia}` : null} formato={(v) => `${Math.round(v)}`}
-              linha={uhs ? { valor: uhs, rotulo: `${uhs} UHs` } : null} rotuloMin={uhs ? uhs * 0.8 : undefined}
-              onClique={(k) => { const d = k.slice(1); if (noites.some((x) => x.dia === d && x.tem)) setEscolhido(d); }}
-              dados={noites.map((x) => ({
-                chave: `d${x.dia}`, rotulo: String(+x.dia.slice(8, 10)), valor: x.ocupadas, previsto: x.futuro,
-                forte: [0, 6].includes(diaSemana(x.dia)),
-                titulo: `${nomeDia(x.dia)}: ${x.ocupadas} de ${x.total} UHs${x.futuro ? " reservadas" : ""}${x.hosp + x.rest ? ` · ${reais(x.hosp + x.rest)}` : ""}`,
-              }))} />
-          )}
+          <FaturamentoPorDia mes={mes} hoje={hoje} total={tot} escolhido={dia}
+            valores={fat.map((x) => ({ dia: x.dia, valor: x.hosp + x.rest })).filter((x) => Math.abs(x.valor) >= 0.01)}
+            onEscolher={(d) => { if (noites.some((x) => x.dia === d && x.tem)) setEscolhido(d); }}
+            detalhe={(d) => { const x = noites.find((y) => y.dia === d); return x ? `hospedagem ${reaisInt(x.hosp)}, restaurante ${reaisInt(x.rest)}` : ""; }} />
           {pico && pico.ocupadas > 0 && (
             <p className="fa-nota">Noite mais cheia pela frente: {SEM_CURTO[diaSemana(pico.dia)]} {dataBr(pico.dia)}, com {pico.ocupadas} de {pico.total} UHs.</p>
           )}
