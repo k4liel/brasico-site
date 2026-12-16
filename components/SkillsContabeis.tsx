@@ -21,6 +21,7 @@ const DO_GRUPO: Record<string, string> = {
   "rt-restaurantes-hoteis": "Reforma tributária aplicada às casas, com o texto oficial das leis embutido",
   "cst-cclasstrib": "Tabela oficial de CST e cClassTrib do IBS/CBS, código a código",
   "leis-brasico": "Convenções, leis trabalhistas, sanitárias e municipais de Pipa, Natal e João Pessoa",
+  "totvs-cadastro": "Cadastrar produtos no Chef Web, imposto de cada item na Paraíba e erros do caixa",
 };
 const ORDEM_GRUPO = Object.keys(DO_GRUPO);
 
