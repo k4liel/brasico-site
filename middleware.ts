@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { caminhoOperacao } from "@/lib/operacaoLocais";
 import { MENUS_GERAL_SLUG, MENUS_HOST, MENUS_URL } from "@/lib/menusLink";
 
 // Páginas de cada área (as mesmas do menu, components/Topo.tsx; tabela usuario_areas). A primeira é a de entrada.
@@ -20,6 +21,7 @@ const PAGINAS_DA_AREA: Record<string, string[]> = {
   // Operação de cada hotel: a área de criação (supabase/operacao_hoteis.sql)
   op_filha_da_lua: ["/hoteis/filha-da-lua/operacao"],
   op_sempre_vivo: ["/hoteis/sempre-vivo/operacao"],
+  op_joao_pessoa: ["/restaurantes/joao-pessoa"], // área do Cicchetti João Pessoa (supabase/operacao_joao_pessoa.sql)
 };
 
 export async function middleware(request: NextRequest) {
@@ -139,9 +141,9 @@ export async function middleware(request: NextRequest) {
       if (lider) liberadas.push("/escala");
     }
     // telas da Operação dos hotéis liberadas para a pessoa (op_paginas_pessoas; ex.: o Memo do Sempre Vivo para a Carol)
-    if (destino && path.startsWith("/hoteis/") && path.includes("/operacao")) {
+    if (destino && (path.startsWith("/restaurantes/") || (path.startsWith("/hoteis/") && path.includes("/operacao")))) {
       const { data: telas } = await supabase.rpc("operacao_minhas_telas");
-      for (const t of (Array.isArray(telas) ? telas : []) as { hotel: string }[]) liberadas.push(`/hoteis/${t.hotel}/operacao`);
+      for (const t of (Array.isArray(telas) ? telas : []) as { hotel: string }[]) liberadas.push(caminhoOperacao(t.hotel));
     }
     // Gestão de um hotel (dados do PMS) liberada para a pessoa (pms_gestao_acesso; ex.: o Sempre Vivo para a Carol)
     if (destino && path.startsWith("/hoteis/") && !path.includes("/operacao")) {

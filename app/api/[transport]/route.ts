@@ -7,6 +7,7 @@ import { GUIA_VENDAS } from "@/lib/vendas";
 import { GUIA_CICCHETTI } from "@/lib/cicchetti";
 import { GUIA_PONTO } from "@/lib/ponto";
 import { GUIA_OPERACAO } from "@/lib/operacao";
+import { LOCAIS_OPERACAO } from "@/lib/operacaoLocais";
 
 export const maxDuration = 60;
 
@@ -269,40 +270,40 @@ function buildHandler(token: string) {
       const DATA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
       // ---------- Operação dos hotéis: área de criação (lib/operacao.ts; supabase/operacao_hoteis*.sql) ----------
-      const HOTEL = z.enum(["filha-da-lua", "sempre-vivo"]).describe("hotel da Operação: filha-da-lua ou sempre-vivo");
+      const HOTEL = z.enum(LOCAIS_OPERACAO).describe("lugar: filha-da-lua ou sempre-vivo (Operação do hotel) ou joao-pessoa (área do restaurante Cicchetti João Pessoa)");
       server.tool(
         "operacao_guia",
-        "Leia antes de criar qualquer coisa na Operação dos hotéis (área livre de recepção, governança, CRM etc.): o banco do hotel, os dados do PMS, o que é permitido, as funções api_* e as telas com window.brasico.",
+        "Leia antes de criar qualquer coisa na Operação dos hotéis (recepção, governança, CRM etc.) ou na área do restaurante Cicchetti João Pessoa: o banco de cada lugar, os dados só de leitura, o que é permitido, as funções api_* e as telas com window.brasico.",
         {},
         async () => text(GUIA_OPERACAO)
       );
       server.tool(
         "operacao_dados",
-        "Operação do hotel: mostra as visões do PMS (só leitura, já do hotel), as tabelas que você criou com as colunas e as funções api_*.",
+        "Operação do hotel ou área de João Pessoa: mostra as visões só de leitura (PMS do hotel; vendas e notas de compra em João Pessoa), as tabelas que você criou com as colunas e as funções api_*.",
         { hotel: HOTEL },
         async ({ hotel }) => call("mcp_operacao_dados", { p_hotel: hotel })
       );
       server.tool(
         "operacao_sql",
-        "Operação do hotel: roda SQL no banco do hotel (schema op_<hotel>; pode vários comandos separados por ;). Cria tabelas, funções, gatilhos e mexe nos dados. O banco recusa e desfaz o que não é permitido (veja operacao_guia). Tudo fica registrado.",
+        "Operação do hotel ou área de João Pessoa: roda SQL no banco do hotel (schema op_<hotel>; pode vários comandos separados por ;). Cria tabelas, funções, gatilhos e mexe nos dados. O banco recusa e desfaz o que não é permitido (veja operacao_guia). Tudo fica registrado.",
         { hotel: HOTEL, sql: z.string().min(1) },
         async ({ hotel, sql }) => call("mcp_operacao_sql", { p_hotel: hotel, p_sql: sql })
       );
       server.tool(
         "operacao_paginas",
-        "Operação do hotel: lista as telas (publicadas, rascunhos, arquivadas).",
+        "Operação do hotel ou área de João Pessoa: lista as telas (publicadas, rascunhos, arquivadas).",
         { hotel: HOTEL },
         async ({ hotel }) => call("mcp_operacao_paginas", { p_hotel: hotel })
       );
       server.tool(
         "operacao_ler_pagina",
-        "Operação do hotel: lê o HTML de uma tela (rascunho e versão publicada). Leia antes de mudar.",
+        "Operação do hotel ou área de João Pessoa: lê o HTML de uma tela (rascunho e versão publicada). Leia antes de mudar.",
         { hotel: HOTEL, slug: z.string() },
         async ({ hotel, slug }) => call("mcp_operacao_ler_pagina", { p_hotel: hotel, p_slug: slug })
       );
       server.tool(
         "operacao_salvar_pagina",
-        "Operação do hotel: cria ou troca uma tela (documento HTML completo, com CSS e JavaScript; fala com o banco por window.brasico). Grava como RASCUNHO: a equipe só vê depois de operacao_publicar.",
+        "Operação do hotel ou área de João Pessoa: cria ou troca uma tela (documento HTML completo, com CSS e JavaScript; fala com o banco por window.brasico). Grava como RASCUNHO: a equipe só vê depois de operacao_publicar.",
         {
           hotel: HOTEL,
           slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,60}$/).describe("endereço da tela, ex.: governanca"),
@@ -318,19 +319,19 @@ function buildHandler(token: string) {
       );
       server.tool(
         "operacao_publicar",
-        "Operação do hotel: publica o rascunho de uma tela para a equipe. Só publique depois de a pessoa conferir o rascunho no site.",
+        "Operação do hotel ou área de João Pessoa: publica o rascunho de uma tela para a equipe. Só publique depois de a pessoa conferir o rascunho no site.",
         { hotel: HOTEL, slug: z.string() },
         async ({ hotel, slug }) => call("mcp_operacao_publicar", { p_hotel: hotel, p_slug: slug })
       );
       server.tool(
         "operacao_arquivar_pagina",
-        "Operação do hotel: tira uma tela do menu (fica no histórico; salvar de novo a traz de volta).",
+        "Operação do hotel ou área de João Pessoa: tira uma tela do menu (fica no histórico; salvar de novo a traz de volta).",
         { hotel: HOTEL, slug: z.string() },
         async ({ hotel, slug }) => call("mcp_operacao_arquivar_pagina", { p_hotel: hotel, p_slug: slug })
       );
       server.tool(
         "operacao_testar",
-        "Operação do hotel: chama uma função api_* do banco do hotel como a tela chamaria (rodando como você) e devolve o resultado ou o erro.",
+        "Operação do hotel ou área de João Pessoa: chama uma função api_* do banco do hotel como a tela chamaria (rodando como você) e devolve o resultado ou o erro.",
         { hotel: HOTEL, funcao: z.string().regex(/^api_[a-z0-9_]{1,60}$/), args: z.record(z.any()).optional() },
         async ({ hotel, funcao, args }) => call("mcp_operacao_testar", { p_hotel: hotel, p_funcao: funcao, p_args: args ?? {} })
       );

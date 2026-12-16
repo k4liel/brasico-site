@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { NotaAvulsa } from "./Notas";
 import Gaveta from "./Gaveta";
+import { caminhoOperacao } from "@/lib/operacaoLocais";
 
 // Compras (Operação · fase 2): pedidos do grupo COMPRAS analisados pelo Claude viram listas por pessoa
 // (uma por pedido: mercado, Ceasa...), cada item ligado ao produto das notas, com a média de 4 semanas e a
@@ -174,7 +175,7 @@ export function TopoSimples({ email, nome, area = "Compras", outra }: { email: s
         const nomeHotel: Record<string, string> = { "sempre-vivo": "Sempre Vivo", "filha-da-lua": "Filha da Lua" };
         setTelas([
           ...gestao.map((g) => ({ href: `/hoteis/${g.hotel}`, nome: `Gestão · ${nomeHotel[g.hotel] ?? g.hotel}` })),
-          ...lista.map((t) => ({ href: `/hoteis/${t.hotel}/operacao/${t.slug}`, nome: t.titulo })),
+          ...lista.map((t) => ({ href: caminhoOperacao(t.hotel, t.slug), nome: t.titulo })),
         ]);
       });
       const { data: ok } = await sb.rpc("operacao_completa", { p_user: user.id });

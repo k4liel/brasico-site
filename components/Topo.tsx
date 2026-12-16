@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
+import { caminhoOperacao } from "@/lib/operacaoLocais";
 
 const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao", "precificacao", "avaliacoes"];
 // Fiscal e Contábil: a página Fiscal (/receita), as Notas fiscais (15/11/2026, pedido do dono; as notas saíram de Operação)
@@ -14,6 +15,10 @@ const RH = ["esocial", "escala"];
 const HOTEIS = [
   { id: "filha-da-lua", nome: "Filha da Lua", icone: <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" /> },
   { id: "sempre-vivo", nome: "Sempre Vivo", icone: <path d="M12 21c0-6 0-9 5-13-6 0-9 3-9 7M12 21c0-4-1-6-5-8 3-.5 5 1 5 3" /> },
+];
+// Restaurantes com área própria (16/12/2026, pedido do dono): João Pessoa, criada pela Camila com o Claude dela
+const RESTAURANTES = [
+  { id: "joao-pessoa", nome: "João Pessoa", icone: <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 12.5V21M18 3c-2.5 1.5-4 4.5-4 8h4M18 3v18" transform="translate(2 0)" /> },
 ];
 
 export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" }) {
@@ -82,7 +87,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
   const ve = (a: string) => areas === null || (areas !== undefined && areas.includes(a));
   // telas de cada Operação (subpáginas no menu; operacao_menu em supabase/acessos_registro.sql)
   const [telasOp, setTelasOp] = useState<Record<string, { slug: string; titulo: string; rascunho: boolean }[]>>({});
-  const temOp = HOTEIS.some((h) => ve(opArea(h.id)));
+  const temOp = [...HOTEIS, ...RESTAURANTES].some((h) => ve(opArea(h.id)));
   useEffect(() => {
     if (!temOp) return;
     createClient().rpc("operacao_menu").then(({ data }) => setTelasOp((data as typeof telasOp) ?? {}));
@@ -142,7 +147,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
 
           {/* Hotéis e restaurantes → cada hotel → Gestão (dados do PMS, /hoteis/<id>) e Operação (área de criação, /hoteis/<id>/operacao);
               os cardápios ficam na página Menus (/cardapios) */}
-          {HOTEIS.some((h) => ve("hoteis") || ve(opArea(h.id))) && (<>
+          {(ve("hoteis") || temOp) && (<>
             <Pasta id="menu-hoteis" on={/^(op)?hotel:/.test(ativo ?? "")} aberta={hotAberta} alternar={() => setHotAberta((o) => !o)} vis={aberto} icone={I.hoteis}>Hotels &amp; Restaurants</Pasta>
             <div id="menu-hoteis" className={hotAberta ? "menu-sub aberto" : "menu-sub"}><div>
               {HOTEIS.filter((h) => ve("hoteis") || ve(opArea(h.id))).map((h) => {
@@ -162,6 +167,22 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
                           ))}
                         </div>
                       )}
+                    </div></div>
+                  </div>
+                );
+              })}
+              {/* restaurantes: uma pasta com a página inicial da área e as páginas criadas lá dentro */}
+              {RESTAURANTES.filter((r) => ve(opArea(r.id))).map((r) => {
+                const vis = aberto && hotAberta;
+                const ab = !!hotelAberto[r.id];
+                return (
+                  <div key={r.id} className="menu-hotel">
+                    <Pasta id={`menu-hotel-${r.id}`} on={hotelAtual === r.id} aberta={ab} alternar={() => setHotelAberto((o) => ({ ...o, [r.id]: !o[r.id] }))} vis={vis} icone={r.icone}>{r.nome}</Pasta>
+                    <div id={`menu-hotel-${r.id}`} className={ab ? "menu-sub aberto" : "menu-sub"}><div>
+                      <Item href={caminhoOperacao(r.id)} on={ativo === `ophotel:${r.id}`} vis={vis && ab} icone={I.ophoteis}>Início</Item>
+                      {(telasOp[r.id] ?? []).map((t) => (
+                        <Item key={t.slug} href={`${caminhoOperacao(r.id, t.slug)}${t.rascunho ? "?rascunho=1" : ""}`} on={ativo === `ophotel:${r.id}/${t.slug}`} vis={vis && ab} icone={I.tela}>{t.titulo}</Item>
+                      ))}
                     </div></div>
                   </div>
                 );

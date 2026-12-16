@@ -1,13 +1,14 @@
 "use client";
 
 // Operação do hotel (/hoteis/<hotel>/operacao[/<tela>]): a área de criação de cada hotel (recepção, governança,
-// CRM…). As telas são documentos HTML criados pelo Claude de quem edita a área (conector: operacao_*; guia em
+// CRM…) e do Cicchetti João Pessoa (/restaurantes/joao-pessoa[/<tela>]; lib/operacaoLocais.ts). As telas são documentos HTML criados pelo Claude de quem edita a área (conector: operacao_*; guia em
 // lib/operacao.ts) e rodam numa caixa isolada (iframe sem a mesma origem: não vê a sessão nem o resto do site).
 // A tela fala com o banco só por window.brasico → postMessage → operacao_chamar (funções api_* do hotel).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "../Topo";
 import { TopoSimples } from "../Compras";
+import { caminhoOperacao, ehRestaurante } from "@/lib/operacaoLocais";
 
 type Tela = {
   slug: string; titulo: string; descricao: string | null; icone: string | null; ordem: number;
@@ -53,6 +54,7 @@ export default function Operacao({ hotel, nome, slug, userEmail, verRascunho }: 
   hotel: string; nome: string; slug: string | null; userEmail: string; verRascunho: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const rest = ehRestaurante(hotel); // restaurante (João Pessoa): sem "Operação" no nome, os textos falam do restaurante
   const [telas, setTelas] = useState<Tela[] | null>(null);
   const [nivel, setNivel] = useState<"ver" | "editar" | null>(null);
   const [erro, setErro] = useState("");
@@ -100,7 +102,7 @@ export default function Operacao({ hotel, nome, slug, userEmail, verRascunho }: 
       if (m.tipo === "altura") return setAltura(Math.max(320, Math.min(20000, Number(m.dados?.h) || 640)));
       if (m.tipo === "abrir") {
         const s = String(m.dados?.slug ?? "");
-        if (/^[a-z0-9][a-z0-9-]{0,60}$/.test(s)) window.location.href = `/hoteis/${hotel}/operacao/${s}${rascunho ? "?rascunho=1" : ""}`;
+        if (/^[a-z0-9][a-z0-9-]{0,60}$/.test(s)) window.location.href = `${caminhoOperacao(hotel, s)}${rascunho ? "?rascunho=1" : ""}`;
         return;
       }
       if (m.tipo === "eu") return responder(true, { id: eu?.id, nome: equipe?.nome || eu?.nome, nivel: tela?.nivel_tela ?? nivel });
@@ -124,7 +126,7 @@ export default function Operacao({ hotel, nome, slug, userEmail, verRascunho }: 
 
   return (
     <div className="pagina pagina-doc modo-pagina">
-      {equipe ? <TopoSimples email={userEmail} nome={equipe.nome} area={tela?.titulo ?? `Operação · ${nome}`} />
+      {equipe ? <TopoSimples email={userEmail} nome={equipe.nome} area={tela?.titulo ?? (rest ? nome : `Operação · ${nome}`)} />
         : telas && <Topo email={userEmail} ativo={slug ? `ophotel:${hotel}/${slug}` : `ophotel:${hotel}`} />}
       <main className="hx-pagina op">
         {erro ? <p className="tv-alerta">{erro}</p> : !telas ? (
@@ -133,9 +135,9 @@ export default function Operacao({ hotel, nome, slug, userEmail, verRascunho }: 
           <>
             <div className="op-topo">
               <div>
-                <span className="hx-sobre">Operação dos hotéis</span>
+                <span className="hx-sobre">{rest ? "Hotels & Restaurants" : "Operação dos hotéis"}</span>
                 <h1>{nome}</h1>
-                <p className="muted">Recepção, governança, clientes e as rotinas do hotel, criados aqui dentro.</p>
+                <p className="muted">{rest ? "Tudo sobre o restaurante num lugar só: cada página criada aparece aqui e no menu." : "Recepção, governança, clientes e as rotinas do hotel, criados aqui dentro."}</p>
               </div>
             </div>
             {telas.length === 0 ? (
@@ -145,14 +147,16 @@ export default function Operacao({ hotel, nome, slug, userEmail, verRascunho }: 
                 </span>
                 <h3>Nada criado ainda</h3>
                 {nivel === "editar"
-                  ? <p className="muted">Peça ao seu Claude, conectado ao Brasico: “na Operação do {nome}, crie uma tela de governança com o status de cada quarto”. Ele cria as tabelas, as funções e a tela; você confere o rascunho aqui e publica.</p>
-                  : <p className="muted">Quando a equipe criar os sistemas do hotel, eles aparecem aqui.</p>}
+                  ? rest
+                  ? <p className="muted">Peça ao seu Claude, conectado ao Brasico: “na área de João Pessoa, crie uma página com o checklist de abertura do restaurante”. Ele cria a página; você confere o rascunho aqui e publica.</p>
+                  : <p className="muted">Peça ao seu Claude, conectado ao Brasico: “na Operação do {nome}, crie uma tela de governança com o status de cada quarto”. Ele cria as tabelas, as funções e a tela; você confere o rascunho aqui e publica.</p>
+                  : <p className="muted">{rest ? "Quando as páginas do restaurante forem publicadas, elas aparecem aqui." : "Quando a equipe criar os sistemas do hotel, eles aparecem aqui."}</p>}
               </div>
             ) : (
               <ul className="op-grade">
                 {telas.map((t) => (
                   <li key={t.slug}>
-                    <a className="op-cartao" href={`/hoteis/${hotel}/operacao/${t.slug}${!t.html ? "?rascunho=1" : ""}`}>
+                    <a className="op-cartao" href={`${caminhoOperacao(hotel, t.slug)}${!t.html ? "?rascunho=1" : ""}`}>
                       <span className="op-cartao-icone" aria-hidden="true">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={iconeDe(t.icone)} /></svg>
                       </span>
@@ -170,11 +174,11 @@ export default function Operacao({ hotel, nome, slug, userEmail, verRascunho }: 
             )}
           </>
         ) : !tela || !html ? (
-          <div className="op-vazio"><h3>Tela não encontrada</h3><p className="muted"><a href={`/hoteis/${hotel}/operacao`}>Voltar para a Operação</a></p></div>
+          <div className="op-vazio"><h3>Tela não encontrada</h3><p className="muted"><a href={caminhoOperacao(hotel)}>Voltar para {rest ? "João Pessoa" : "a Operação"}</a></p></div>
         ) : (
           <>
             <div className="op-barra">
-              <a className="op-voltar" href={`/hoteis/${hotel}/operacao`}>← Operação</a>
+              <a className="op-voltar" href={caminhoOperacao(hotel)}>← {rest ? "João Pessoa" : "Operação"}</a>
               <strong>{tela.titulo}</strong>
               <span className="op-barra-acoes">
                 {nivel === "editar" && tela.rascunho && (tela.tem_rascunho || !tela.html) && (

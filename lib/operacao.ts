@@ -1,8 +1,18 @@
 // Guia da Operação dos hotéis (supabase/operacao_hoteis.sql e operacao_hoteis_trava.sql), lido pelo Claude
 // pelo conector (operacao_guia). A ponte das telas (window.brasico) fica em components/hotel/Operacao.tsx.
-export const HOTEIS_OPERACAO = ["filha-da-lua", "sempre-vivo"] as const;
+export const GUIA_OPERACAO = `# Área de criação: Operação dos hotéis e Cicchetti João Pessoa
 
-export const GUIA_OPERACAO = `# Operação dos hotéis — área de criação
+## Cicchetti João Pessoa (hotel = "joao-pessoa")
+O restaurante de João Pessoa tem a sua própria área, em Hotels & Restaurants → João Pessoa
+(/restaurantes/joao-pessoa). Ali fica tudo sobre o restaurante, e cada assunto é uma página (tela) nova. Use as
+mesmas ferramentas operacao_* com hotel = "joao-pessoa". Tudo o que está abaixo vale igual, com estas trocas:
+- Seu schema: op_joao_pessoa. Não há dados de PMS. Só leitura, em op_joao_pessoa_dados.<visão>: vendas_dias (cada
+  dia do caixa TOTVS: total, pessoas, produtos, pagamentos), vendas (cada venda com os itens), notas_compra e
+  notas_compra_itens (NF-e dos fornecedores). Vendas zeradas = o restaurante ainda não vendeu no caixa.
+- Endereço de cada página: /restaurantes/joao-pessoa/<slug> (rascunho: ?rascunho=1).
+- Não invente dado do restaurante (preço, horário, equipe): o que não estiver no banco, pergunte.
+
+## Operação dos hotéis
 
 Cada hotel (filha-da-lua, sempre-vivo) tem uma área livre para criar os sistemas do dia a dia: recepção,
 governança, CRM, manutenção, o que for. Você cria tabelas, funções e telas inteiras só por este conector.
