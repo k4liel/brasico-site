@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { useMemo } from "react";
 import {
-  type Dia, type Ponto, MESES, SEMANA, agruparGarcons, agruparProdutos, comMovimento, dataBr, diaSemana, horaBr,
+  type Dia, type Ponto, MESES, SEMANA, agruparGarcons, agruparProdutos, comMovimento, dataBr, diaSemana, diasNoMes, horaBr,
   inteiro, maiuscula, nomeMes, pct, plural, reais, somar, titulo,
 } from "@/lib/totvs-painel";
 import Calendario from "./Calendario";
 import { Barras, Faixa, ListaBarra, Var, milCurto, reaisInt } from "./ui";
 
 // Tela do restaurante na página de faturamento (mistura das prévias A e B, 13/12/2026):
-// em cima o dia escolhido (setas para trocar), com as contas fechadas por hora; embaixo o mês,
+// em cima o dia escolhido (setas para trocar), com o faturamento de cada dia do mês (clicar na barra escolhe o dia); embaixo o mês,
 // com os números, o calendário (clicar escolhe o dia) e o dia da semana que mais vende.
 
 const SEM_CURTO = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -24,11 +23,7 @@ export type ResumoMes = {
   varAno: number | null; totalAno: number;
 };
 
-type Venda = { emissao: string | null; valor: number; situacao: string };
-
-export default function Restaurante({ supabase, unidadeId, mes, hoje, dias, serie, escolhido, onEscolher, resumo, encerrada }: {
-  supabase: SupabaseClient;
-  unidadeId: string;
+export default function Restaurante({ mes, hoje, dias, serie, escolhido, onEscolher, resumo, encerrada }: {
   mes: string;
   hoje: string;
   dias: Dia[];               // todos os dias carregados desta unidade (mês escolhido e o anterior)
@@ -43,36 +38,6 @@ export default function Restaurante({ supabase, unidadeId, mes, hoje, dias, seri
   const i = d ? doMes.indexOf(d) : -1;
   const anterior = i > 0 ? doMes[i - 1].dia : null;
   const proximo = i >= 0 && i < doMes.length - 1 ? doMes[i + 1].dia : null;
-
-  // Contas fechadas por hora: horário de emissão de cada venda (NFC-e e assinadas) do dia
-  const [vendas, setVendas] = useState<Venda[] | null>(null);
-  useEffect(() => {
-    if (!escolhido) return;
-    let vivo = true;
-    setVendas(null);
-    supabase.from("nfce_notas").select("emissao,valor,situacao").eq("unidade_id", unidadeId).eq("dia", escolhido).limit(3000)
-      .then(({ data }) => { if (vivo) setVendas(((data ?? []) as Venda[]).filter((v) => v.situacao !== "cancelada" && v.situacao !== "venda_cancelada")); });
-    return () => { vivo = false; };
-  }, [supabase, unidadeId, escolhido, d?.atualizado_em]);
-
-  const horas = useMemo(() => {
-    if (!vendas?.length) return null;
-    const m = new Map<number, number>();
-    for (const v of vendas) {
-      const t = v.emissao ? Date.parse(v.emissao) : NaN;
-      if (!isFinite(t)) continue;
-      let h = new Date(t - 3 * 3600e3).getUTCHours();
-      if (h < 6) h += 24; // depois da meia-noite ainda é o mesmo dia de movimento
-      m.set(h, (m.get(h) ?? 0) + Number(v.valor));
-    }
-    if (!m.size) return null;
-    const ini = Math.min(11, ...m.keys()), fim = Math.max(23, ...m.keys());
-    const lista = Array.from({ length: fim - ini + 1 }, (_, k) => ({ h: ini + k, v: m.get(ini + k) ?? 0 }));
-    const almoco = lista.filter((x) => x.h < 17).reduce((a, x) => a + x.v, 0);
-    const jantar = lista.filter((x) => x.h >= 17).reduce((a, x) => a + x.v, 0);
-    const pico = lista.reduce((a, x) => (x.v > a.v ? x : a), lista[0]);
-    return { lista, almoco, jantar, pico, soma: almoco + jantar };
-  }, [vendas]);
 
   // Comparações do dia: mesmo dia da semana anterior e a média das últimas 8 semanas
   const totalDe = (dia: string) => {
@@ -101,6 +66,18 @@ export default function Restaurante({ supabase, unidadeId, mes, hoje, dias, seri
   const nDias = ativos.length;
   const maxDia = Math.max(...ativos.map((x) => Number(x.total)), 1);
   const melhor = ativos.reduce<Dia | undefined>((m, x) => (!m || Number(x.total) > Number(m.total) ? x : m), undefined);
+  // A média do gráfico usa só os dias fechados: o de hoje ainda está em andamento
+  const fechados = ativos.filter((x) => x.dia !== hoje);
+  const mediaDia = fechados.length ? fechados.reduce((a, x) => a + Number(x.total), 0) / fechados.length : 0;
+  const barrasMes = Array.from({ length: diasNoMes(mes) }, (_, k) => {
+    const dia = `${mes}-${String(k + 1).padStart(2, "0")}`;
+    const a = doMes.find((x) => x.dia === dia);
+    const valor = a && comMovimento(a) ? Number(a.total) : 0;
+    return {
+      chave: `d${dia}`, rotulo: String(k + 1), valor, forte: [5, 6, 0].includes(diaSemana(dia)),
+      titulo: `${nomeDia(dia)}: ${valor ? reais(valor) : dia > hoje ? "ainda não chegou" : "sem vendas"}${dia === hoje ? " (em andamento)" : ""}`,
+    };
+  });
   const prodMes = sm.comida + sm.bebida + sm.outros;
 
   // Dia da semana: média dos últimos 56 dias com venda (série de 24 meses), até o fim do mês escolhido
@@ -164,19 +141,22 @@ export default function Restaurante({ supabase, unidadeId, mes, hoje, dias, seri
 
         <div className="fa-hero-dir">
           <div className="fa-topo">
-            <h3>Contas fechadas por hora</h3>
-            {horas && <span className="fa-nota">almoço <b>{reaisInt(horas.almoco)}</b> · jantar <b>{reaisInt(horas.jantar)}</b> · pico às {horas.pico.h % 24}h</span>}
+            <h3>Faturamento por dia · {nomeMes(mes)}</h3>
+            {nDias > 0 && <span className="fa-nota">total <b>{reaisInt(resumo.total)}</b>{melhor && <> · melhor dia <b>{dataBr(melhor.dia)}</b>, {reaisInt(Number(melhor.total))}</>}</span>}
           </div>
-          {vendas === null ? <div className="fa-carregando" />
-            : horas ? (
-              <Barras altura={230} largura={900} rotuloMin={horas.pico.v * 0.25} destaque={`h${horas.pico.h}`}
-                dados={horas.lista.map((x) => ({ chave: `h${x.h}`, rotulo: `${x.h % 24}h`, valor: x.v, fraco: x.h < 17, titulo: `${x.h % 24}h: ${reais(x.v)}` }))} />
-            ) : <p className="fa-vazio">{d && comMovimento(d) ? "O horário das vendas deste dia ainda não chegou (vem das notas fiscais do caixa)." : "Sem vendas neste dia."}</p>}
+          {nDias > 0 ? (
+            <Barras altura={250} largura={900} rotuloMin={0.01} destaque={escolhido ? `d${escolhido}` : null}
+              formato={(v) => (v >= 10000 ? `${Math.round(v / 1000)}k` : milCurto(v))}
+              linha={mediaDia ? { valor: mediaDia, rotulo: `média ${reaisInt(mediaDia)}` } : null}
+              onClique={(k) => { const x = k.slice(1); if (doMes.some((y) => y.dia === x)) onEscolher(x); }}
+              dados={barrasMes} />
+          ) : <p className="fa-vazio">Sem vendas neste mês.</p>}
           {s && prodDia > 0 && (
             <div className="fa-mix">
               <span className="fa-mix-barra" aria-hidden="true">
                 <i className="c-comida" style={{ flexGrow: s.comida }} /><i className="c-bebida" style={{ flexGrow: s.bebida }} />{s.outros > 0 && <i className="c-outros" style={{ flexGrow: s.outros }} />}
               </span>
+              <span>No dia {dataBr(escolhido!)}:</span>
               <span><i className="c-comida" />comida <b>{pct(s.comida / prodDia)}</b> {reaisInt(s.comida)}</span>
               <span><i className="c-bebida" />bebida <b>{pct(s.bebida / prodDia)}</b> {reaisInt(s.bebida)}</span>
               {s.outros > 0 && <span><i className="c-outros" />outros <b>{pct(s.outros / prodDia)}</b></span>}

@@ -405,7 +405,7 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
               </p>
             ) : (
               <>
-                <Restaurante supabase={supabase} unidadeId={sel.u.id} mes={mes} hoje={hoje} serie={serie} encerrada={encerradaSel}
+                <Restaurante mes={mes} hoje={hoje} serie={serie} encerrada={encerradaSel}
                   dias={(dias ?? []).filter((x) => x.unidade_id === sel.u.id && operando(x))}
                   escolhido={abertoAgora} onEscolher={(x) => { setAberto(x); setFechouDia(false); }}
                   resumo={{
