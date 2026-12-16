@@ -36,7 +36,10 @@ Toda ferramenta pede o hotel. Só funciona para quem tem a área "Operação do 
 ## Funções para as telas (api_*)
 - A tela só chama funções do seu schema cujo nome começa com api_, que recebem um jsonb e devolvem jsonb:
     create function api_quartos(p jsonb) returns jsonb language sql as $$ select coalesce(jsonb_agg(...), '[]') from ... $$;
-- Dentro delas, eu() devolve quem está usando a tela: {"id", "nome", "nivel"} (nivel "ver" ou "editar").
+- Dentro delas, eu() devolve quem está usando a tela: {"id", "nome", "nivel", "root"} (nivel "ver" ou "editar").
+  root = true é administrador do Brasico (os donos): tem acesso a TUDO, sempre. Se o sistema tiver perfis ou
+  permissões próprias, root passa por todas como administrador, sem precisar estar cadastrado:
+  (eu()->>'root') = 'true'. Nunca bloqueie nem tire o root.
   Quem só vê roda em modo só leitura: qualquer gravação dá erro para essa pessoa.
 - Teste antes com operacao_testar (roda como você).
 
