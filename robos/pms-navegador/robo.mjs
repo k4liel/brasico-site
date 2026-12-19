@@ -879,6 +879,16 @@ async function rodada() {
         const r = await lerHotel(page, h, ctx);
         const token = r._token; delete r._token;
         leitura.hoteis.push(r);
+        // Grava o painel e a previsão deste hotel já (19/12/2026): depois de uma parada longa a rodada passava dos
+        // 28 min do computador do escritório recuperando reservas e relatórios e era encerrada antes do fim, sem o
+        // painel. A mesma execução é atualizada a cada hotel e no fim (supabase/pms_robo_gravar_por_hotel.sql).
+        try {
+          const g = await rpc("pms_robo_gravar", { p_segredo: SEGREDO,
+            p_leitura: { ...leitura, fim: new Date().toISOString() } });
+          if (g?.execucao) leitura.execucao = g.execucao;
+          r.ja_gravado = true; r.dias_previsao = r.disponibilidade?.dias.length ?? 0; delete r.disponibilidade;
+          log(`${h.id}: painel gravado`);
+        } catch (e) { log(`${h.id}: painel não gravou agora (vai no fim): ${e.message.split("\n")[0]}`); }
         try {
           const rs = await lerReservas(page, h, token);
           r.reservas = { uhs: rs.uhs, estadias: rs.estadias, bloqueios: rs.bloqueios };
@@ -904,7 +914,7 @@ async function rodada() {
           catch (e) { log(`${h.id}: passos extras falharam: ${e.message.split("\n")[0]}`); }
         }
         log(`${h.id}: ${r.nome_no_pms} · ocupação ${r.painel.ocupacao}% · ocupadas ${r.painel.ocupadas} · livres ${r.painel.livres}` +
-          ` · bloqueadas ${r.painel.bloqueadas} · previsão ${r.disponibilidade?.dias.length ?? 0} dias${r.aviso ? ` · aviso: ${r.aviso}` : ""}`);
+          ` · bloqueadas ${r.painel.bloqueadas} · previsão ${r.disponibilidade?.dias.length ?? r.dias_previsao ?? 0} dias${r.aviso ? ` · aviso: ${r.aviso}` : ""}`);
       } catch (e) {
         const msg = e.message.split("\n")[0];
         leitura.hoteis.push({ hotel: h.id, ok: false, erro: msg });
