@@ -10,6 +10,10 @@
 // com origem "nfce" (histórico das notas, nfce_historico_passo) só lê a CapaVenda e grava as notas: não mexe
 // em totvs_dias, sangrias nem fechamentos.
 //
+// Virada do dia (20/12/2026, supabase/totvs_virada_dia.sql): onde a TOTVS troca a data à meia-noite com a casa
+// aberta, totvs_unidades.vira_dia_hora diz até que hora a conta ainda é do dia anterior. A leitura pega o dia e o
+// seguinte e separa pela hora em que a conta fechou. As NFC-e continuam na data de movimento da TOTVS (a fiscal).
+//
 // Tempo: a função é encerrada pela Supabase em 150 s. Num dia cheio a TOTVS leva 1 a 2 minutos
 // para devolver a CapaVenda, então tudo trabalha contra um prazo único (PRAZO_MS): a CapaVenda
 // pode esperar quase todo o prazo, só se tenta de novo se ainda houver tempo, e a execução
@@ -418,6 +422,33 @@ function notasFiscais(vendasResp: J) {
   return { vendas, inutilizadas, canceladas };
 }
 
+// O dia seguinte a "aaaa-mm-dd"
+const diaSeguinte = (dia: string) => new Date(Date.parse(`${dia}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
+
+// Dia do restaurante: antes da hora da virada, ainda é o dia anterior (datas da TOTVS na hora de Fortaleza)
+function diaDaCasa(quando: unknown, vira: number) {
+  const m = /^(\d{4}-\d\d-\d\d)(?:T(\d\d))?/.exec(txt(quando));
+  if (!m) return "";
+  if (m[2] == null || Number(m[2]) >= vira) return m[1];
+  return new Date(Date.parse(`${m[1]}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+}
+
+// Uma leitura de dois dias: cada nota vai para a sua data de movimento
+async function gravarNotasPorMovimento(unidade: string, dia: string, resp: J, log: Registro[]) {
+  const movimento = (v: J) => txt(v?.DataMovimento).slice(0, 10) || dia;
+  let notas = 0;
+  for (const d of [...new Set<string>(resp.Vendas.map(movimento))]) {
+    // Canceladas e inutilizadas vão com o dia em que aconteceram; sem data, com o dia pedido
+    const doDia = (lista: J) => (Array.isArray(lista) ? lista : []).filter((x: J) => {
+      const q = txt(x?.DataRecibo ?? x?.DataCriacao).slice(0, 10);
+      return q === d || (d === dia && q !== diaSeguinte(dia));
+    });
+    notas += (await gravarNotas(unidade, d, { Vendas: resp.Vendas.filter((v: J) => movimento(v) === d),
+      NotasInutilizadas: doDia(resp.NotasInutilizadas), NotasCanceladas: doDia(resp.NotasCanceladas) }, log)).notas;
+  }
+  return { notas };
+}
+
 async function gravarNotas(unidade: string, dia: string, vendasResp: J, log: Registro[]) {
   const comeco = Date.now();
   const nf = notasFiscais(vendasResp);
@@ -461,7 +492,10 @@ async function processar(execucaoId: string) {
     if (!c.usuario || !c.senha || !c.serial) throw new ErroTotvs("faltam credenciais no Vault (usuário, senha ou serial desta unidade)");
 
     const ini = `${ex.dia}T00:00:00`;
-    const fimDia = `${ex.dia}T23:59:59`;
+    const { data: un, error: erroUn } = await supabase.from("totvs_unidades").select("vira_dia_hora").eq("id", ex.unidade_id).single();
+    if (erroUn) throw new Error(`unidade: ${erroUn.message}`);
+    const vira = soNotas ? 0 : n(un?.vira_dia_hora);
+    const fimDia = `${vira ? diaSeguinte(ex.dia) : ex.dia}T23:59:59`;
     // A CapaVenda é a chamada lenta: vai primeiro e pode usar quase todo o prazo
     const vendas = await chamar(c, "CapaVenda/ListPorDataMovimento", (token) => ["/api/CapaVenda/ListPorDataMovimento", json({
       Token: token, CodigoLoja: c.loja, DataMovimentoInicial: ini, DataMovimentoFinal: fimDia, Online: false, Composicoes: true,
@@ -486,7 +520,14 @@ async function processar(execucaoId: string) {
       Token: token, Lojas: [c.loja], DataInicial: ini, DataFinal: fimDia, Chave: null, Valor: null,
     })], log, prazo, TETO_CURTO_MS);
 
-    const d = normalizar(vendas, sangrias, fechamentos);
+    // Com virada: só o que é do dia do restaurante, pela hora em que a conta (a sangria, o caixa) fechou
+    const doDia = (lista: J, quando: (x: J) => unknown) =>
+      (Array.isArray(lista) ? lista : []).filter((x: J) => (diaDaCasa(quando(x), vira) || ex.dia) === ex.dia);
+    const d = vira
+      ? normalizar({ Vendas: doDia(vendas.Vendas, (v) => txt(v.DataRecebimento) || v.DataMovimento) },
+        { Sangrias: doDia(sangrias?.Sangrias, (x) => x.DataSangria) },
+        { Fechamentos: doDia(fechamentos?.Fechamentos, (f) => txt(f.DataFechamento) || f.DataAbertura) })
+      : normalizar(vendas, sangrias, fechamentos);
     const status = d.resumo.vendas_recebidas === 0 ? "sem_movimento" : d.divergencias.length ? "revisar" : "ok";
     const { error } = await supabase.from("totvs_dias").upsert({
       unidade_id: ex.unidade_id, dia: ex.dia, status,
@@ -498,8 +539,8 @@ async function processar(execucaoId: string) {
     if (error) throw new Error(`gravação: ${error.message}`);
     // As notas não derrubam a leitura das vendas: se falharem, fica registrado no log da execução
     let notas: number | string = 0;
-    if (d.resumo.vendas_recebidas) {
-      try { notas = (await gravarNotas(ex.unidade_id, ex.dia, vendas, log)).notas; } catch (e) { notas = e instanceof Error ? e.message : "erro"; }
+    if (vendas.Vendas.length) {
+      try { notas = (await (vira ? gravarNotasPorMovimento : gravarNotas)(ex.unidade_id, ex.dia, vendas, log)).notas; } catch (e) { notas = e instanceof Error ? e.message : "erro"; }
     }
     await fim(status);
     console.log(JSON.stringify({ integracao: "totvs-chef", unidade_id: ex.unidade_id, dia: ex.dia, status, correlation_id: ex.id,
