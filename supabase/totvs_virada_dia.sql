@@ -10,7 +10,8 @@ comment on column public.totvs_unidades.vira_dia_hora is
   'Conta fechada antes desta hora (Fortaleza) é do dia anterior. Nulo = vale a data de movimento da TOTVS.';
 update public.totvs_unidades set vira_dia_hora = 6 where id in ('joao_pessoa', 'pipa_centro');
 
--- Ao vivo: antes da virada, a unidade lê só o dia que ainda está aberto (o de ontem)
+-- Ao vivo: antes da virada, a unidade lê só o dia que ainda está aberto (o de ontem). Se a última leitura boa
+-- desse dia foi pesada (mais de 20 s: no Pipa um dia cheio leva 1 a 2 min), espera 30 min para a próxima.
 create or replace function public.totvs_ao_vivo()
 returns void language plpgsql security definer set search_path to 'public' as $$
 declare
@@ -22,6 +23,9 @@ begin
     v_dia := v_agora::date;
     if u.vira_dia_hora is not null then
       v_dia := (v_agora - make_interval(hours => u.vira_dia_hora))::date;
+      continue when v_dia < v_agora::date and exists (select 1 from public.totvs_execucoes e
+        where e.unidade_id = u.id and e.dia = v_dia and e.created_at > now() - interval '30 minutes'
+          and e.status in ('ok', 'revisar') and e.fim - e.inicio > interval '20 seconds');
     elsif extract(hour from v_agora) < 6 and extract(minute from v_agora)::int % 2 = 0
        and not exists (select 1 from public.totvs_dias t where t.unidade_id = u.id and t.dia = v_agora::date - 1
                        and t.vendas > 0 and t.atualizado_em > now() - interval '30 minutes') then

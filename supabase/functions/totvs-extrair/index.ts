@@ -11,8 +11,9 @@
 // em totvs_dias, sangrias nem fechamentos.
 //
 // Virada do dia (20/12/2026, supabase/totvs_virada_dia.sql): onde a TOTVS troca a data à meia-noite com a casa
-// aberta, totvs_unidades.vira_dia_hora diz até que hora a conta ainda é do dia anterior. A leitura pega o dia e o
-// seguinte e separa pela hora em que a conta fechou. As NFC-e continuam na data de movimento da TOTVS (a fiscal).
+// aberta, totvs_unidades.vira_dia_hora diz até que hora a conta ainda é do dia anterior. A leitura pega o dia e a
+// madrugada do seguinte, em duas chamadas ao mesmo tempo (dois dias numa só estouram o tempo no Pipa), e separa pela
+// hora em que a conta fechou. As NFC-e continuam na data de movimento da TOTVS (a fiscal).
 //
 // Tempo: a função é encerrada pela Supabase em 150 s. Num dia cheio a TOTVS leva 1 a 2 minutos
 // para devolver a CapaVenda, então tudo trabalha contra um prazo único (PRAZO_MS): a CapaVenda
@@ -497,11 +498,22 @@ async function processar(execucaoId: string) {
     const vira = soNotas ? 0 : n(un?.vira_dia_hora);
     const fimDia = `${vira ? diaSeguinte(ex.dia) : ex.dia}T23:59:59`;
     // A CapaVenda é a chamada lenta: vai primeiro e pode usar quase todo o prazo
-    const vendas = await chamar(c, "CapaVenda/ListPorDataMovimento", (token) => ["/api/CapaVenda/ListPorDataMovimento", json({
-      Token: token, CodigoLoja: c.loja, DataMovimentoInicial: ini, DataMovimentoFinal: fimDia, Online: false, Composicoes: true,
-      NotasInutilizadas: true, ValidaSaltoNota: false, EnviofaturamentoCaixaFechado: false,
-    })], log, prazo - 7000, TETO_VENDAS_MS);
-    if (!Array.isArray(vendas?.Vendas)) throw new ErroTotvs("resposta de vendas sem a lista Vendas");
+    const capa = async (de: string, ate: string) => {
+      const p = await chamar(c, "CapaVenda/ListPorDataMovimento", (token) => ["/api/CapaVenda/ListPorDataMovimento", json({
+        Token: token, CodigoLoja: c.loja, DataMovimentoInicial: de, DataMovimentoFinal: ate, Online: false, Composicoes: true,
+        NotasInutilizadas: true, ValidaSaltoNota: false, EnviofaturamentoCaixaFechado: false,
+      })], log, prazo - 7000, TETO_VENDAS_MS);
+      if (!Array.isArray(p?.Vendas)) throw new ErroTotvs("resposta de vendas sem a lista Vendas");
+      return p;
+    };
+    const partes = [capa(ini, `${ex.dia}T23:59:59`)];
+    // A madrugada do dia seguinte, se ele já começou (hora de Fortaleza)
+    const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const seguinte = diaSeguinte(ex.dia);
+    if (vira && seguinte <= hoje) partes.push(capa(`${seguinte}T00:00:00`, `${seguinte}T${String(vira - 1).padStart(2, "0")}:59:59`));
+    const lidas = await Promise.all(partes);
+    const vendas: J = lidas.length === 1 ? lidas[0] : Object.fromEntries(["Vendas", "NotasInutilizadas", "NotasCanceladas"]
+      .map((k) => [k, lidas.flatMap((p) => (Array.isArray(p[k]) ? p[k] : []))]));
 
     // Histórico das NFC-e: só as notas
     if (soNotas) {
