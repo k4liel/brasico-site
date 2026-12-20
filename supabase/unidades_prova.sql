@@ -83,7 +83,7 @@ begin
             select c.relname from pg_class c
             where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm') and has_table_privilege('authenticated', c.oid, 'select')
               and c.relname not in ('unidades', 'unidade_empresas', 'unidade_ids_externos', 'organizacoes', 'organizacao_empresas', 'papeis', 'vinculos',
-                                  'profiles', 'escala_feriados')   -- o próprio perfil e o calendário de feriados são para todos
+                                  'profiles', 'escala_feriados', 'feriados', 'escala_local_municipio')   -- o próprio perfil e o calendário de feriados são para todos
           loop
             v_n := v_n + 1;
             begin

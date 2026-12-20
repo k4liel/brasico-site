@@ -16,6 +16,7 @@ import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
 import { nivelOcupacao, type Ocupacao } from "./EscalaOcupacao";
 import { BalaoOcupacao } from "./EscalaOcupacaoBalao";
 import { CODIGOS, localDoCodigo, minutos, partesSplit, type Aviso, type DiaPlano } from "@/lib/escala/regras";
+import { tituloDoDia, type DiasFeriado, type Feriados } from "@/lib/escala/feriados";
 
 export type BatidaEscala = { hora: string; tipo?: string; origem?: string; classificacao?: string; justificada?: boolean };
 export type DiaEscala = {
@@ -248,7 +249,7 @@ function gravarLocal(k: string, v: string) {
 
 export default function PontoEscala({
   pessoas, onAbrir, garantir, extra, organizar = false, onMover, onSoltar,
-  modo = "real", plano, avisos, pintar, colunasExtras = [], feriados, onPeriodo, onFoco, gruposVazios = [], extraLocal, extraSetor, ordemSetores, onMoverSetor,
+  modo = "real", plano, avisos, pintar, colunasExtras = [], feriados, feriadosPessoa, onPeriodo, onFoco, gruposVazios = [], extraLocal, extraSetor, ordemSetores, onMoverSetor,
   detalheDia, ocupacao,
 }: {
   // Ocupação do hotel (Filha da Lua, Sempre Vivo) embaixo de cada dia do cabeçalho: quartos e %
@@ -268,7 +269,9 @@ export default function PontoEscala({
   extra?: ReactNode;
   // Escala planejada: o dia de cada pessoa, os avisos de lei e a função de pintar (quando há um código escolhido)
   modo?: ModoEscala; plano?: Map<string, Map<string, DiaPlano>>; avisos?: Map<string, Aviso[]>;
-  pintar?: (celulas: Celula[]) => void; colunasExtras?: ColunaExtra[]; feriados?: Set<string>;
+  pintar?: (celulas: Celula[]) => void; colunasExtras?: ColunaExtra[];
+  // Feriados pela cidade de cada casa (cabeçalho dos dias) e os de cada pessoa (a cidade onde trabalha no dia)
+  feriados?: Feriados; feriadosPessoa?: Map<string, DiasFeriado>;
   // Avisa o período que está na tela (para copiar do RHiD só ele)
   onPeriodo?: (dias: string[]) => void;
   // Os dias que os totais contam: na visão Mês, o mês do meio da tela; nas outras, o período inteiro
@@ -680,7 +683,7 @@ export default function PontoEscala({
     const sit = modo === "comparar" ? situacaoComparada(d, t, dia, agora) : modo === "planejada" ? { classe: "", texto: "" } : situacaoDo(d, t, dia, agora);
     setDica({
       x: Math.min(Math.max(r.left + r.width / 2, 180), window.innerWidth - 180), y: acima ? r.top - 10 : r.bottom + 10, acima,
-      quem: p.nome, dia: `${DIAS_SEMANA[diaSemana(dia)]} ${dataBR(dia)}${feriados?.has(dia) || d?.feriado ? " · feriado" : ""}`,
+      quem: p.nome, dia: `${DIAS_SEMANA[diaSemana(dia)]} ${dataBR(dia)}${feriadosPessoa?.get(p.chave)?.has(dia) || d?.feriado ? " · feriado" : ""}`,
       rotulo: plan ? "Escala" : "Previsto",
       previsto: t.horario, intervalo: t.intervalo, turno: t.trabalha ? T.turnos[t.tipo] : "",
       // Hoje o RHiD ainda marca "Falta" enquanto o dia não fecha: com batida, o alerta do dia não vale
@@ -753,12 +756,13 @@ export default function PontoEscala({
               </th>
               {dias.map((d) => {
                 const dow = diaSemana(d);
-                const fer = feriados?.has(d);
+                // Feriado em alguma casa da tela: o nome e, se não vale em todas, em quais
+                const fer = feriados && tituloDoDia(feriados, locais, d);
                 const mes1 = visao === "mes" && d.endsWith("-01");
                 const oc = ocupacao?.dias[d];
                 const pct = oc && oc.t ? Math.round((oc.o / oc.t) * 100) : 0;
                 // Com a ocupação do hotel, o detalhe vai no balão (sem o aviso de texto do navegador por cima)
-                const titulo = oc ? "" : fer ? "Feriado" : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : "";
+                const titulo = oc ? "" : fer ? fer : mes1 ? `${MESES[Number(d.slice(5, 7)) - 1]} de ${d.slice(0, 4)}` : "";
                 return (
                   <th key={d} data-dia={d} data-mes1={mes1 ? "" : undefined}
                     className={`pe-dia${dow === 0 ? " dom" : ""}${dow === 1 ? " seg" : ""}${d === agora ? " hoje" : ""}${d < agora ? " passado" : ""}${fer ? " feriado" : ""}${mes1 ? " mes1" : ""}${oc ? " com-ocup" : ""}${balaoOc?.dia === d ? " ocup-on" : ""}`}
@@ -815,7 +819,7 @@ export default function PontoEscala({
                       pessoas={ps} dias={dias} foco={[focoIni, focoFim]} agora={agora} visao={visao} turnosDe={turnosDe} onAbrir={onAbrir} colunas={colunas} mostrar={mostrar} sair={sair} mostrarColuna={mostrarColuna}
                       organizar={organizar} onMover={onMover} pegar={pegar} soltarEm={soltarEm} levando={fantasma?.chave}
                       modo={modo} avisoDia={avisoDia} avisos={avisos} pintando={!!pintar} comecarPintura={comecarPintura}
-                      selecionada={selecionada} colunasExtras={colunasExtras} feriados={feriados}
+                      selecionada={selecionada} colunasExtras={colunasExtras} feriadosPessoa={feriadosPessoa}
                       extra={extraSetor && setor !== AFASTADOS && setor ? extraSetor(doLocal[0].local, setor) : null} />
                   );
                 })}
@@ -896,7 +900,7 @@ export default function PontoEscala({
 
       {balaoOc && ocupacao?.dias[balaoOc.dia] && (
         <BalaoOcupacao ocupacao={ocupacao} dia={balaoOc.dia} ancora={balaoOc.rect} fixo={balaoOc.fixo} hoje={agora}
-          feriado={feriados?.has(balaoOc.dia)} onFechar={fecharBalao} onEntrar={pararBalao} onSair={sairBalao} />
+          feriado={!!feriados && !!tituloDoDia(feriados, locais, balaoOc.dia)} onFechar={fecharBalao} onEntrar={pararBalao} onSair={sairBalao} />
       )}
       {dica && (
         <div className="esc-dica pt-dica on" role="tooltip" style={{ left: dica.x, top: dica.y, transform: `translate(-50%, ${dica.acima ? "-100%" : "0"})` }}>
@@ -931,7 +935,7 @@ export default function PontoEscala({
 }
 
 function SetorLinhas({ setor, mostrarSetor, pessoas, dias, foco, agora, visao, turnosDe, onAbrir, colunas, mostrar, organizar, onMover, pegar, soltarEm, levando,
-  modo, avisoDia, avisos, pintando, comecarPintura, selecionada, colunasExtras, feriados, extra, fechado = false, onAlternar, onMoverSetor, sair, mostrarColuna }: {
+  modo, avisoDia, avisos, pintando, comecarPintura, selecionada, colunasExtras, feriadosPessoa, extra, fechado = false, onAlternar, onMoverSetor, sair, mostrarColuna }: {
   extra?: ReactNode; fechado?: boolean; onAlternar?: () => void; onMoverSetor?: (direcao: -1 | 1) => void;
   setor: string; mostrarSetor: boolean; pessoas: PessoaEscala[]; dias: string[]; foco: [number, number]; agora: string; visao: Visao; turnosDe: Map<string, Turno[]>;
   onAbrir?: (chave: string) => void; colunas: number; mostrar: (td: HTMLElement, p: PessoaEscala, dia: string, t: Turno) => void;
@@ -940,7 +944,7 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, foco, agora, visao, t
   soltarEm: Alvo | null; levando?: string;
   modo: ModoEscala; avisoDia: Map<string, { nivel: keyof typeof NIVEL; lista: Aviso[] }>; avisos?: Map<string, Aviso[]>;
   pintando: boolean; comecarPintura: (e: React.PointerEvent, k: string, i: number) => void; selecionada: (k: string, i: number) => boolean;
-  colunasExtras: ColunaExtra[]; feriados?: Set<string>;
+  colunasExtras: ColunaExtra[]; feriadosPessoa?: Map<string, DiasFeriado>;
 }) {
   const grupoAlvo = !!soltarEm && !("chave" in soltarEm) && soltarEm.local === pessoas[0]?.local && soltarEm.setor === pessoas[0]?.setor;
   return (
@@ -964,6 +968,7 @@ function SetorLinhas({ setor, mostrarSetor, pessoas, dias, foco, agora, visao, t
       )}
       {!fechado && pessoas.map((p) => {
         const ts = turnosDe.get(p.chave)!;
+        const feriados = feriadosPessoa?.get(p.chave);
         // Totais e avisos: só os dias em foco (na visão Mês, o mês do meio da tela)
         const tsFoco = ts.slice(foco[0], foco[1] + 1);
         const diasFoco = dias.slice(foco[0], foco[1] + 1);

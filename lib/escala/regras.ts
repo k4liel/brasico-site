@@ -134,8 +134,8 @@ export function limitesDaSemana(segunda: string) {
 
 const segundaDe = (d: string) => somar(d, -((dow(d) + 6) % 7));
 
-// Confere a escala de uma pessoa nos dias carregados e devolve os avisos
-export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano>, feriados: Set<string>): Aviso[] {
+// Confere a escala de uma pessoa nos dias carregados e devolve os avisos (feriados: os dela, lib/escala/feriados.ts)
+export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano>, feriados: { has: (dia: string) => boolean }): Aviso[] {
   const avisos: Aviso[] = [];
   const add = (nivel: Nivel, regra: string, titulo: string, texto: string, lei: string, dias: string[]) =>
     avisos.push({ chave, nome, nivel, regra, titulo, texto, lei, dias });

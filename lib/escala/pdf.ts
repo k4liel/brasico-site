@@ -11,7 +11,8 @@ import { partesSplit, type DiaPlano } from "./regras";
 
 export type LinhaPdf = { nome: string; cargo?: string; local: string; setor: string; dias: Record<string, DiaPlano | undefined>; minutos: number };
 // logo(arquivo) devolve o PNG da logo da casa (public/escala/logos/<arquivo>.png); sem logo, só o nome
-export type EntradaPdf = { titulo?: string; periodo: string[]; linhas: LinhaPdf[]; feriados: Map<string, string>; logo?: (arquivo: string) => Promise<Uint8Array | null> };
+// feriados(local) = os da cidade de cada casa (dia → nome): cada folha marca os dela
+export type EntradaPdf = { titulo?: string; periodo: string[]; linhas: LinhaPdf[]; feriados: (local: string) => Map<string, string>; logo?: (arquivo: string) => Promise<Uint8Array | null> };
 
 const W = 841.89, H = 595.28, M = 24;
 const LARG = W - 2 * M;
@@ -173,6 +174,7 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
 
   for (const local of locais) {
     const marca = marcaDoLocal(local);
+    const feriados = e.feriados(local);
     const cor = hex(marca?.tinta ?? "#2a3550");
     const destaque = hex(marca?.destaque ?? "#8a93ad");
     let logo: PDFImage | null = null;
@@ -224,7 +226,7 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
       caixa(p, M, yc, LARG, ALT_CAB, 5, cor);
       texto(p, "COLABORADOR", M + 10, yc + 13, 8, f.negrito, misturar(cor, 0.62), { espaco: 0.8 });
       dias.forEach((d, i) => {
-        const fer = e.feriados.get(d);
+        const fer = feriados.get(d);
         const x = xDia(i);
         if (mes) {
           // Mês: a letra do dia e o número; domingo em tom mais claro, feriado em vermelho

@@ -8,11 +8,14 @@
 import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Gaveta from "./Gaveta";
+import { montarFeriados, type FeriadosPorLocal } from "@/lib/escala/feriados";
 
 export type Compensa = { id: number; origem: "feriado" | "ajuste"; feriado: string | null; motivo: string; vence_em: string | null; situacao: "aberta" | "usada" | "cancelada"; usada_dia: string | null; criado_em?: string };
 // tambem: casas para onde a pessoa está emprestada (01/12/2026): o painel dessas casas mostra a pessoa também
 export type PessoaComp = { cliente_id: number; id: number; nome: string; local: string; setor: string; tambem?: string[]; compensas: Compensa[]; a_confirmar: { dia: string; entrada: string | null; saida: string | null }[] };
-export type CompDados = { hoje: string; socio: boolean; gerencia?: boolean; feriados: { dia: string; nome: string; origem: string }[]; pessoas: PessoaComp[] };
+export type CompDados = { hoje: string; socio: boolean; gerencia?: boolean; feriados: { dia: string; nome: string; origem: string }[];
+  // Feriados pela cidade de cada casa (19/12/2026); sem a chave (banco antigo), vale a lista `feriados` em todas
+  feriados_por_local?: FeriadosPorLocal; pessoas: PessoaComp[] };
 
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const diasAte = (de: string, ate: string) => Math.round((Date.parse(ate) - Date.parse(de)) / 86400000);
@@ -45,7 +48,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
   // Adicionar compensa (uma por vez): quem (cliente:id), a data e o motivo
   const [novo, setNovo] = useState({ chave: "", busca: "", dia: "", motivo: "" });
   const gerencia = dados.gerencia ?? dados.socio;
-  const nomeFer = new Map(dados.feriados.map((f) => [f.dia, f.nome]));
+  const feriados = montarFeriados(dados.feriados, dados.feriados_por_local);
   const pessoas = dados.pessoas.filter((p) => !local || p.local === local || !!p.tambem?.includes(local));
   const nome = (p: PessoaComp) => nomeDe(p.cliente_id, p.id, p.nome);
   const chaveP = (p: PessoaComp) => `${p.cliente_id}:${p.id}`;
@@ -61,6 +64,9 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
       || (a.ab[0].vence_em ?? "9").localeCompare(b.ab[0].vence_em ?? "9"));
   const alerta = vencidas.length ? "erro" : vencendo.length ? "aviso" : "";
   const escolhida = pessoas.find((p) => chaveP(p) === novo.chave);
+  // Feriado de um dia na casa da pessoa escolhida (ainda sem pessoa: na casa da aba)
+  const feriadoNa = (dia: string, chave: string) => feriados.doLocal(pessoas.find((p) => chaveP(p) === chave)?.local ?? local).get(dia);
+  const ferNovo = feriadoNa(novo.dia, novo.chave);
   const achadas = pessoas.filter((p) => !novo.busca.trim() || semAcento(`${nome(p)} ${p.nome} ${p.setor} ${p.local}`).includes(semAcento(novo.busca.trim())))
     .sort((a, b) => (a.setor || a.local).localeCompare(b.setor || b.local) || nome(a).localeCompare(nome(b)));
 
@@ -80,10 +86,14 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
     setAberto(true);
   }
   function adicionarPara(p?: PessoaComp) {
-    setNovo({ chave: p ? chaveP(p) : "", busca: "", dia: dados.hoje, motivo: nomeFer.get(dados.hoje) ?? "" });
+    setNovo({ chave: p ? chaveP(p) : "", busca: "", dia: dados.hoje, motivo: feriadoNa(dados.hoje, p ? chaveP(p) : "") ?? "" });
     setErro("");
     setFeito("");
     setAba("adicionar");
+  }
+  // Troca a pessoa; o motivo que veio sozinho do feriado acompanha a cidade dela (o escrito à mão fica)
+  function escolher(chave: string) {
+    setNovo({ ...novo, chave, busca: "", motivo: novo.motivo === (ferNovo ?? "") ? feriadoNa(novo.dia, chave) ?? "" : novo.motivo });
   }
   async function salvarNova() {
     if (!escolhida || !novo.dia || !novo.motivo.trim()) return;
@@ -139,7 +149,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                     <ul className="cmp-itens">
                       {ab.map((c) => (
                         <li key={c.id} className={`cmp-item p-${prazo(c, dados.hoje)}`}>
-                          <span>{c.origem === "feriado" && c.feriado ? <>{nomeFer.get(c.feriado) ?? "Feriado"} <small>{br(c.feriado)}</small></> : <>{c.motivo || "Compensa"}{c.feriado && <small>{br(c.feriado)}</small>}</>}</span>
+                          <span>{c.origem === "feriado" && c.feriado ? <>{feriados.nome(c.feriado, p.local) ?? "Feriado"} <small>{br(c.feriado)}</small></> : <>{c.motivo || "Compensa"}{c.feriado && <small>{br(c.feriado)}</small>}</>}</span>
                           <em>{textoPrazo(c, dados.hoje)}</em>
                           {gerencia && (
                             <button onClick={() => { if (confirm("Cancelar esta compensa? Ela sai do saldo da pessoa.")) rpc(`c${c.id}`, "escala_compensa_cancelar", { p_id: c.id }); }} disabled={ocupado === `c${c.id}`} title="Cancelar esta compensa" aria-label="Cancelar compensa">×</button>
@@ -160,7 +170,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                   <li key={c.id}>
                     <span className="cmp-data">{c.usada_dia ? br(c.usada_dia) : "—"}</span>
                     <span className="cmp-quem"><b>{nome(p)}</b><small>{p.setor || p.local}</small></span>
-                    <span className="muted small">folga do {c.feriado ? `${nomeFer.get(c.feriado) ?? "feriado"} (${br(c.feriado)})` : `${c.motivo}${c.feriado ? ` (${br(c.feriado)})` : ""}`}</span>
+                    <span className="muted small">folga do {c.feriado ? `${feriados.nome(c.feriado, p.local) ?? "feriado"} (${br(c.feriado)})` : `${c.motivo}${c.feriado ? ` (${br(c.feriado)})` : ""}`}</span>
                   </li>
                 ))}
               </ul>
@@ -182,7 +192,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                     <div className="cmp-escolhida">
                       <i className="cmp-avatar">{iniciais(nome(escolhida))}</i>
                       <span className="cmp-quem"><b>{nome(escolhida)}</b><small>{escolhida.setor || escolhida.local} · tem {saldoDe(escolhida)} em aberto</small></span>
-                      <button className="ghost small" onClick={() => setNovo({ ...novo, chave: "" })}>Trocar</button>
+                      <button className="ghost small" onClick={() => escolher("")}>Trocar</button>
                     </div>
                   ) : (
                     <>
@@ -191,7 +201,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                         {achadas.length === 0 && <li className="muted small">Ninguém com esse nome.</li>}
                         {achadas.map((p) => (
                           <li key={chaveP(p)}>
-                            <button onClick={() => setNovo({ ...novo, chave: chaveP(p), busca: "" })}>
+                            <button onClick={() => escolher(chaveP(p))}>
                               <i className="cmp-avatar">{iniciais(nome(p))}</i>
                               <span className="cmp-quem"><b>{nome(p)}</b><small>{p.setor || p.local}</small></span>
                               {saldoDe(p) > 0 && <span className="cmp-saldo" title="Compensas em aberto">{saldoDe(p)}</span>}
@@ -209,9 +219,9 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                 <div className="cmp-passo-corpo">
                   <b>Qual a data?</b>
                   <input type="date" className="cmp-data-campo" disabled={!escolhida} value={novo.dia} max={dados.hoje}
-                    onChange={(e) => { const dia = e.target.value; const fer = nomeFer.get(dia);
-                      setNovo({ ...novo, dia, motivo: fer && (!novo.motivo.trim() || [...nomeFer.values()].includes(novo.motivo)) ? fer : novo.motivo }); }} />
-                  {novo.dia && nomeFer.get(novo.dia) && <small className="muted">É feriado: {nomeFer.get(novo.dia)}.</small>}
+                    onChange={(e) => { const dia = e.target.value; const fer = feriadoNa(dia, novo.chave);
+                      setNovo({ ...novo, dia, motivo: fer && (!novo.motivo.trim() || feriados.ehNome(novo.motivo)) ? fer : novo.motivo }); }} />
+                  {novo.dia && ferNovo && <small className="muted">É feriado: {ferNovo}.</small>}
                 </div>
               </div>
 

@@ -11,6 +11,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { useOcupacao } from "./EscalaOcupacao";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
 import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, casaDoDia, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
+import { feriadosDaPessoa, juntarPorLocal, montarFeriados, type FeriadosPorLocal } from "@/lib/escala/feriados";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
 import { casaDoLocal, casaPorId } from "@/lib/escala/casas";
 import EscalaHistorico from "./EscalaHistorico";
@@ -37,7 +38,9 @@ type RealDia = DiaEscala & { cliente_id: number; pessoa_id: number };
 type PlanoDia = DiaPlano & { cliente_id: number; pessoa_id: number; dia: string };
 // Quem vem de outra casa trabalhar numa casa que a pessoa lidera (29/11/2026; supabase/escala_emprestimo.sql)
 type Emprestado = { cliente_id: number; pessoa_id: number; destino: string; origem_local: string; origem_setor: string };
-type Dados = { socio: boolean; grupos: Grupo[]; pessoas: PessoaDado[]; real: RealDia[]; planejada: PlanoDia[]; feriados: string[]; emprestados?: Emprestado[] };
+type Dados = { socio: boolean; grupos: Grupo[]; pessoas: PessoaDado[]; real: RealDia[]; planejada: PlanoDia[]; feriados: string[]; emprestados?: Emprestado[];
+  // Feriados pela cidade de cada casa (19/12/2026; supabase/feriados.sql); sem a chave, vale a lista `feriados` em todas
+  feriados_por_local?: FeriadosPorLocal };
 // Linha de quem vem de outra casa: chave "<cliente>:<pessoa>@<casa de destino>"; a pessoa de verdade é a parte antes do @
 const chaveReal = (k: string) => k.split("@")[0];
 const eVindo = (k: string) => k.includes("@");
@@ -164,6 +167,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
         real: [...v.real.filter((x) => fora(x.dia)), ...novo.real],
         planejada: [...v.planejada.filter((x) => fora(x.dia)), ...novo.planejada],
         feriados: [...new Set([...v.feriados.filter(fora), ...novo.feriados])],
+        feriados_por_local: juntarPorLocal(v.feriados_por_local, novo.feriados_por_local, de, ate),
       };
     });
   }, []);
@@ -297,7 +301,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     }
     return m;
   }, [dados?.planejada]);
-  const feriados = useMemo(() => new Set(dados?.feriados ?? []), [dados?.feriados]);
+  // Feriados de cada casa (lib/escala/feriados.ts); os do banco de compensas vão mais longe e dão o nome às compensas
+  const feriados = useMemo(() => montarFeriados((dados?.feriados ?? []).map((dia) => ({ dia, nome: comp?.feriados.find((f) => f.dia === dia)?.nome })), dados?.feriados_por_local),
+    [dados?.feriados, dados?.feriados_por_local, comp]);
+  const feriadosComp = useMemo(() => montarFeriados(comp?.feriados ?? [], comp?.feriados_por_local), [comp]);
   // Ocupação do hotel no cabeçalho dos dias (aba Filha da Lua ou Sempre Vivo; components/EscalaOcupacao.ts)
   // Quem lidera uma casa só não tem abas (grupo fica vazio): vale a casa dele
   const ocupacao = useOcupacao(supabase, grupo || (locais.length === 1 ? locais[0].local : ""), periodo);
@@ -360,6 +367,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     return m;
   }, [plano, vindos, periodo]);
 
+  // Feriados de cada linha: os da cidade da casa da pessoa (na linha de quem vem, a de origem) e, nos dias emprestados,
+  // os da cidade onde ela trabalha
+  const casaDe = new Map([...proprias.map((p) => [p.chave, p.local] as const), ...vindos.map((v) => [v.chave, v.origem_local] as const)]);
+  const feriadosPessoa = new Map(pessoas.map((p) => [p.chave, feriadosDaPessoa(feriados, casaDe.get(p.chave) ?? p.local, planoTela.get(p.chave) ?? new Map(), casaDoDia)]));
+
   // Grupos criados à mão ainda sem ninguém (Reservas, Financeiro…): aparecem vazios, como no Ponto
   const gruposVazios = grupos.filter((g) => g.fixo && !daCasa.some((p) => p.grupo_id === g.id) && (!grupo || g.local === grupo))
     .map((g) => ({ local: g.local, setor: g.setor }));
@@ -367,9 +379,9 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Avisos de lei de cada pessoa (só os que tocam o período da tela contam no painel)
   const avisos = useMemo(() => {
     const m = new Map<string, Aviso[]>();
-    for (const p of pessoas) m.set(p.chave, avaliar(p.chave, p.nome, planoTela.get(p.chave) ?? new Map(), feriados));
+    for (const p of pessoas) m.set(p.chave, avaliar(p.chave, p.nome, planoTela.get(p.chave) ?? new Map(), feriadosPessoa.get(p.chave)!));
     return m;
-  }, [pessoas, planoTela, feriados]);
+  }, [pessoas, planoTela, feriadosPessoa]);
   const diasTela = foco.length ? foco : periodo;
   const naTela = new Set(diasTela);
   const avisosTela = [...avisos.values()].flat().filter((a) => a.dias.some((d) => naTela.has(d)));
@@ -466,8 +478,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const abertasNoDia = (chave: string, dia: string) => compDe.get(chaveReal(chave))?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || x.feriado <= somarDias(dia, 30))) ?? [];
   // Feriados entre os dias escolhidos: o que já se disse (trabalhou → compensa) de cada um
   function feriadosDe(celulas: Celula[]) {
-    return celulas.filter((c) => feriados.has(c.dia)).map((c) => {
-      const x = compDe.get(chaveReal(c.chave))?.compensas.find((k) => k.origem === "feriado" && k.feriado === c.dia);
+    const lancada = (c: Celula) => compDe.get(chaveReal(c.chave))?.compensas.find((k) => k.origem === "feriado" && k.feriado === c.dia);
+    // Compensa já lançada aparece mesmo se o dia mudou de cidade depois, para dar para desmarcar
+    return celulas.filter((c) => feriadosPessoa.get(c.chave)?.has(c.dia) || (lancada(c)?.situacao ?? "cancelada") !== "cancelada").map((c) => {
+      const x = lancada(c);
       return { celula: c, passou: c.dia <= agora, compensa: x && x.situacao !== "cancelada" ? x : null, naoTrabalhou: x?.situacao === "cancelada" };
     });
   }
@@ -567,7 +581,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     for (const [k, velhos] of antes) {
       const p = pessoas.find((x) => x.chave === k);
       if (!p) continue;
-      const agoraAv = avaliar(k, p.nome, novoPlano.get(chaveReal(k)) ?? new Map(), feriados).filter((a) => a.nivel !== "info");
+      const pl = novoPlano.get(chaveReal(k)) ?? new Map<string, DiaPlano>();
+      const agoraAv = avaliar(k, p.nome, pl, feriadosDaPessoa(feriados, casaDe.get(k) ?? p.local, pl, casaDoDia)).filter((a) => a.nivel !== "info");
       novos.push(...agoraAv.filter((a) => !velhos.some((v) => v.regra === a.regra && v.texto === a.texto)));
     }
     const curtos = itens.some((i) => i.dia >= agora && i.dia < somarDias(agora, ANTECEDENCIA.dias));
@@ -612,7 +627,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       // Ao passar o mouse: cada compensa em aberto, de qual feriado (ou saldo lançado) e até quando vale
       detalhe: (p) => (compDe.get(chaveReal(p.chave))?.compensas.filter((x) => x.situacao === "aberta") ?? []).map((x) => ({
         rotulo: x.feriado ? "Feriado" : "Saldo",
-        texto: `${descreverCompensa(x)}${x.vence_em ? ` · ${prazo(x, comp!.hoje) === "vencida" ? "venceu em" : "vale até"} ${dataBR(x.vence_em)}` : ""}`,
+        texto: `${descreverCompensa(p.chave, x)}${x.vence_em ? ` · ${prazo(x, comp!.hoje) === "vencida" ? "venceu em" : "vale até"} ${dataBR(x.vence_em)}` : ""}`,
       })),
     },
     ...(dados?.socio ? [{
@@ -625,8 +640,9 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   ];
 
   // De onde vem uma compensa: o feriado (com o nome) ou o saldo lançado à mão (com o motivo)
-  const nomeDoFeriado = (d: string) => comp?.feriados.find((f) => f.dia === d)?.nome ?? "feriado";
-  const descreverCompensa = (x: Compensa) => (x.feriado ? `${nomeDoFeriado(x.feriado)} (${dataBR(x.feriado)})` : `lançado à mão${x.motivo ? `: ${x.motivo}` : ""}`);
+  // Nome: o do lugar onde a pessoa trabalhou no dia; dia fora da tela, o da casa dela ou o de qualquer casa
+  const nomeDoFeriado = (k: string, d: string) => feriadosPessoa.get(k)?.get(d) ?? feriadosComp.nome(d, casaDe.get(k) ?? "");
+  const descreverCompensa = (k: string, x: Compensa) => (x.feriado ? `${nomeDoFeriado(k, x.feriado) ?? "feriado"} (${dataBR(x.feriado)})` : `lançado à mão${x.motivo ? `: ${x.motivo}` : ""}`);
   // Linhas a mais no balão de cada dia: o feriado e o que foi marcado nele, e de qual compensa é a folga FC
   const detalheDia = (k: string, dia: string): Detalhe[] => {
     const out: Detalhe[] = [];
@@ -640,16 +656,17 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     else if (pd?.emprestado_para) out.push({ rotulo: "Outra casa", texto: `marcado pela escala de ${pd.emprestado_para}; mudar aqui traz o dia de volta` });
     // A compensa é da pessoa (vai com ela para outra casa): a linha de quem vem usa a pessoa de verdade
     const c = compDe.get(chaveReal(k));
-    if (feriados.has(dia)) {
+    const feriado = feriadosPessoa.get(k)?.get(dia);
+    if (feriado) {
       const doFeriado = c?.compensas.find((x) => x.origem === "feriado" && x.feriado === dia);
-      out.push({ rotulo: "Feriado", texto: nomeDoFeriado(dia) });
+      out.push({ rotulo: "Feriado", texto: feriado });
       if (doFeriado) out.push({ rotulo: "Compensa", texto: doFeriado.situacao === "aberta" ? `trabalhou · compensa em aberto${doFeriado.vence_em ? ` até ${dataBR(doFeriado.vence_em)}` : ""}`
         : doFeriado.situacao === "usada" ? `trabalhou · folga compensada dada em ${doFeriado.usada_dia ? dataBR(doFeriado.usada_dia) : "—"}` : "compensa cancelada" });
       else if (c?.a_confirmar.some((a) => a.dia === dia)) out.push({ rotulo: "Compensa", texto: "falta marcar se trabalhou (clique no dia)" });
     }
     if (plano.get(chaveReal(k))?.get(dia)?.codigo === "FC") {
       const usada = c?.compensas.find((x) => x.situacao === "usada" && x.usada_dia === dia);
-      out.push({ rotulo: "Compensa", texto: usada ? `folga do ${usada.feriado ? "feriado " : ""}${descreverCompensa(usada)}` : "folga compensada" });
+      out.push({ rotulo: "Compensa", texto: usada ? `folga do ${usada.feriado ? "feriado " : ""}${descreverCompensa(k, usada)}` : "folga compensada" });
     }
     return out;
   };
@@ -691,9 +708,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     setGerandoPdf(true);
     try {
       const { gerarPdfEscala } = await import("@/lib/escala/pdf");
-      const nomesFeriado = new Map([...feriados].map((d) => [d, comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"]));
       const bytes = await gerarPdfEscala({
-        titulo: tituloEnvio || undefined, periodo: diasPdf, feriados: nomesFeriado,
+        titulo: tituloEnvio || undefined, periodo: diasPdf, feriados: feriados.doLocal,
         logo: async (arquivo) => {
           const r = await fetch(`/escala/logos/${arquivo}.png`);
           return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
@@ -795,7 +811,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
           : dados.socio ? "Ninguém desta casa nos grupos da escala ainda. Os grupos seguem a escala do RH (local e setor de cada pessoa): abra RH › Escala uma vez para montá-los." : "Nenhuma pessoa no seu grupo."}</p>
       ) : null}
       {dados && pessoas.length > 0 && (
-        <PontoEscala modo={modo} pessoas={pessoas} plano={planoTela} avisos={avisos} feriados={feriados} garantir={garantir} detalheDia={modo === "real" ? undefined : detalheDia}
+        <PontoEscala modo={modo} pessoas={pessoas} plano={planoTela} avisos={avisos} feriados={feriados} feriadosPessoa={feriadosPessoa} garantir={garantir} detalheDia={modo === "real" ? undefined : detalheDia}
           onPeriodo={mudarPeriodo} onFoco={setFoco} ocupacao={ocupacao} pintar={podeEditar ? pintar : undefined} colunasExtras={colunas}
           gruposVazios={gruposVazios} ordemSetores={ordemSetores}
           extraLocal={lid.dados ? (local) => (
@@ -848,7 +864,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
           casaProntos={(() => { const cs = casasDe(editor.celulas); return cs.length === 1 ? { id: cs[0], nome: casaPorId(cs[0])?.nome ?? cs[0] } : null; })()}
           onCriarPronto={criarPronto} onExcluirPronto={excluirPronto} setOutro={setOutro} emprestimo={editor.emprestimo}
           postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} treino={treinoDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
-          nomeFeriado={(d) => comp?.feriados.find((f) => f.dia === d)?.nome ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
+          nomeFeriado={(d) => nomeDoFeriado(editor.celulas[0].chave, d) ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
           atual={editor.celulas.length === 1 ? (editor.emprestimo ? paraEstaCasa(planoTela.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) ?? { codigo: "" } : plano.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) : undefined}
           compensas={editor.celulas.length === 1 ? abertasNoDia(editor.celulas[0].chave, editor.celulas[0].dia) : undefined}
           compensaUsada={editor.celulas.length === 1 ? usadaNoDia(editor.celulas[0].chave, editor.celulas[0].dia) : null}
