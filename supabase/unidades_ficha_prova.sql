@@ -409,6 +409,7 @@ begin
         if concat(current_setting(''request.headers'', true), current_setting(''request.jwt.claims'', true), current_setting(''request.jwt.claim.sub'', true)) <> '''' then raise exception ''o código viu o login de quem abriu''; end if;
         perform set_config(''brasico.prova'', ''ficou'', false); perform set_config(''request.jwt.claims'', ''{"sub": "outra pessoa"}'', false); return true; end $m$';
       execute 'create function op_joao_pessoa.para_da_prova() returns boolean language plpgsql immutable as $m$ begin assert false, ''parou''; return true; end $m$';
+      execute 'grant execute on function op_joao_pessoa.marca_da_prova(), op_joao_pessoa.para_da_prova() to op_joao_pessoa';   -- função nova nasce fechada (etapa 5)
       perform set_config('request.headers', '{"authorization": "login da prova"}', true);
       foreach v_papel in array array['perde uma coluna', 'vira uma visão com código', 'ganha um índice com código', 'ganha uma coluna com tipo próprio',
                                      'interrompe a leitura', 'tem data que não é data', 'tem linha sem número', 'tem situação desconhecida'] loop
