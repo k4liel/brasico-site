@@ -21,7 +21,7 @@ const RESTAURANTES = [
   { id: "joao-pessoa", nome: "João Pessoa", icone: <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 12.5V21M18 3c-2.5 1.5-4 4.5-4 8h4M18 3v18" transform="translate(2 0)" /> },
 ];
 
-export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" }) {
+export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
   const [tema, setTema] = useState<"light" | "dark">("dark");
   useEffect(() => {
     setTema(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -123,6 +123,8 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
           {ve("brainstorm") && <Item href="/brainstorm" on={ativo === "brainstorm"} vis={aberto} icone={I.brainstorm}>Brainstorm</Item>}
           {ve("whatsapp") && <Item href="/whatsapp" on={ativo === "whatsapp"} vis={aberto} icone={I.whatsapp}>WhatsApp</Item>}
 
+          {/* Casas (20/12/2026, pedido do dono): tudo de cada casa num lugar só; por enquanto só os administradores (sem linha em usuario_areas) */}
+          {areas === null && <Item href="/casas" on={ativo === "casas"} vis={aberto} icone={I.casas}>Casas</Item>}
           {ve("totvs") && <Item href="/vendas" on={ativo === "vendas"} vis={aberto} icone={I.vendas}>Vendas · TOTVS</Item>}
           {ve("rh") && (<>
             {/* RH: um item que abre e fecha (começa fechado), com o RH · eSocial e a Escala dentro */}
@@ -253,6 +255,7 @@ const I = {
   projetos: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />,
   brainstorm: <><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3Z" /></>,
   whatsapp: <path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4.1A8 8 0 1 1 20 11.5Z" />,
+  casas: <><path d="M4.5 12v8h15v-8M3 8l2-4h14l2 4a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z" /><path d="M10 20v-4.5h4V20" /></>,
   vendas: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   rh: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>,
   escala: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h4M14 13h3M14 17h3" /></>,

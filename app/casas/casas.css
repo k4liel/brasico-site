@@ -1,0 +1,165 @@
+/* Página Casas (/casas): o que fica em volta das duas visões. Classes cs-; o Painel usa pc- (painel.css) e a Ficha, fc- (ficha.css).
+   As cores da situação moram aqui e valem para as duas: o mesmo assunto tem sempre a mesma cor. */
+.casas {
+  --cs-cartao: var(--panel);
+  --cs-acao: #c0473b; --cs-acao-txt: #a5392e;
+  --cs-vence: #b7832a; --cs-vence-txt: #7c560e;
+  --cs-falta: #8592a8;
+  --cs-ok: #5c9a6b; --cs-ok-txt: #2f7a3e;
+  --cs-muted: #616a7c;
+  --cs-ouro-txt: #7c5d28;
+  --cs-curva: cubic-bezier(.2, .7, .2, 1);
+  --cs-hachura: repeating-linear-gradient(135deg, var(--cs-falta) 0 1.5px, transparent 1.5px 5px);
+  --cs-margem: clamp(16px, 2.4vw, 40px);
+  max-width: 2080px; margin: 0 auto; padding: 18px var(--cs-margem) 64px;
+}
+:root[data-theme="dark"] .casas {
+  --cs-cartao: #161a22;
+  --cs-acao: #e5806f; --cs-acao-txt: #ee9485;
+  --cs-vence: #e0b25c; --cs-vence-txt: #e8c27a;
+  --cs-falta: #77839b;
+  --cs-ok: #62a572; --cs-ok-txt: #7ccb8b;
+  --cs-muted: #9aa1b1;
+  --cs-ouro-txt: #d8b87c;
+}
+.casas :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.casas .cs-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- situação: pontinho, etiqueta e barra ---------- */
+.cs-ponto { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.cs-ponto.cs-s-acao, .cs-barra > .cs-s-acao { background: var(--cs-acao); }
+.cs-ponto.cs-s-vence, .cs-barra > .cs-s-vence { background: var(--cs-vence); }
+.cs-ponto.cs-s-ok, .cs-barra > .cs-s-ok { background: var(--cs-ok); }
+.cs-ponto.cs-s-falta { box-shadow: inset 0 0 0 2px var(--cs-falta); }
+.cs-ponto.cs-s-info { background: var(--line-strong); }
+.cs-barra { display: flex; gap: 2px; height: 5px; }
+.cs-barra > i { min-width: 5px; border-radius: 2px; }
+.cs-barra > .cs-s-falta { background: var(--cs-hachura); box-shadow: inset 0 0 0 1px var(--cs-falta); }
+.cs-etq { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; color: var(--text); background: var(--seg); }
+.cs-etq.cs-s-acao { color: var(--cs-acao-txt); background: color-mix(in srgb, var(--cs-acao) 14%, transparent); }
+.cs-etq.cs-s-vence { color: var(--cs-vence-txt); background: color-mix(in srgb, var(--cs-vence) 16%, transparent); }
+.cs-etq.cs-s-ok { color: var(--cs-ok-txt); background: color-mix(in srgb, var(--cs-ok) 15%, transparent); }
+.cs-etq.cs-s-falta { color: var(--text); background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cs-seta { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+button.cs-copiar { padding: 2px 8px; border-radius: 6px; background: none; color: var(--cs-muted); font-size: 12.5px; box-shadow: inset 0 0 0 1px var(--border); transition: color .15s, box-shadow .15s; }
+button.cs-copiar:hover { color: var(--strong); box-shadow: inset 0 0 0 1px var(--line-strong); filter: none; }
+button.cs-copiar.feito { color: var(--ok); }
+
+/* ---------- faixa das casas ---------- */
+.cs-faixa ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 10px; max-width: calc(var(--n) * 400px); }
+.cs-faixa li { min-width: 0; container-type: inline-size; }
+.cs-faixa a { position: relative; display: flex; flex-direction: column; height: 100%; padding: 13px 16px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--cs-cartao); color: var(--text); text-decoration: none; transition: border-color .2s, background .2s, transform .2s var(--cs-curva); }
+.cs-faixa a:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+.cs-faixa a[aria-current] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: color-mix(in srgb, var(--gold) 9%, var(--cs-cartao)); transform: none; }
+.cs-faixa strong { font-family: var(--font-serif), Georgia, serif; font-size: 17px; font-weight: 600; line-height: 1.25; color: var(--strong); }
+.cs-faixa .cs-curto { display: none; }
+.cs-faixa small { margin-top: 2px; font-size: 12.5px; color: var(--cs-muted); }
+.cs-faixa .cs-barra { margin: 10px 0 7px; }
+.cs-faixa .cs-barra:empty { border-radius: 2px; background: var(--seg); }
+.cs-faixa .cs-conta { font-size: 12.5px; line-height: 1.4; color: var(--text); }
+.cs-faixa .cs-conta > span { white-space: nowrap; } .cs-resumida { display: none; } .cs-so-papel { display: none; }
+/* Cartão estreito (tela média ou muitas casas): nome curto, e a cidade fica só na linha da casa */
+@container (max-width: 226px) {
+  .cs-faixa .cs-longo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cs-faixa .cs-curto { display: inline; }
+  .cs-faixa small { display: none; }
+  /* e a conta, só o mais grave e quanto mais há: três linhas de números não se leem */
+  .cs-faixa .cs-inteira { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .cs-faixa .cs-resumida { display: block; }
+}
+
+/* ---------- linha da casa ---------- */
+.cs-casa { display: flex; align-items: center; gap: 10px; margin: 24px 0 18px; }
+.cs-nome { flex: 1; min-width: 0; }
+.cs-nome h1 { margin: 0; font-size: 34px; line-height: 1.15; letter-spacing: -.005em; text-wrap: balance; }
+.cs-nome p { margin: 5px 0 0; font-size: 14.5px; color: var(--cs-muted); }
+.cs-lida { font-size: 13px; color: var(--cs-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.casas .cs-botao { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--cs-cartao); color: var(--text); font-size: 13.5px; font-weight: 500; transition: border-color .15s, background .15s; }
+.casas .cs-botao:hover { border-color: var(--line-strong); background: var(--seg); filter: none; }
+.casas .cs-botao:disabled { opacity: .6; }
+.cs-botao svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.casas .cs-botao.cs-cheio { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, var(--cs-cartao)); color: var(--strong); padding: 0 18px; }
+.cs-gira { animation: cs-gira 1s linear infinite; }
+@keyframes cs-gira { to { transform: rotate(360deg); } }
+.cs-imprimir { order: 1; } .cs-lida { order: 2; margin-left: 6px; } .cs-atualizar { order: 3; } .cs-ver { order: 4; }
+.cs-ver { display: grid; grid-template-columns: auto auto; gap: 2px; padding: 3px; margin-left: 6px; border-radius: 12px; background: var(--seg); box-shadow: inset 0 0 0 1px var(--border); }
+.casas .cs-ver button { min-height: 36px; padding: 0 18px; border-radius: 9px; background: none; color: color-mix(in srgb, var(--text) 45%, var(--cs-muted)); font-size: 14px; font-weight: 500; transition: color .15s, background .15s; }
+.casas .cs-ver button:hover { color: var(--strong); filter: none; }
+.casas .cs-ver button[aria-pressed="true"] { background: var(--cs-cartao); color: var(--strong); box-shadow: inset 0 0 0 1px var(--gold), 0 1px 2px var(--shadow); }
+:root[data-theme="dark"] .casas .cs-ver button[aria-pressed="true"] { background: color-mix(in srgb, var(--gold) 13%, var(--cs-cartao)); }
+
+.cs-corpo { animation: cs-entra .26s var(--cs-curva); }
+@keyframes cs-entra { from { opacity: 0; transform: translateY(5px); } }
+
+/* ---------- avisos, recados e esqueleto ---------- */
+.cs-aviso { margin: 0 0 14px; padding: 11px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--cs-cartao); font-size: 13.5px; color: var(--cs-muted); }
+.cs-faixa + .cs-aviso { margin: 12px 0 0; }
+.cs-aviso p { margin: 0; } .cs-aviso b { color: var(--strong); font-weight: 600; }
+.cs-aviso details { margin-top: 6px; } .cs-aviso summary { width: fit-content; cursor: pointer; padding: 4px 0; } .cs-aviso details p { margin-top: 4px; font-size: 12.5px; overflow-wrap: anywhere; }
+.casas .cs-link { padding: 4px 2px; margin: -4px 0; background: none; color: var(--cs-ouro-txt); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.cs-recado { display: grid; justify-items: center; gap: 10px; margin: 24px 0; padding: clamp(40px, 9vh, 96px) 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--cs-cartao); text-align: center; }
+.cs-recado h1 { margin: 0; font-size: 26px; text-wrap: balance; }
+.cs-recado p { margin: 0 0 10px; max-width: 460px; color: var(--cs-muted); }
+.cs-osso { display: block; border-radius: 12px; background: var(--seg); animation: cs-pulsa 1.4s ease-in-out infinite alternate; }
+.cs-nome .cs-osso { border-radius: 8px; max-width: 80%; }
+.cs-faixa .cs-osso { height: 108px; border-radius: 14px; }
+@keyframes cs-pulsa { to { opacity: .5; } }
+.cs-esqueleto { display: grid; gap: 14px; }
+.cs-esqueleto .cs-osso { border-radius: 16px; }
+.cs-esq-numeros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.cs-esq-grade { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+.cs-esq-ficha { grid-template-columns: 208px minmax(0, 1fr) 292px; gap: 32px; }
+.cs-esq-ficha > div { display: grid; align-content: start; gap: 12px; }
+.cs-esq-ficha > div:not(:nth-child(3)) .cs-osso { border-radius: 8px; }
+
+@media (max-width: 1180px) {
+  .casas .cs-atualizar, .casas .cs-imprimir { width: 40px; padding: 0; } .cs-atualizar span, .cs-imprimir span { display: none; }
+  .cs-nome h1 { font-size: 30px; }
+  .cs-esq-ficha { grid-template-columns: 180px minmax(0, 1fr); } .cs-esq-ficha > div:nth-of-type(3) { display: none; }
+}
+/* Tela de toque: nada menor que um dedo */
+@media (max-width: 1023px), (pointer: coarse) {
+  .casas .cs-ver button, .casas .cs-link { min-height: 40px; }
+  button.cs-copiar { min-height: 40px; padding: 2px 14px; }
+}
+/* Celular e tablet em pé: a faixa rola de lado e o seletor ocupa a largura toda */
+@media (max-width: 760px) {
+  .casas { padding-top: 12px; padding-bottom: 40px; }
+  .cs-faixa { margin: 0 calc(var(--cs-margem) * -1); }
+  .cs-faixa ul { position: relative; display: flex; gap: 8px; max-width: none; padding: 2px var(--cs-margem); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .cs-faixa ul::-webkit-scrollbar { display: none; }
+  .cs-faixa li { flex: none; container-type: normal; }
+  .cs-faixa li.cs-osso { width: 168px; height: 66px; }
+  .cs-faixa a { min-width: 124px; height: 66px; justify-content: center; padding: 0 13px; border-radius: 12px; }
+  .cs-faixa a:hover { transform: none; }
+  .cs-faixa .cs-longo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cs-faixa .cs-curto { display: inline; } .cs-faixa small { display: none; }
+  .cs-faixa strong { font-size: 15px; white-space: nowrap; }
+  .cs-faixa .cs-barra { height: 4px; margin: 5px 0 4px; }
+  .cs-faixa .cs-conta { font-size: 12px; line-height: 1.3; white-space: nowrap; }
+  .cs-casa { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 8px; margin: 18px 0 14px; }
+  .cs-nome { grid-column: 1; grid-row: 1; } .cs-imprimir { grid-column: 2; grid-row: 1; } .cs-atualizar { grid-column: 3; grid-row: 1; }
+  .casas .cs-botao { align-self: start; }
+  .cs-nome h1 { font-size: 26px; } .cs-nome p { font-size: 14px; }
+  .cs-lida { grid-column: 1 / -1; margin: 2px 0 0; }
+  .cs-ver { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; margin: 12px 0 0; }
+  .casas .cs-ver button { min-height: 40px; padding: 0 8px; }
+  .cs-esq-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cs-esq-grade, .cs-esq-ficha { grid-template-columns: minmax(0, 1fr); }
+  .cs-esq-ficha > div:nth-of-type(1) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .casas *, .casas *::before, .casas *::after { animation: none !important; transition: none !important; }
+}
+
+/* Imprimir: só a ficha, em papel branco, mesmo no tema escuro */
+@media print {
+  .casas, :root[data-theme="dark"] .casas {
+    --bg: #fff; --panel: #fff; --text: #232733; --muted: #5b6475; --border: #dcd8ce; --line-strong: #b9bec9; --strong: #1c2a48; --gold: #8a6a33; --seg: #f1f0ec; --soft: #f7f3ea; --shadow: transparent; --ok: #2f7a3e;
+    --cs-cartao: #fff; --cs-acao: #c0473b; --cs-acao-txt: #a5392e; --cs-vence: #b7832a; --cs-vence-txt: #7c560e; --cs-falta: #8592a8; --cs-ok: #5c9a6b; --cs-ok-txt: #2f7a3e; --cs-muted: #5b6475; --cs-ouro-txt: #7c5d28;
+    max-width: none; padding: 0; color: var(--text); color-scheme: light;
+  }
+  .cs-faixa, .casas .cs-botao, .cs-ver, .cs-aviso { display: none !important; }
+  .cs-casa { display: flex; align-items: baseline; margin: 0 0 10px; }
+  .cs-nome h1 { font-size: 22pt; } .cs-nome p, .cs-lida { font-size: 9.5pt; }
+  .cs-corpo { animation: none; }
+  .pc-painel { display: none !important; } .cs-so-papel { display: block; }
+}

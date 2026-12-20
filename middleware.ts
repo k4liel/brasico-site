@@ -4,6 +4,9 @@ import { caminhoOperacao } from "@/lib/operacaoLocais";
 import { MENUS_GERAL_SLUG, MENUS_HOST, MENUS_URL } from "@/lib/menusLink";
 
 // Páginas de cada área (as mesmas do menu, components/Topo.tsx; tabela usuario_areas). A primeira é a de entrada.
+// /casas não está aqui de propósito: quem tem linha em usuario_areas é levado para a área dele, e a equipe das casas
+// (operacao_pessoas) cai na página dela mais abaixo. Ficam os administradores. Para liberar uma casa a alguém desses
+// grupos, a página entra aqui; o que cada pessoa vê dentro dela já é cortado no banco (supabase/unidades_ficha.sql).
 const PAGINAS_DA_AREA: Record<string, string[]> = {
   projetos: ["/", "/projeto"],
   brainstorm: ["/brainstorm"],

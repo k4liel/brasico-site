@@ -19,9 +19,11 @@ export default function Gaveta({ titulo, sub, fechar, children, topo }: { titulo
   // Vai direto no <body>: dentro da escala (cabeçalhos presos, rolagem) o painel ficava cortado por baixo
   const [pronto, setPronto] = useState(false);
   useEffect(() => setPronto(true), []);
+  // Só fecha quando o clique começou no fundo: selecionar um texto e soltar o mouse do lado de fora não é um clique para sair
+  const noFundo = useRef(false);
   if (!pronto) return null;
   return createPortal(
-    <div className="fx-fundo" onClick={fechar}>
+    <div className="fx-fundo" onPointerDown={(ev) => { noFundo.current = ev.target === ev.currentTarget; }} onClick={() => noFundo.current && fechar()}>
       <aside className="fx-gaveta" role="dialog" aria-label={titulo} onClick={(ev) => ev.stopPropagation()}>
         <header className="fx-gaveta-topo">
           <div><h2>{titulo}</h2>{sub && <p>{sub}</p>}</div>
