@@ -8,7 +8,7 @@ alter table public.totvs_unidades add column if not exists vira_dia_hora int
   check (vira_dia_hora between 1 and 10);
 comment on column public.totvs_unidades.vira_dia_hora is
   'Conta fechada antes desta hora (Fortaleza) é do dia anterior. Nulo = vale a data de movimento da TOTVS.';
-update public.totvs_unidades set vira_dia_hora = 6 where id = 'joao_pessoa';
+update public.totvs_unidades set vira_dia_hora = 6 where id in ('joao_pessoa', 'pipa_centro');
 
 -- Ao vivo: antes da virada, a unidade lê só o dia que ainda está aberto (o de ontem)
 create or replace function public.totvs_ao_vivo()
