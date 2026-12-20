@@ -28,9 +28,12 @@ Toda ferramenta pede o hotel. Só funciona para quem tem a área "Operação do 
   visões, índices, tipos, sequências, funções e procedimentos (sql ou plpgsql), gatilhos; SELECT, INSERT,
   UPDATE, DELETE, MERGE, TRUNCATE, CALL.
 - Não pode (o banco recusa e desfaz): o schema net, mudar search_path, set_config, EXECUTE dentro de funções
-  (SQL montado na hora), SET próprio em função, DO, COPY, comandos de transação ou sessão, GRANT/REVOKE,
+  (SQL montado na hora), SET próprio em função, SET ou RESET dentro do corpo, ler variáveis da
+  conexão (current_setting, pg_settings: para saber quem está usando, use eu()), objetos temporários (pg_temp),
+  funções do sistema que rodam SQL escrito em texto (query_to_xml, ts_stat), dois comandos num só, DO, COPY, comandos de transação ou sessão, GRANT/REVOKE,
   trocar dono, extensões, schemas, papéis, políticas, regras, CREATE TABLE ... AS (crie a tabela e use
   INSERT ... SELECT). O resto do Brasico não existe para você.
+  Dentro de funções, não escreva a palavra execute nem "; set" em textos ou comentários: a trava lê o texto inteiro.
 - Tudo o que você roda fica registrado com o seu nome. Não há lixeira no seu schema: antes de DROP, confira.
 
 ## Funções para as telas (api_*)
