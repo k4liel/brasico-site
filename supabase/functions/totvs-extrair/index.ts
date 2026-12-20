@@ -11,9 +11,9 @@
 // em totvs_dias, sangrias nem fechamentos.
 //
 // Virada do dia (20/12/2026, supabase/totvs_virada_dia.sql): onde a TOTVS troca a data à meia-noite com a casa
-// aberta, totvs_unidades.vira_dia_hora diz até que hora a conta ainda é do dia anterior. A leitura pega o dia e a
-// madrugada do seguinte, em duas chamadas ao mesmo tempo (dois dias numa só estouram o tempo no Pipa), e separa pela
-// hora em que a conta fechou. As NFC-e continuam na data de movimento da TOTVS (a fiscal).
+// aberta, totvs_unidades.vira_dia_hora diz até que hora a conta ainda é do dia anterior. A leitura do dia anterior
+// pede as vendas pela data de integração (dia e seguinte: ~10 s no Pipa, onde a consulta por movimento passa de 130 s)
+// e separa pela hora em que a conta fechou; se vier menos conta do que já conhecemos, vale a consulta por movimento. As NFC-e continuam na data de movimento da TOTVS (a fiscal).
 //
 // Tempo: a função é encerrada pela Supabase em 150 s. Num dia cheio a TOTVS leva 1 a 2 minutos
 // para devolver a CapaVenda, então tudo trabalha contra um prazo único (PRAZO_MS): a CapaVenda
@@ -506,14 +506,37 @@ async function processar(execucaoId: string) {
       if (!Array.isArray(p?.Vendas)) throw new ErroTotvs("resposta de vendas sem a lista Vendas");
       return p;
     };
-    const partes = [capa(ini, `${ex.dia}T23:59:59`)];
-    // A madrugada do dia seguinte, se ele já começou (hora de Fortaleza)
+    // Com virada e o dia seguinte já começado (hora de Fortaleza), a leitura precisa dos dois dias
     const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
     const seguinte = diaSeguinte(ex.dia);
-    if (vira && seguinte <= hoje) partes.push(capa(`${seguinte}T00:00:00`, `${seguinte}T${String(vira - 1).padStart(2, "0")}:59:59`));
-    const lidas = await Promise.all(partes);
-    const vendas: J = lidas.length === 1 ? lidas[0] : Object.fromEntries(["Vendas", "NotasInutilizadas", "NotasCanceladas"]
-      .map((k) => [k, lidas.flatMap((p) => (Array.isArray(p[k]) ? p[k] : []))]));
+    let vendas: J = null;
+    if (vira && seguinte <= hoje) {
+      try {
+        // A TOTVS só aceita um dia de integração por consulta
+        const [p, q] = await Promise.all([ex.dia, seguinte].map((d) =>
+          chamar(c, "CapaVenda/ListPorDataIntegracaoChefweb", (token) => ["/api/CapaVenda/ListPorDataIntegracaoChefweb", json({
+            Token: token, CodigoLoja: c.loja, DataInicialIntegracaoChefweb: `${d}T00:00:00`, DataFinalIntegracaoChefweb: `${d}T23:59:59`,
+            Composicoes: true, NotasInutilizadas: true, ValidaSaltoNota: false,
+          })], log, Date.now() + 45000, 40000)));
+        const juntar = (k: string) => [p, q].flatMap((x) => (Array.isArray(x?.[k]) ? x[k] : []));
+        const { count } = await supabase.from("nfce_notas").select("chave_venda", { count: "exact", head: true })
+          .eq("unidade_id", ex.unidade_id).eq("dia", ex.dia);
+        const movimento = (v: J) => txt(v?.DataMovimento).slice(0, 10);
+        const lista = new Map<string, J>();
+        for (const v of juntar("Vendas")) {
+          if (movimento(v) === ex.dia || movimento(v) === seguinte) lista.set(txt(v.ChaveVenda) || `sem-${lista.size}`, v);
+        }
+        const unicas = [...lista.values()];
+        if (count != null && unicas.filter((v) => movimento(v) === ex.dia).length >= count) {
+          vendas = { Vendas: unicas, NotasInutilizadas: juntar("NotasInutilizadas"), NotasCanceladas: juntar("NotasCanceladas") };
+        }
+      } catch { /* fica a consulta por movimento, abaixo */ }
+      if (!vendas) {
+        const lidas = await Promise.all([capa(ini, `${ex.dia}T23:59:59`), capa(`${seguinte}T00:00:00`, fimDia)]);
+        vendas = Object.fromEntries(["Vendas", "NotasInutilizadas", "NotasCanceladas"]
+          .map((k) => [k, lidas.flatMap((p) => (Array.isArray(p[k]) ? p[k] : []))]));
+      }
+    } else vendas = await capa(ini, `${ex.dia}T23:59:59`);
 
     // Histórico das NFC-e: só as notas
     if (soNotas) {
