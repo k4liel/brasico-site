@@ -8,7 +8,7 @@
 import "@/app/precos/indice.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { Barras, Carregando, Erro, Faisca, ListaBarra, type Filtros, num, pct, reais, mesCurto, dia, fornecedorNome, legivel } from "./ui";
+import { Barras, Carregando, Erro, Faisca, ListaBarra, type Filtros, num, pct, reais, mesCurto, dia, fornecedorNome, legivel, nomeCasa } from "./ui";
 import { Produtos, FichaProduto, Juntar } from "./Produtos";
 import { Fornecedores, FichaFornecedor } from "./Fornecedores";
 import { AltasBaixas, Cruzamento } from "./Analises";
@@ -163,7 +163,7 @@ export default function IndiceCompras() {
           </div>
           <select value={f.casa} onChange={(e) => setF({ ...f, casa: e.target.value })} aria-label="Casa">
             <option value="">Todas as casas</option>
-            {(topo?.casas ?? []).map((c) => <option key={c} value={c}>{c}</option>)}
+            {(topo?.casas ?? []).map((c) => <option key={c} value={c}>{nomeCasa(c)}</option>)}
           </select>
           <select value={f.categoria} onChange={(e) => setF({ ...f, categoria: e.target.value })} aria-label="Categoria">
             <option value="">Todas as categorias</option>
@@ -291,7 +291,7 @@ function VisaoGeral({ args, ir, periodo }: { args: Record<string, unknown>; ir: 
         <div className="ix-cartao">
           <h2>Por casa</h2>
           <p className="ix-sub">{periodo}</p>
-          <ListaBarra itens={g.casas.map((c) => ({ nome: c.casa, valor: c.gasto, detalhe: `${num(c.pct, 1)}%` }))} />
+          <ListaBarra itens={g.casas.map((c) => ({ nome: nomeCasa(c.casa), valor: c.gasto, detalhe: `${num(c.pct, 1)}%` }))} />
           <h3 className="ix-h3">Grupos que mais pesam</h3>
           <ListaBarra itens={g.grupos.slice(0, 8).map((x) => ({ nome: x.grupo, valor: x.gasto, detalhe: x.categoria }))} />
         </div>

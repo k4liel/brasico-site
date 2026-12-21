@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { TopoSimples } from "./Compras";
+import { BotaoArquivo, VoltarDoArquivo } from "./Arquivo";
 
 // Fichas técnicas (Operação · fase 3): fichas copiadas do projeto "Fichas técnicas" (que continua como está),
 // com o custo pelo último preço pago de cada insumo e a venda na TOTVS. Duas abas:
@@ -23,10 +24,12 @@ type Apelido = { id: number; insumo_id: string; apelido: string; unidade_compra:
 type Produto = { unidade_id: string; grupo: string | null; subgrupo: string | null; categoria: string | null; produto: string;
   vendidos_60d: number; preco_medio: number | null; ultima_venda: string; ficha_id: string | null };
 
-// O Cicchetti Midway encerrou em 31/10/2026: fica por último, como arquivo (fichas e último cardápio só para consulta)
-const LOCAIS: Record<string, string> = { cicchetti_centro: "Cicchetti Centro", filha_da_lua: "Filha da Lua", producao: "Produção central", midway: "Cicchetti Midway · arquivo" };
-const CASAS: Record<string, string> = { pipa_centro: "Cicchetti Centro", filha_da_lua: "Filha da Lua", midway: "Cicchetti Midway · arquivo" };
+// O Cicchetti Midway encerrou em 31/10/2026: só aparece na visão do arquivo (botão pequeno no fim da página)
+const LOCAIS: Record<string, string> = { cicchetti_centro: "Cicchetti Centro", filha_da_lua: "Filha da Lua", producao: "Produção central", midway: "Cicchetti Midway" };
+const CASAS: Record<string, string> = { pipa_centro: "Cicchetti Centro", filha_da_lua: "Filha da Lua", midway: "Cicchetti Midway" };
 const ENCERRADAS: Record<string, string> = { midway: "31/10/2026" };
+// As casas de cada visão: as que operam ou, no arquivo, só as encerradas
+const daVisao = (casas: Record<string, string>, arquivo: boolean) => Object.entries(casas).filter(([k]) => (k in ENCERRADAS) === arquivo);
 function AvisoArquivo({ chave, oque }: { chave: string; oque: string }) {
   if (!ENCERRADAS[chave]) return null;
   return (
@@ -55,6 +58,7 @@ export default function Fichas({ userId, userEmail }: { userId: string; userEmai
   const [vendas, setVendas] = useState<Record<string, Venda[]>>({});
   const [aba, setAba] = useState<"fichas" | "menus">("fichas");
   const [aberta, setAberta] = useState<string | null>(null);
+  const [arquivo, setArquivo] = useState(false);
 
   const carregar = useCallback(async () => {
     const [f, c, v] = await Promise.all([
@@ -64,8 +68,10 @@ export default function Fichas({ userId, userEmail }: { userId: string; userEmai
     ]);
     setFichas((f.data ?? []) as Ficha[]);
     setCustos(Object.fromEntries(((c.data ?? []) as Custo[]).map((x) => [x.ficha_id, x])));
+    // Venda de casa encerrada só conta para as fichas do arquivo
+    const doArquivo = new Set(((f.data ?? []) as Ficha[]).filter((x) => x.unidade_negocio in ENCERRADAS).map((x) => x.id));
     const vv: Record<string, Venda[]> = {};
-    for (const x of (v.data ?? []) as Venda[]) (vv[x.ficha_id] ??= []).push(x);
+    for (const x of (v.data ?? []) as Venda[]) if (!(x.unidade_totvs in ENCERRADAS) || doArquivo.has(x.ficha_id)) (vv[x.ficha_id] ??= []).push(x);
     setVendas(vv);
   }, [supabase]);
 
@@ -92,8 +98,9 @@ export default function Fichas({ userId, userEmail }: { userId: string; userEmai
   }
 
   const ficha = aberta ? fichas.find((f) => f.id === aberta) : null;
-  const comCusto = fichas.filter((f) => custos[f.id]?.custo != null).length;
-  const conferidas = fichas.filter((f) => f.conferida).length;
+  const daTela = fichas.filter((f) => (f.unidade_negocio in ENCERRADAS) === arquivo);
+  const comCusto = daTela.filter((f) => custos[f.id]?.custo != null).length;
+  const conferidas = daTela.filter((f) => f.conferida).length;
 
   return (
     <div className="pagina">
@@ -108,19 +115,21 @@ export default function Fichas({ userId, userEmail }: { userId: string; userEmai
         </div>
 
         <div className="es-numeros">
-          <div className="es-numero"><span className="tv-cartao-rotulo">Fichas</span><span className="es-numero-valor">{fichas.length}</span><span className="tv-cartao-detalhe">{conferidas} conferidas com a cozinha</span></div>
+          <div className="es-numero"><span className="tv-cartao-rotulo">Fichas</span><span className="es-numero-valor">{daTela.length}</span><span className="tv-cartao-detalhe">{conferidas} conferidas com a cozinha</span></div>
           <div className="es-numero"><span className="tv-cartao-rotulo">Com custo</span><span className="es-numero-valor">{comCusto}</span><span className="tv-cartao-detalhe">pelo último preço das notas</span></div>
-          <div className="es-numero"><span className="tv-cartao-rotulo">No cardápio</span><span className="es-numero-valor">{Object.keys(vendas).length}</span><span className="tv-cartao-detalhe">vendidas na TOTVS em 30 dias</span></div>
+          <div className="es-numero"><span className="tv-cartao-rotulo">No cardápio</span><span className="es-numero-valor">{daTela.filter((f) => vendas[f.id]).length}</span><span className="tv-cartao-detalhe">vendidas na TOTVS em 30 dias</span></div>
         </div>
 
+        {arquivo && <VoltarDoArquivo onClick={() => setArquivo(false)} />}
         <div className="cp-abas" role="tablist">
           <button role="tab" aria-selected={aba === "fichas"} className={aba === "fichas" ? "on" : ""} onClick={() => setAba("fichas")}>Fichas técnicas</button>
           <button role="tab" aria-selected={aba === "menus"} className={aba === "menus" ? "on" : ""} onClick={() => setAba("menus")}>Menus</button>
         </div>
 
         {aba === "fichas"
-          ? <ListaFichas fichas={fichas} custos={custos} vendas={vendas} abrir={setAberta} onMudou={carregar} />
-          : <Menus fichas={fichas} custos={custos} abrir={setAberta} />}
+          ? <ListaFichas key={String(arquivo)} arquivo={arquivo} fichas={daTela} custos={custos} vendas={vendas} abrir={setAberta} onMudou={carregar} />
+          : <Menus key={String(arquivo)} arquivo={arquivo} fichas={fichas} custos={custos} abrir={setAberta} />}
+        {!arquivo && fichas.length > daTela.length && <BotaoArquivo onClick={() => { setArquivo(true); window.scrollTo({ top: 0 }); }} />}
       </main>
 
       {ficha && <FichaAberta ficha={ficha} custo={custos[ficha.id]} vendas={vendas[ficha.id] ?? []} onMudou={carregar} onFechar={() => setAberta(null)} />}
@@ -131,10 +140,10 @@ export default function Fichas({ userId, userEmail }: { userId: string; userEmai
 // ---------------------------------------------------------------------
 // Aba Fichas técnicas: escolhe o local, depois o grupo; cartões pequenos
 // ---------------------------------------------------------------------
-function ListaFichas({ fichas, custos, vendas, abrir, onMudou }: {
-  fichas: Ficha[]; custos: Record<string, Custo>; vendas: Record<string, Venda[]>; abrir: (id: string) => void; onMudou: () => void;
+function ListaFichas({ arquivo, fichas, custos, vendas, abrir, onMudou }: {
+  arquivo: boolean; fichas: Ficha[]; custos: Record<string, Custo>; vendas: Record<string, Venda[]>; abrir: (id: string) => void; onMudou: () => void;
 }) {
-  const [local, setLocal] = useState("cicchetti_centro");
+  const [local, setLocal] = useState(arquivo ? "midway" : "cicchetti_centro");
   const [grupo, setGrupo] = useState("");
   const [busca, setBusca] = useState("");
   const [revisar, setRevisar] = useState(false);
@@ -159,7 +168,7 @@ function ListaFichas({ fichas, custos, vendas, abrir, onMudou }: {
     <>
       <div className="ft-barra">
         <div className="ft-chips" role="tablist" aria-label="Local">
-          {Object.entries(LOCAIS).map(([k, n]) => (
+          {daVisao(LOCAIS, arquivo).map(([k, n]) => (
             <button key={k} role="tab" aria-selected={local === k && !b} className={local === k && !b ? "on" : ""} onClick={() => { setLocal(k); setGrupo(""); setBusca(""); }}>
               {n}<span>{fichas.filter((f) => f.unidade_negocio === k).length}</span>
             </button>
@@ -459,10 +468,10 @@ function CustoItem({ item, custo, feito, avisar }: { item: Item; custo: number |
 // ---------------------------------------------------------------------
 // Aba Menus: o cardápio de cada casa, ligado às fichas
 // ---------------------------------------------------------------------
-function Menus({ fichas, custos, abrir }: { fichas: Ficha[]; custos: Record<string, Custo>; abrir: (id: string) => void }) {
+function Menus({ arquivo, fichas, custos, abrir }: { arquivo: boolean; fichas: Ficha[]; custos: Record<string, Custo>; abrir: (id: string) => void }) {
   const supabase = useMemo(() => createClient(), []);
   const [produtos, setProdutos] = useState<Produto[] | null>(null);
-  const [casa, setCasa] = useState("pipa_centro");
+  const [casa, setCasa] = useState(arquivo ? "midway" : "pipa_centro");
   const [categoria, setCategoria] = useState("comida");
   const [ligando, setLigando] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -493,7 +502,7 @@ function Menus({ fichas, custos, abrir }: { fichas: Ficha[]; custos: Record<stri
     <>
       <div className="ft-barra">
         <div className="ft-chips" role="tablist" aria-label="Casa">
-          {Object.entries(CASAS).map(([k, n]) => (
+          {daVisao(CASAS, arquivo).map(([k, n]) => (
             <button key={k} role="tab" aria-selected={casa === k} className={casa === k ? "on" : ""} onClick={() => setCasa(k)}>
               {n}<span>{produtos.filter((p) => p.unidade_id === k).length}</span>
             </button>

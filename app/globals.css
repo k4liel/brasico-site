@@ -4347,7 +4347,17 @@ span.pd-mini b { white-space: nowrap; color: var(--strong); font-weight: 600; }
 .tp-encerrada::before, .ft-arquivo-selo::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--muted); opacity: .6; }
 .tp-encerrada-titulo { margin-left: 12px; vertical-align: middle; font-family: inherit; }
 .tp-arquivo { margin: 16px 0 0; display: grid; gap: 8px; }
-.tp-arquivo-cabeca { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.tp-arquivo-cabeca { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 8px; }
+.tp-arquivo-cabeca h1 { margin: 0 0 4px; }
+.tp-arquivo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tp-arquivo-acoes select { width: auto; padding: 8px 12px; border-radius: 10px; background: var(--panel); color: var(--strong); font-size: 14px; font-weight: 600; cursor: pointer; }
+/* "Arquivo" pequeno no fim da página: o único sinal da casa encerrada (components/Arquivo.tsx) */
+.arq-pe { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 24px 0 0; font-size: 12.5px; color: var(--muted); }
+.arq-botao { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; cursor: pointer; color: var(--muted); }
+.arq-botao:hover { color: var(--strong); }
+.arq-botao:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+.arq-voltar { justify-self: start; }
+.arq-voltar + * { margin-top: 12px; }
 .tp-arquivo-cartao { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: minmax(160px, 1.1fr) repeat(5, minmax(0, 1fr)); gap: 16px; align-items: center;
   padding: 16px 20px; border: 1px dashed var(--border); border-radius: 16px; background: transparent; transition: background .15s, border-color .15s; }
 .tp-arquivo-cartao:hover { background: var(--hover-bg); }

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Ir } from "./IndiceCompras";
-import { Barras, Carregando, Erro, ListaBarra, Variacao, baixarPlanilha, brl, dia, fornecedorNome, legivel, mesCurto, num, porUn, reais } from "./ui";
+import { Barras, Carregando, Erro, ListaBarra, Variacao, baixarPlanilha, brl, dia, fornecedorNome, legivel, mesCurto, nomeCasa, num, porUn, reais } from "./ui";
 
 type ItemF = { raiz: string; nome: string | null; gasto: number; gasto_ant: number | null; compras: number; produtos: number; notas: number; ultima: string;
   primeira: string; categoria: string; casas: string[]; pct: number };
@@ -40,7 +40,7 @@ export function Fornecedores({ args, ir }: { args: Record<string, unknown>; ir: 
   }, [supabase, args, q]);
 
   const planilha = () => d && baixarPlanilha("fornecedores", ["Fornecedor", "Raiz do CNPJ", "Gasto", "Período anterior", "% do gasto", "Compras", "Notas", "Produtos", "Categoria principal", "Casas", "Primeira", "Última"],
-    d.itens.map((i) => [fornecedorNome(i.nome), i.raiz, i.gasto, i.gasto_ant, i.pct, i.compras, i.notas, i.produtos, i.categoria, i.casas.join(", "), i.primeira, i.ultima]));
+    d.itens.map((i) => [fornecedorNome(i.nome), i.raiz, i.gasto, i.gasto_ant, i.pct, i.compras, i.notas, i.produtos, i.categoria, i.casas.map(nomeCasa).join(", "), i.primeira, i.ultima]));
 
   return (
     <div className="ix-cartao">
@@ -66,7 +66,7 @@ export function Fornecedores({ args, ir }: { args: Record<string, unknown>; ir: 
                       <td className="r">{i.gasto_ant ? <Variacao v={v} /> : <span className="ix-tag">novo</span>}</td>
                       <td className="r">{num(i.produtos)}</td>
                       <td className="r">{num(i.notas)}</td>
-                      <td><small className="ix-casas">{i.casas.join(" · ")}</small></td>
+                      <td><small className="ix-casas">{i.casas.map(nomeCasa).join(" · ")}</small></td>
                       <td className="r">{dia(i.ultima)}</td>
                     </tr>
                   );
@@ -136,7 +136,7 @@ export function FichaFornecedor({ raiz, casa, ir }: { raiz: string; casa: string
         </div>
         <div className="ix-pilha">
           <div className="ix-cartao"><h2>Por casa</h2><p className="ix-sub">12 meses</p>
-            <ListaBarra itens={f.casas.map((c) => ({ nome: c.casa, valor: c.gasto, detalhe: `última ${dia(c.ultima)}` }))} /></div>
+            <ListaBarra itens={f.casas.map((c) => ({ nome: nomeCasa(c.casa), valor: c.gasto, detalhe: `última ${dia(c.ultima)}` }))} /></div>
           <div className="ix-cartao"><h2>Por categoria</h2><p className="ix-sub">12 meses</p>
             <ListaBarra itens={f.categorias.map((c) => ({ nome: c.categoria, valor: c.gasto }))} /></div>
         </div>

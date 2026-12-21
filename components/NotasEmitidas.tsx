@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { BotaoArquivo, VoltarDoArquivo } from "./Arquivo";
 
 // Aba "NF-e emitidas" da página Notas (12/12/2026, pedido do dono): as notas de venda que as empresas do grupo emitem
 // para outras empresas (hoje a produção do Cicchetti Pipa, Brasico77 filial 0002, pelo Emissor NF-e do Sebrae).
@@ -22,7 +23,7 @@ type Item = {
 // Nome das casas pelo CNPJ do cliente (o emissor guarda a razão social)
 const CASAS: Record<string, string> = {
   "45535181000199": "Cicchetti Ponta Negra",
-  "58076145000156": "Cicchetti Midway (encerrado)",
+  "58076145000156": "Cicchetti Midway",
   "61677089000110": "Cicchetti João Pessoa",
 };
 const EMITENTES: Record<string, string> = { "24021962000276": "Brasico77 · filial 0002 (Cicchetti Pipa)" };
@@ -36,6 +37,9 @@ const qtd = (v: number | null) => (v == null ? "—" : Number(v).toLocaleString(
 const doc = (c: string | null) => (c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c ?? "");
 const chaveFmt = (c: string) => (c.match(/.{1,4}/g) ?? []).join(" ");
 const casa = (n: Nota) => (n.cliente_cnpj && CASAS[n.cliente_cnpj]) || n.cliente_nome || "Sem cliente";
+// Casa encerrada: as notas dela só aparecem na visão do arquivo (botão pequeno no fim da lista)
+const ENCERRADAS = new Set(["58076145000156"]);
+const doArquivo = (n: Nota) => ENCERRADAS.has(n.cliente_cnpj ?? "");
 const chaveCliente = (n: Nota) => n.cliente_cnpj || n.cliente_nome || "?";
 const nomeProduto = (s: string | null) => (s ?? "").trim().toUpperCase();
 type Produto = { emitente_cnpj: string; externo_id: number; nome: string | null; preco: number | null; custo: number | null; ativo: boolean | null; ncm: string | null; codigo_barras: string | null };
@@ -50,6 +54,7 @@ export default function NotasEmitidas() {
   const [situacao, setSituacao] = useState<"autorizada" | "rascunho" | "">("autorizada");
   const [mes, setMes] = useState("");
   const [cliente, setCliente] = useState("");
+  const [arquivo, setArquivo] = useState(false);
   const [busca, setBusca] = useState("");
   const [aberta, setAberta] = useState<number | null>(null);
   const [pagina, setPagina] = useState(0);
@@ -72,7 +77,7 @@ export default function NotasEmitidas() {
   }, [supabase]);
   useEffect(() => { setPagina(0); setAberta(null); }, [situacao, mes, cliente, busca, visao]);
 
-  const todas = notas ?? [];
+  const todas = useMemo(() => (notas ?? []).filter((n) => doArquivo(n) === arquivo), [notas, arquivo]);
   const itensDa = useMemo(() => {
     const m = new Map<number, Item[]>();
     for (const i of itens) { const l = m.get(i.nota_id); if (l) l.push(i); else m.set(i.nota_id, [i]); }
@@ -100,13 +105,16 @@ export default function NotasEmitidas() {
   const rasc = doPeriodo.filter((n) => n.situacao === "rascunho");
   const soma = (l: Nota[]) => l.reduce((s, n) => s + Number(n.total ?? 0), 0);
   const produtosAut = new Set(aut.flatMap((n) => (itensDa.get(n.id) ?? []).map((i) => nomeProduto(i.nome))));
-  const ultimaLeitura = todas.reduce((m, n) => (n.lido_em > m ? n.lido_em : m), "");
+  const ultimaLeitura = (notas ?? []).reduce((m, n) => (n.lido_em > m ? n.lido_em : m), "");
+
+  const trocarArquivo = (v: boolean) => { setArquivo(v); setCliente(""); setMes(""); if (v) setSituacao("autorizada"); };
 
   if (notas === null) return <p className="muted">Carregando as notas emitidas…</p>;
-  if (!todas.length) return <p className="muted vazio">Nenhuma NF-e emitida lida ainda. Elas vêm do Emissor NF-e do Sebrae: entre no emissor e peça ao Claude para ler.</p>;
+  if (!notas.length) return <p className="muted vazio">Nenhuma NF-e emitida lida ainda. Elas vêm do Emissor NF-e do Sebrae: entre no emissor e peça ao Claude para ler.</p>;
 
   return (
     <>
+      {arquivo && <VoltarDoArquivo onClick={() => trocarArquivo(false)} />}
       <div className="es-numeros">
         <div className="es-numero"><span className="tv-cartao-rotulo">Vendido com NF-e</span><span className="es-numero-valor">{brlCurto(soma(aut))}</span><span className="tv-cartao-detalhe">{aut.length} notas autorizadas{mes ? ` em ${nomeMes(mes)}` : ""}</span></div>
         <div className="es-numero"><span className="tv-cartao-rotulo">Produtos vendidos</span><span className="es-numero-valor">{produtosAut.size}</span><span className="tv-cartao-detalhe">diferentes, nas notas autorizadas</span></div>
@@ -141,7 +149,7 @@ export default function NotasEmitidas() {
         ))}
       </div>}
 
-      {visao === "precos" ? <Precos cadastro={cadastro} notas={todas} itensDa={itensDa} busca={t} />
+      {visao === "precos" ? <Precos arquivo={arquivo} cadastro={cadastro} notas={notas} itensDa={itensDa} busca={t} />
         : visao === "produtos" ? <Produtos notas={filtradas} itensDa={itensDa} busca={t} /> : (
         <ListaNotas notas={filtradas} itensDa={itensDa} aberta={aberta} setAberta={setAberta} pagina={pagina} setPagina={setPagina} />
       )}
@@ -152,6 +160,7 @@ export default function NotasEmitidas() {
           Para atualizar, entre no emissor no Chrome e peça ao Claude para ler de novo.
         </p>
       )}
+      {!arquivo && visao !== "precos" && notas.some(doArquivo) && <BotaoArquivo onClick={() => trocarArquivo(true)} nota="Os números acima não incluem o que está no arquivo." />}
     </>
   );
 }
@@ -351,7 +360,7 @@ function FragmentoProduto({ l, total, aberto, alternar }: {
 
 // Produtos e preços: todo o cadastro do emissor (ativos e inativos) com o preço de cadastro e, das notas autorizadas,
 // o último preço vendido (data e cliente), o menor e o maior, e se o último preço difere do cadastro.
-function Precos({ cadastro, notas, itensDa, busca }: { cadastro: Produto[]; notas: Nota[]; itensDa: Map<number, Item[]>; busca: string }) {
+function Precos({ arquivo, cadastro, notas, itensDa, busca }: { arquivo: boolean; cadastro: Produto[]; notas: Nota[]; itensDa: Map<number, Item[]>; busca: string }) {
   const [inativos, setInativos] = useState(false);
   const vendas = useMemo(() => {
     const m = new Map<string, { ultimo: number; quando: string; cliente: string; min: number; max: number; unidade: string; vezes: number; ncm: string | null }>();
@@ -362,12 +371,13 @@ function Precos({ cadastro, notas, itensDa, busca }: { cadastro: Produto[]; nota
         const k = nomeProduto(i.nome);
         const v = Number(i.valor_unitario);
         const l = m.get(k);
-        if (!l) m.set(k, { ultimo: v, quando: n.emitida_em ?? "", cliente: casa(n), min: v, max: v, unidade: i.unidade ?? "", vezes: 1, ncm: i.ncm });
-        else { l.ultimo = v; l.quando = n.emitida_em ?? ""; l.cliente = casa(n); l.min = Math.min(l.min, v); l.max = Math.max(l.max, v); l.unidade = i.unidade ?? l.unidade; l.vezes++; l.ncm = i.ncm ?? l.ncm; }
+        const cliente = doArquivo(n) && !arquivo ? "arquivo" : casa(n); // o preço conta; o nome da casa encerrada não aparece
+        if (!l) m.set(k, { ultimo: v, quando: n.emitida_em ?? "", cliente, min: v, max: v, unidade: i.unidade ?? "", vezes: 1, ncm: i.ncm });
+        else { l.ultimo = v; l.quando = n.emitida_em ?? ""; l.cliente = cliente; l.min = Math.min(l.min, v); l.max = Math.max(l.max, v); l.unidade = i.unidade ?? l.unidade; l.vezes++; l.ncm = i.ncm ?? l.ncm; }
       }
     }
     return m;
-  }, [notas, itensDa]);
+  }, [notas, itensDa, arquivo]);
   const lista = cadastro.filter((p) => (inativos || p.ativo !== false) &&
     (!busca || [p.nome, p.ncm, p.codigo_barras, String(p.externo_id)].some((v) => v?.toLowerCase().includes(busca))));
   const inativosN = cadastro.filter((p) => p.ativo === false).length;

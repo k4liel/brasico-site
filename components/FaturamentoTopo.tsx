@@ -14,7 +14,6 @@ export type CartaoOperacao = {
   carregando: boolean;
   // Restaurante que ainda não teve nenhuma venda na TOTVS (casa nova, ex.: João Pessoa)
   emBreve?: boolean;
-  encerradaEm?: string | null;
   aoVivo?: boolean;
   ate?: string | null;
   dias?: { com: number; esperados: number };
@@ -23,12 +22,11 @@ export type CartaoOperacao = {
 };
 
 export default function FaturamentoTopo({
-  mes, meses, anos, mesBloqueado, onMes, cartoes, total, carregando, onEscolher,
+  mes, meses, anos, onMes, cartoes, total, carregando, onEscolher,
 }: {
   mes: string;
   meses: string[];
   anos: string[];
-  mesBloqueado: (m: string) => boolean;
   onMes: (m: string) => void;
   cartoes: CartaoOperacao[];
   total: number;
@@ -42,8 +40,8 @@ export default function FaturamentoTopo({
   const aoVivo = cartoes.some((c) => c.aoVivo);
   const anterior = somarMeses(mes, -1);
   const seguinte = somarMeses(mes, 1);
-  const podeAnterior = meses.includes(anterior) && !mesBloqueado(anterior);
-  const podeSeguinte = meses.includes(seguinte) && !mesBloqueado(seguinte);
+  const podeAnterior = meses.includes(anterior);
+  const podeSeguinte = meses.includes(seguinte);
 
   return (
     <>
@@ -67,7 +65,7 @@ export default function FaturamentoTopo({
             {MESES.map((nome, i) => {
               const mm = String(i + 1).padStart(2, "0");
               const m = `${mes.slice(0, 4)}-${mm}`;
-              return <option key={mm} value={mm} disabled={!meses.includes(m) || mesBloqueado(m)}>{maiuscula(nome)}</option>;
+              return <option key={mm} value={mm} disabled={!meses.includes(m)}>{maiuscula(nome)}</option>;
             })}
           </select>
           <select aria-label="Ano" value={mes.slice(0, 4)}
@@ -107,7 +105,6 @@ export default function FaturamentoTopo({
                 <span className="tp-unidade-topo">
                   <span className="tp-unidade-tipo">{c.tipo === "hotel" ? "Hotel" : "Restaurante"}</span>
                   {c.emBreve ? <span className="tp-etiqueta">Em breve</span>
-                    : c.encerradaEm ? <span className="tp-etiqueta">Encerrada</span>
                     : c.aoVivo ? <span className="tp-vivo"><i aria-hidden="true" />hoje</span> : null}
                 </span>
                 <span className="tp-unidade-nome" title={c.nome}>{c.nome}</span>
@@ -130,7 +127,6 @@ export default function FaturamentoTopo({
                       <span className="tp-selo">{plural(c.dias.esperados - c.dias.com, "dia faltando", "dias faltando")}</span>
                     )}
                     {!!c.revisar && <span className="tp-selo">{c.revisar} para revisar</span>}
-                    {c.encerradaEm && <span className="tp-encerrada">Encerrada em {dataBr(c.encerradaEm)}</span>}
                   </>
                 )}
               </button>

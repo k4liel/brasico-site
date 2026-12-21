@@ -32,6 +32,10 @@ export const legivel = (s: string | null | undefined) => {
 };
 export const fornecedorNome = (n: string | null | undefined) => (n ? legivel(n) : "Sem CNPJ (Cicchetti Management)");
 
+// Casa encerrada (Midway): as compras continuam no histórico e nas contas, mas o nome não aparece; no filtro de casa é a
+// opção "Arquivo", a última, que mostra só as compras dela (21/12/2026, pedido do dono)
+export const nomeCasa = (c: string | null | undefined) => (c && /midway/i.test(c) ? "Arquivo" : c ?? "");
+
 export function Variacao({ v, inverso = false }: { v: number | null | undefined; inverso?: boolean }) {
   if (v == null) return <span className="ix-tag">—</span>;
   const sobe = inverso ? v < 0 : v > 0;

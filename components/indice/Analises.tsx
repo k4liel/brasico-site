@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Ir } from "./IndiceCompras";
-import { Barras, Carregando, Epoca, Erro, MESES_LONGOS, Variacao, baixarPlanilha, brl, dia, fornecedorNome, legivel, mesCurto, num, pct, porUn, reais, type Filtros } from "./ui";
+import { Barras, Carregando, Epoca, Erro, MESES_LONGOS, Variacao, baixarPlanilha, brl, dia, fornecedorNome, legivel, mesCurto, nomeCasa, num, pct, porUn, reais, type Filtros } from "./ui";
 
 type Mov = { id: number; nome: string; categoria: string; unidade: string; antes: number; agora: number; var: number; gasto: number; compras: number; impacto: number; fornecedor: string | null };
 type AB = { dias: number; comparados: number; inflacao: number | null; impacto: number | null; categorias: { categoria: string; inflacao: number; produtos: number; gasto: number }[];
@@ -121,7 +121,7 @@ export function Cruzamento({ tipo, f, ir }: { tipo: Tipo; f: Filtros; ir: Ir }) 
     <div className="ix-pilha">
       <div className="ix-cartao">
         <h2>{titulo}</h2>
-        <p className="ix-sub">{explica}{f.casa && tipo !== "casas" ? ` · só ${f.casa}` : ""}{f.categoria ? ` · só ${f.categoria}` : ""}</p>
+        <p className="ix-sub">{explica}{f.casa && tipo !== "casas" ? ` · só ${nomeCasa(f.casa)}` : ""}{f.categoria ? ` · só ${f.categoria}` : ""}</p>
       </div>
       {erro && <Erro texto={erro} />}
       {!d ? <Carregando texto="Cruzando os dados…" /> : (
@@ -140,7 +140,7 @@ function Casas({ d, ir, aberto, setAberto }: { d: XCasas; ir: Ir; aberto: number
       <div className="ix-barra-acoes">
         <p className="ix-destaque" style={{ marginRight: "auto" }}>Comprando tudo ao preço da casa que paga menos, as casas teriam gasto <b>{reais(d.extra)}</b> a menos em 6 meses.</p>
         <button className="ix-chip" onClick={() => baixarPlanilha("mesmo-produto-entre-casas", ["Produto", "Unidade", "Casa", "Preço", "Compras", "Fornecedor"],
-          d.itens.flatMap((i) => i.casas.map((c) => [i.nome, i.unidade, c.casa, c.preco, c.compras, c.fornecedor])))}>Baixar planilha</button>
+          d.itens.flatMap((i) => i.casas.map((c) => [i.nome, i.unidade, nomeCasa(c.casa), c.preco, c.compras, c.fornecedor])))}>Baixar planilha</button>
       </div>
       <div className="ix-tabela-rola">
         <table className="ix-tabela">
@@ -150,16 +150,16 @@ function Casas({ d, ir, aberto, setAberto }: { d: XCasas; ir: Ir; aberto: number
               <Fragment key={i.id}>
                 <tr className="ix-clicavel" onClick={() => setAberto(aberto === i.id ? null : i.id)}>
                   <td><b className="ix-nome">{legivel(i.nome)}</b><small>{reais(i.gasto)} no período · clique para ver cada casa</small></td>
-                  <td className="r">{brl(i.menor)}<small>{porUn(i.unidade)}</small><small>{i.casas[0]?.casa}</small></td>
-                  <td className="r">{brl(i.maior)}<small>{porUn(i.unidade)}</small><small>{i.casas[i.casas.length - 1]?.casa}</small></td>
+                  <td className="r">{brl(i.menor)}<small>{porUn(i.unidade)}</small><small>{nomeCasa(i.casas[0]?.casa)}</small></td>
+                  <td className="r">{brl(i.maior)}<small>{porUn(i.unidade)}</small><small>{nomeCasa(i.casas[i.casas.length - 1]?.casa)}</small></td>
                   <td className="r"><span className="ix-tag sobe">+{i.dif}%</span></td>
                   <td className="r">{reais(i.extra)}</td>
-                  <td><div className="ix-pontos">{i.casas.map((c) => <span key={c.casa} title={`${c.casa}: ${brl(c.preco)}`} style={{ left: `${i.maior > i.menor ? (100 * (c.preco - i.menor)) / (i.maior - i.menor) : 0}%` }} />)}</div></td>
+                  <td><div className="ix-pontos">{i.casas.map((c) => <span key={c.casa} title={`${nomeCasa(c.casa)}: ${brl(c.preco)}`} style={{ left: `${i.maior > i.menor ? (100 * (c.preco - i.menor)) / (i.maior - i.menor) : 0}%` }} />)}</div></td>
                 </tr>
                 {aberto === i.id && (
                   <tr className="ix-aberto"><td colSpan={6}>
                     <div className="ix-abre">
-                      {i.casas.map((c) => <div key={c.casa}><b>{c.casa}</b><span>{brl(c.preco)}{porUn(i.unidade)}</span><small>{c.compras} compras · {fornecedorNome(c.fornecedor)}</small></div>)}
+                      {i.casas.map((c) => <div key={c.casa}><b>{nomeCasa(c.casa)}</b><span>{brl(c.preco)}{porUn(i.unidade)}</span><small>{c.compras} compras · {fornecedorNome(c.fornecedor)}</small></div>)}
                       <button className="ix-chip" onClick={() => ir(`produto-${i.id}`)}>Abrir a ficha</button>
                     </div>
                   </td></tr>
@@ -242,7 +242,7 @@ function Producao({ d, ir }: { d: XProd; ir: Ir }) {
     <div className="ix-pilha">
       <div className="ix-kpis pequenos">
         <div className="ix-kpi"><span className="ix-eyebrow">Vendido às casas</span><b>{reais(d.total)}</b><small>{num(d.notas)} notas · {dia(d.desde)} a {dia(d.ultima)}</small></div>
-        {d.casas.map((c) => <div key={c.casa} className="ix-kpi"><span className="ix-eyebrow">{c.casa}</span><b>{reais(c.gasto)}</b><small>{c.notas} notas · última {dia(c.ultima)}</small></div>)}
+        {d.casas.map((c) => <div key={c.casa} className="ix-kpi"><span className="ix-eyebrow">{nomeCasa(c.casa)}</span><b>{reais(c.gasto)}</b><small>{c.notas} notas · última {dia(c.ultima)}</small></div>)}
       </div>
       <div className="ix-cartao"><h2>Mês a mês</h2><Barras dados={d.meses.map((m) => ({ x: mesCurto(m.mes), y: m.gasto }))} rotulo={(v) => reais(v).replace("R$ ", "")} altura={190} /></div>
       <div className="ix-cartao">

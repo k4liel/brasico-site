@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Ir } from "./IndiceCompras";
 import {
-  Carregando, Epoca, Erro, Faisca, LinhaPreco, MESES_LONGOS, Variacao, baixarPlanilha, brl, dia, fornecedorNome, legivel, num, porUn, reais,
+  Carregando, Epoca, Erro, Faisca, LinhaPreco, MESES_LONGOS, Variacao, baixarPlanilha, brl, dia, fornecedorNome, legivel, nomeCasa, num, porUn, reais,
 } from "./ui";
 
 type ItemLista = {
@@ -155,7 +155,7 @@ export function FichaProduto({ id, ir, podeEditar }: { id: number; ir: Ir; podeE
         </div>
         <div className="ix-ficha-nums">
           <div><span className="ix-eyebrow">Último preço</span><b>{p.ultimo ? brl(p.ultimo.preco) : "—"}<small>{porUn(u)}</small></b>
-            {p.ultimo && <small>{dia(p.ultimo.data)} · {p.ultimo.casa}</small>}</div>
+            {p.ultimo && <small>{dia(p.ultimo.data)} · {nomeCasa(p.ultimo.casa)}</small>}</div>
           <div><span className="ix-eyebrow">Mediana 3 meses</span><b>{brl(p.agora)}<small>{porUn(u)}</small></b></div>
           <div><span className="ix-eyebrow">Há um ano</span><b>{brl(p.ano)}<small>{porUn(u)}</small></b></div>
           <div><span className="ix-eyebrow">Variação</span><b><Variacao v={variacao == null ? null : Math.round(variacao * 10) / 10} /></b></div>
@@ -198,7 +198,7 @@ export function FichaProduto({ id, ir, podeEditar }: { id: number; ir: Ir; podeE
               {p.casas.length === 0 && <p className="ix-mudo">Sem compras nos últimos 12 meses.</p>}
               {p.casas.map((c) => (
                 <div key={c.casa} className="ix-linha">
-                  <div className="ix-linha-nome"><span>{c.casa}</span><small>{num(c.qtd, 1)} {u} · {c.compras} compras · última {dia(c.ultima)}</small></div>
+                  <div className="ix-linha-nome"><span>{nomeCasa(c.casa)}</span><small>{num(c.qtd, 1)} {u} · {c.compras} compras · última {dia(c.ultima)}</small></div>
                   <div className="ix-linha-valor"><span className="ix-tag">{brl(c.preco)}{porUn(u)}</span><small>{reais(c.gasto)}</small></div>
                 </div>
               ))}
@@ -218,7 +218,7 @@ export function FichaProduto({ id, ir, podeEditar }: { id: number; ir: Ir; podeE
                   <td>{dia(c.data)}</td>
                   <td>{c.descricao}</td>
                   <td>{c.raiz ? <a href={`#fornecedor-${c.raiz}`} onClick={(e) => { e.preventDefault(); ir(`fornecedor-${c.raiz}`); }}>{fornecedorNome(c.fornecedor)}</a> : fornecedorNome(c.fornecedor)}</td>
-                  <td>{c.casa}</td>
+                  <td>{nomeCasa(c.casa)}</td>
                   <td className="r">{num(c.quantidade, 3)} {c.unidade.toLowerCase()}</td>
                   <td className="r">{brl(c.preco)}</td>
                   <td className="r">{c.fora ? <span className="ix-tag" title="Preço muito longe do normal deste produto (talvez lançado pelo total): não entra nas comparações">fora da curva</span> : brl(c.preco_base)}</td>

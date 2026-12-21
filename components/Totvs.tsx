@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { Garcons, Perdas, Produtos } from "./TotvsPartes";
+import { BotaoArquivo, VoltarDoArquivo } from "./Arquivo";
 import FaturamentoTopo, { type CartaoOperacao } from "./FaturamentoTopo";
 import Restaurante from "./faturamento/Restaurante";
 import { DetalheHotel, type HotelDia, type HotelInfo, nomeHotel, somarHotel, ultimoDiaHotel } from "./VendasHoteis";
@@ -37,9 +38,12 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   // O detalhe do dia já vem aberto no último dia com venda; só fecha quando a pessoa fecha
   const [fechouDia, setFechouDia] = useState(false);
   const [historico, setHistorico] = useState<Historico[]>([]);
-  // Unidades encerradas: ficam só como arquivo (sem extração), com o resumo de toda a operação
+  // Unidades encerradas: fora da página e do total; só aparecem na visão do arquivo (botão pequeno no fim, #arquivo)
   const [encerradas, setEncerradas] = useState<Unidade[]>([]);
   const [arquivo, setArquivo] = useState<Record<string, Ponto[]>>({});
+  const [verArquivo, setVerArquivo] = useState(false);
+  // Onde a pessoa estava antes de abrir o arquivo, para voltar ao mesmo lugar
+  const antesDoArquivo = useRef<{ mes: string; unidade: string | null; hotel: string | null } | null>(null);
   // Hotéis (PMS): só aparecem para quem vê os dados dos hotéis (os sócios)
   const [hoteis, setHoteis] = useState<HotelInfo[]>([]);
   const [hoteisDias, setHoteisDias] = useState<HotelDia[] | null>(null);
@@ -138,6 +142,33 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     setFechouDia(false);
   }, [mes, unidade]);
 
+  // O arquivo fica no endereço (#arquivo): o Voltar do navegador sai dele
+  const aplicarEndereco = useRef(() => {});
+  aplicarEndereco.current = () => {
+    const quer = window.location.hash === "#arquivo" && encerradas.length > 0;
+    if (quer === verArquivo) return;
+    if (quer) {
+      antesDoArquivo.current = { mes, unidade, hotel: hotelSel };
+      const u = encerradas[0];
+      setHotelSel(null);
+      setUnidade(u.id);
+      setMes((u.encerrada_em as string).slice(0, 7));
+    } else {
+      const a = antesDoArquivo.current;
+      setMes(a?.mes ?? hojeFortaleza().slice(0, 7));
+      setUnidade(a?.unidade ?? unidades[0]?.id ?? null);
+      setHotelSel(a?.hotel ?? null);
+    }
+    setVerArquivo(quer);
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    const f = () => aplicarEndereco.current();
+    f();
+    window.addEventListener("hashchange", f);
+    return () => window.removeEventListener("hashchange", f);
+  }, [encerradas]);
+
   useEffect(() => {
     if (!acesso) return;
     const ch = supabase.channel("totvs-painel")
@@ -180,8 +211,8 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     return !c || m < c.slice(0, 7);
   };
 
-  // Resumo de cada unidade no mês (a encerrada aparece nos meses em que ainda operava)
-  const noMes = [...unidades, ...encerradas.filter((u) => (u.encerrada_em as string).slice(0, 7) >= mes && (arquivo[u.id] ?? []).some((p) => p.dia.startsWith(mes)))];
+  // Mês em que uma unidade do arquivo ainda vendia: ela fica fora do total e a página avisa, sem dizer o nome
+  const arquivoNoMes = encerradas.some((u) => (arquivo[u.id] ?? []).some((p) => p.dia.startsWith(mes) && Number(p.total) > 0));
   const resumoDe = (u: Unidade) => {
     const ds = doMes.filter((d) => d.unidade_id === u.id);
     const s = somar(ds);
@@ -194,7 +225,7 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     const comVenda = ds.filter((d) => (!comeco || d.dia >= comeco)).length;
     return { u, ds, s, ultimo, diasEsperados, comVenda, revisar: ds.filter((d) => d.status === "revisar").length };
   };
-  const resumoUnidades = noMes.map(resumoDe);
+  const resumoUnidades = unidades.map(resumoDe);
 
   const unidadeSel = [...unidades, ...encerradas].find((u) => u.id === unidade);
   const encerradaSel = unidadeSel?.encerrada_em ?? null;
@@ -280,7 +311,7 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
   const cartoes: CartaoOperacao[] = [
     ...unidadesCartao.map(({ u, s: su, ultimo, diasEsperados, comVenda, revisar }) => ({
       id: u.id, tipo: "restaurante" as const, nome: u.nome, total: su.total, ativo: !hotelAtivo && u.id === unidade,
-      carregando: dias === null, emBreve: dias !== null && naoComecou(u.id, mes), encerradaEm: u.encerrada_em,
+      carregando: dias === null, emBreve: dias !== null && naoComecou(u.id, mes),
       aoVivo: mesAtual && ultimo?.dia === hoje && Number(ultimo.total) > 0, ate: ultimo && Number(su.total) > 0 ? ultimo.dia : null,
       dias: { com: Math.min(comVenda, diasEsperados || comVenda), esperados: diasEsperados }, revisar,
     })),
@@ -305,26 +336,20 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
     return { u, inicio: pts[0]?.dia ?? null, total, pessoas, dias: pts.length, meses: porMes.size, melhorMes };
   });
 
-  function abrirArquivo(u: Unidade) {
-    escolherUnidade(u.id);
-    const ultimoMes = (u.encerrada_em as string).slice(0, 7);
-    if (mes > ultimoMes) setMes(ultimoMes);
-    requestAnimationFrame(() => document.getElementById("tp-unidade")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }
-
+  // Meses com venda da unidade aberta no arquivo, do mais novo para o mais antigo
+  const mesesArquivo = [...new Set((arquivo[unidade ?? ""] ?? []).filter(comMovimento).map((p) => p.dia.slice(0, 7)))].sort().reverse();
 
   return (
     <div className="pagina">
       <Topo email={userEmail} ativo="vendas" />
       <main className="miolo tp">
-        <FaturamentoTopo mes={mes} meses={meses} anos={anos} onMes={setMes} total={totalGeral} carregando={dias === null}
-          mesBloqueado={(m) => !!encerradaSel && m > encerradaSel.slice(0, 7)}
+        {!verArquivo && <FaturamentoTopo mes={mes} meses={meses} anos={anos} onMes={setMes} total={totalGeral} carregando={dias === null}
           cartoes={cartoes} onEscolher={(c) => {
             if (c.tipo === "hotel") { const h = hoteisNoMes.find((x) => x.id === c.id); if (h) escolherHotel(h); }
             else escolherUnidade(c.id);
-          }} />
+          }} />}
 
-        {buscando.length > 0 && (
+        {!verArquivo && buscando.length > 0 && (
           <p className="tp-sinc">
             <span className="tp-pulso" aria-hidden="true" />
             <span>
@@ -334,14 +359,23 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
           </p>
         )}
 
-        {resumoArquivo.length > 0 && (
+        {verArquivo && (
           <section className="tp-arquivo" aria-label="Unidades encerradas">
             <div className="tp-arquivo-cabeca">
-              <span className="tp-sobre">Arquivo</span>
-              <span className="tp-nota">Unidades que encerraram as atividades. Os dados ficam guardados para consulta e não recebem atualização.</span>
+              <div>
+                <h1>Arquivo</h1>
+                <span className="tp-nota">Unidades que encerraram as atividades. Os dados ficam guardados para consulta e não recebem atualização.</span>
+              </div>
+              <span className="tp-arquivo-acoes">
+                <select aria-label="Mês do arquivo" value={mes} onChange={(e) => setMes(e.target.value)}>
+                  {!mesesArquivo.includes(mes) && <option value={mes}>{maiuscula(nomeMes(mes))}</option>}
+                  {mesesArquivo.map((m) => <option key={m} value={m}>{maiuscula(nomeMes(m))}</option>)}
+                </select>
+                <VoltarDoArquivo onClick={() => { window.location.hash = ""; }} />
+              </span>
             </div>
             {resumoArquivo.map(({ u, inicio, total, pessoas, dias: nd, meses: nm, melhorMes }) => (
-              <button key={u.id} type="button" className={u.id === unidade ? "tp-arquivo-cartao on" : "tp-arquivo-cartao"} onClick={() => abrirArquivo(u)} aria-pressed={u.id === unidade}>
+              <button key={u.id} type="button" className={u.id === unidade ? "tp-arquivo-cartao on" : "tp-arquivo-cartao"} onClick={() => { setUnidade(u.id); setMes((u.encerrada_em as string).slice(0, 7)); }} aria-pressed={u.id === unidade}>
                 <span className="tp-arquivo-nome">
                   <b>{u.nome}</b>
                   <span className="tp-encerrada">Encerrada em {dataLonga(u.encerrada_em as string)}</span>
@@ -396,10 +430,7 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
 
             {nDias === 0 ? (
               <p className="tp-vazio">
-                {encerradaSel && mes > encerradaSel.slice(0, 7)
-                  ? <>{sel.u.nome} encerrou as atividades em {dataLonga(encerradaSel)}.{" "}
-                    <button type="button" className="ghost small" onClick={() => setMes(encerradaSel.slice(0, 7))}>Ver o último mês de operação</button></>
-                  : unidade && naoComecou(unidade, mes)
+                {unidade && naoComecou(unidade, mes)
                     ? `${sel.u.nome} ainda não começou a vender pela TOTVS. Quando a primeira venda chegar, o painel desta casa aparece aqui sozinho, atualizado a cada minuto.`
                     : `Ainda não há vendas deste mês para ${sel.u.nome}.`}
               </p>
@@ -429,7 +460,7 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
           </>
         )}
 
-        <details className="tp-como">
+        {!verArquivo && <details className="tp-como">
           <summary>Como a integração funciona</summary>
           <section className="tt-fluxo" aria-label="Como funciona a integração">
             <div className="tt-caixa tt-origem">
@@ -471,7 +502,12 @@ export default function Totvs({ userId, userEmail }: { userId: string; userEmail
               <span className="muted">Um resumo por unidade e dia, que só os sócios veem. Este painel e os Claudes leem daqui</span>
             </div>
           </section>
-        </details>
+        </details>}
+
+        {!verArquivo && encerradas.length > 0 && (
+          <BotaoArquivo onClick={() => { window.location.hash = "arquivo"; }}
+            nota={arquivoNoMes ? "O total deste mês não inclui o que está no arquivo." : undefined} />
+        )}
       </main>
     </div>
   );
