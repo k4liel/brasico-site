@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { paraEmail, traduzErro } from "@/lib/entrada";
+import { DOMINIO_FRANQUIA, paraEmail, traduzErro } from "@/lib/entrada";
 import { lerTema, ouvirTema, porTema, type Tema } from "@/lib/tema";
 import { IC, Icone } from "./ui";
 
@@ -51,7 +51,7 @@ export default function Entrar({ volta }: { volta: string }) {
     setPasso(2); setFase("indo");
     const sb = createClient();
     const NAO_DEU = "Não deu para entrar agora. Confira a internet e tente de novo.";
-    const r = await Promise.race([sb.auth.signInWithPassword({ email: paraEmail(u), password: s }).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 20_000))]);
+    const r = await Promise.race([sb.auth.signInWithPassword({ email: paraEmail(u, DOMINIO_FRANQUIA), password: s }).catch(() => null), new Promise<null>((ok) => setTimeout(() => ok(null), 20_000))]);
     if (!r) return falhou(NAO_DEU);
     if (r.error) return falhou(traduzErro(r.error.message));
     const { data: casas, error: e2 } = await sb.rpc("unidades_minhas").abortSignal(AbortSignal.timeout(15_000));

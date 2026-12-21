@@ -2,7 +2,8 @@
 
 // Quem entra com usuário (o primeiro nome), sem e-mail: vira <usuario>@usuarios.brasico (supabase/compras_acessos.sql)
 export const DOMINIO_EQUIPE = "usuarios.brasico";
-export const paraEmail = (v: string) => { const t = v.trim().toLowerCase(); return t.includes("@") ? t : `${t}@${DOMINIO_EQUIPE}`; };
+export const DOMINIO_FRANQUIA = "unidade.cicchetti"; // os logins da franquia (/entrar)
+export const paraEmail = (v: string, dominio = DOMINIO_EQUIPE) => { const t = v.trim().toLowerCase(); return t.includes("@") ? t : `${t}@${dominio}`; };
 
 export function traduzErro(msg: string) {
   if (/invalid login credentials/i.test(msg)) return "Usuário ou senha incorretos. Confira e tente de novo.";
