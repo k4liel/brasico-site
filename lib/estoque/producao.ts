@@ -4,7 +4,7 @@ import type { LoteContado } from "./formato";
 export type Item = { id: string; nome: string; grupo: string; unidade: string; ordem: number; ativo: boolean };
 export type Linha = { item_id: string; total: number; lotes: LoteContado[]; unidade: string; observacao: string | null; atualizado_em: string };
 export type Atual = Omit<Linha, "atualizado_em"> & { contagem_id: string; quando: string };
-export type Contagem = { id: string; quando: string; contado_por: string | null; observacao: string | null; concluida_em: string | null; criada_em: string; contados: number };
+export type Contagem = { id: string; quando: string; contado_por: string | null; observacao: string | null; concluida_em: string | null; criada_em: string; contados: number; origem?: "tela" | "conector" };
 export type Dados = { edita: boolean; itens: Item[]; atual: Atual[]; contagens: Contagem[] };
 
 export const semAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();

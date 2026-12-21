@@ -10,6 +10,6 @@ export async function equipePrecificacao(supabase: SupabaseClient, userId: strin
   const { data: eu } = await supabase.rpc("operacao_eu");
   const nome = (eu as { pessoa?: { nome?: string } } | null)?.pessoa?.nome ?? "";
   const casa = papel === "solicitante" || papel === "compras" ? { href: "/compras", nome: "Compras" }
-    : papel === "estoque" ? { href: "/estoque", nome: "Câmara fria" } : null;
+    : papel === "estoque" ? { href: "/estoque", nome: "Produção · Câmara fria" } : null;
   return { nome, outra: casa ? [casa] : [] };
 }

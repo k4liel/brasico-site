@@ -58,7 +58,7 @@ export default function ProducaoEstoque({ userEmail }: { userEmail: string }) {
   // quem é da equipe das casas (Compras, câmara fria) usa o topo simples; os outros, o menu do Brasico
   const compras = eu.papel === "compras" || eu.papel === "solicitante";
   const topo = compras || eu.papel === "estoque" || eu.papel === "lider"
-    ? <TopoSimples email={userEmail} nome={eu.nome} area="Produção · Estoque" outra={[{ href: "/estoque", nome: "Câmara fria" }, ...(compras ? [{ href: "/compras", nome: "Compras" }] : [])]} />
+    ? <TopoSimples email={userEmail} nome={eu.nome} area="Produção · Estoque" outra={[{ href: "/estoque", nome: "Produção · Câmara fria" }, ...(compras ? [{ href: "/compras", nome: "Compras" }] : [])]} />
     : <Topo email={userEmail} ativo="producao-estoque" />;
 
   if (!dados) {
@@ -302,7 +302,7 @@ function Contagens({ contagens, itens, edita, onCorrigir, onPronto }: { contagen
               <button className="cm-ped-cabeca" aria-expanded={on} onClick={() => alternar(c.id)}>
                 <span className="cm-ped-sinal" aria-hidden="true">=</span>
                 <span className="cm-ped-titulo"><strong>{quando(c.quando)}</strong>
-                  <small>{c.contados} {c.contados === 1 ? "item contado" : "itens contados"}{c.contado_por ? ` · por ${c.contado_por}` : ""}{c.observacao ? ` · ${c.observacao}` : ""}</small></span>
+                  <small>{c.contados} {c.contados === 1 ? "item contado" : "itens contados"}{c.contado_por ? ` · por ${c.contado_por}` : ""}{c.origem === "conector" ? " · pelo Claude" : ""}{c.observacao ? ` · ${c.observacao}` : ""}</small></span>
                 <span className="cm-ped-seta" aria-hidden="true" />
               </button>
               {on && (

@@ -200,7 +200,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
               {ve("operacao") && <Item href="/precos" on={ativo === "precos"} vis={aberto && opAberta} icone={I.precos}>Índice de preços</Item>}
               {ve("operacao") && <Item href="/fichas" on={ativo === "fichas"} vis={aberto && opAberta} icone={I.fichas}>Fichas técnicas</Item>}
               <Item href="/cardapios" on={ativo === "cardapios"} vis={aberto && opAberta} icone={I.cardapios}>Menus</Item>
-              {(ve("operacao") || ve("camara_fria")) && <Item href="/estoque" on={ativo === "estoque"} vis={aberto && opAberta} icone={I.estoque}>Câmara fria</Item>}
+              {(ve("operacao") || ve("camara_fria")) && <Item href="/estoque" on={ativo === "estoque"} vis={aberto && opAberta} icone={I.estoque}>Produção · Câmara fria</Item>}
               {/* Produção · Estoque (21/12/2026, pedido do dono): a contagem do que está guardado na produção do Sempre Vivo; mesma área da Câmara fria */}
               {(ve("operacao") || ve("camara_fria")) && <Item href="/producao/estoque" on={ativo === "producao-estoque"} vis={aberto && opAberta} icone={I.producaoEstoque}>Produção · Estoque</Item>}
               {/* Avaliações de todas as casas (Google, Tripadvisor, Booking, Expedia; 24/11/2026); dentro de Operação desde 14/12/2026, pedido do dono */}

@@ -8,6 +8,7 @@
 --    O estoque da página = a última contagem concluída em que cada item foi contado. Item não contado não vira zero.
 --  - Quem vê: estoque_pode. Quem edita: Câmara fria = editar (a Camila), administradores e quem já registra na câmara.
 -- Nada se apaga: contagem retirada = removida_em, item fora da lista = ativo false; tudo em producao_estoque_historico.
+-- Pelo chat do Claude: producao_estoque_conector.sql. Nele quem usa vem do link, por isso as funções daqui perguntam acesso_usuario().
 -- =====================================================================
 
 create table if not exists public.producao_estoque_itens (
@@ -29,6 +30,7 @@ create table if not exists public.producao_contagens (
   quando timestamptz not null default now(),
   contado_por text,
   observacao text,
+  origem text not null default 'tela' check (origem in ('tela', 'conector')),  -- conector = lançada pelo chat do Claude
   concluida_em timestamptz,                                  -- nulo = em andamento
   removida_em timestamptz,
   criada_em timestamptz not null default now(),
@@ -67,7 +69,7 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'UPDATE' and to_jsonb(old) = to_jsonb(new) then return null; end if;
   insert into public.producao_estoque_historico (tabela, antes, depois, por)
-  values (tg_table_name, case when tg_op = 'UPDATE' then to_jsonb(old) end, to_jsonb(new), auth.uid());
+  values (tg_table_name, case when tg_op = 'UPDATE' then to_jsonb(old) end, to_jsonb(new), public.acesso_usuario());
   return null;
 end $$;
 revoke execute on function public.producao_estoque_historico_gravar() from public, anon, authenticated;
@@ -93,17 +95,17 @@ do $$ begin alter publication supabase_realtime add table public.producao_contag
 -- Quem edita: para quem está em acessos vale o nível da área; a equipe das casas segue a regra da câmara fria
 create or replace function public.producao_estoque_edita()
 returns boolean language sql stable security definer set search_path = public as $$
-  select auth.uid() is not null and case
-    when exists (select 1 from public.acessos where user_id = auth.uid())
-      then coalesce(public.acesso_nivel('camara_fria', auth.uid()), '') = 'editar' or coalesce(public.acesso_nivel('operacao', auth.uid()), '') = 'editar'
-    else coalesce(public.estoque_pode_lancar(auth.uid()), false) end
+  select public.acesso_usuario() is not null and case
+    when exists (select 1 from public.acessos where user_id = public.acesso_usuario())
+      then coalesce(public.acesso_nivel('camara_fria', public.acesso_usuario()), '') = 'editar' or coalesce(public.acesso_nivel('operacao', public.acesso_usuario()), '') = 'editar'
+    else coalesce(public.estoque_pode_lancar(public.acesso_usuario()), false) end
 $$;
 
 -- Tudo o que a página precisa, de uma vez
 create or replace function public.producao_estoque_dados(p_unidade text default 'sempre-vivo')
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
-  if not coalesce(public.estoque_pode(auth.uid()), false) then return null; end if;
+  if not coalesce(public.estoque_pode(public.acesso_usuario()), false) then return null; end if;
   return jsonb_build_object(
     'edita', public.producao_estoque_edita(),
     'itens', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'nome', i.nome, 'grupo', i.grupo, 'unidade', i.unidade, 'ordem', i.ordem, 'ativo', i.ativo)
@@ -114,7 +116,7 @@ begin
         where c.unidade_id = p_unidade and c.concluida_em is not null and c.removida_em is null and l.contado
         order by l.item_id, c.quando desc, c.criada_em desc) u),
     'contagens', (select coalesce(jsonb_agg(to_jsonb(k) order by k.quando desc, k.criada_em desc), '[]') from (
-        select c.id, c.quando, c.contado_por, c.observacao, c.concluida_em, c.criada_em,
+        select c.id, c.quando, c.contado_por, c.observacao, c.concluida_em, c.criada_em, c.origem,
           (select count(*) from public.producao_contagem_itens l where l.contagem_id = c.id and l.contado) contados
         from public.producao_contagens c where c.unidade_id = p_unidade and c.removida_em is null
         order by c.quando desc limit 60) k));
@@ -124,7 +126,7 @@ end $$;
 create or replace function public.producao_contagem_ler(p_contagem uuid)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
-  if not coalesce(public.estoque_pode(auth.uid()), false) then return null; end if;
+  if not coalesce(public.estoque_pode(public.acesso_usuario()), false) then return null; end if;
   return (select coalesce(jsonb_agg(jsonb_build_object('item_id', l.item_id, 'total', l.total, 'lotes', l.lotes, 'unidade', l.unidade,
       'observacao', l.observacao, 'atualizado_em', l.atualizado_em)), '[]')
     from public.producao_contagem_itens l where l.contagem_id = p_contagem and l.contado);
@@ -137,7 +139,7 @@ declare v uuid;
 begin
   if not public.producao_estoque_edita() then raise exception 'Você só tem acesso para ver esta página.' using errcode = '42501'; end if;
   insert into public.producao_contagens (unidade_id, contado_por, criada_por, atualizada_por)
-  values (p_unidade, nullif(trim(p_contado_por), ''), auth.uid(), auth.uid())
+  values (p_unidade, nullif(trim(p_contado_por), ''), public.acesso_usuario(), public.acesso_usuario())
   on conflict (unidade_id) where concluida_em is null and removida_em is null do nothing
   returning id into v;
   if v is null then
@@ -166,7 +168,7 @@ begin
     end loop;
   end if;
   insert into public.producao_contagem_itens as x (contagem_id, item_id, contado, total, lotes, unidade, observacao, atualizado_em, atualizado_por)
-  values (p_contagem, p_item, p_lotes is not null and jsonb_typeof(p_lotes) = 'array', v_total, v_lotes, v_un, nullif(trim(p_observacao), ''), clock_timestamp(), auth.uid())
+  values (p_contagem, p_item, p_lotes is not null and jsonb_typeof(p_lotes) = 'array', v_total, v_lotes, v_un, nullif(trim(p_observacao), ''), clock_timestamp(), public.acesso_usuario())
   on conflict (contagem_id, item_id) do update set contado = excluded.contado, total = excluded.total, lotes = excluded.lotes,
     unidade = excluded.unidade, observacao = excluded.observacao, atualizado_em = excluded.atualizado_em, atualizado_por = excluded.atualizado_por
   returning * into v;
@@ -183,7 +185,7 @@ begin
     raise exception 'Conte pelo menos um item antes de concluir.';
   end if;
   update public.producao_contagens set quando = coalesce(p_quando, quando), contado_por = nullif(trim(p_contado_por), ''),
-    observacao = nullif(trim(p_observacao), ''), atualizada_por = auth.uid(),
+    observacao = nullif(trim(p_observacao), ''), atualizada_por = public.acesso_usuario(),
     concluida_em = case when p_concluir then coalesce(concluida_em, now()) else concluida_em end
   where id = p_contagem and removida_em is null;
   if not found then raise exception 'Contagem não encontrada.'; end if;
@@ -193,7 +195,7 @@ create or replace function public.producao_contagem_remover(p_contagem uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.producao_estoque_edita() then raise exception 'Você só tem acesso para ver esta página.' using errcode = '42501'; end if;
-  update public.producao_contagens set removida_em = now(), atualizada_por = auth.uid() where id = p_contagem and removida_em is null;
+  update public.producao_contagens set removida_em = now(), atualizada_por = public.acesso_usuario() where id = p_contagem and removida_em is null;
 end $$;
 
 -- Lista de itens: incluir, mudar, tirar da lista (ativo = false) e pôr em ordem
@@ -208,9 +210,9 @@ begin
   if v is null then
     select coalesce(max(ordem), 0) + 10 into v_ordem from public.producao_estoque_itens where unidade_id = p_casa;
     insert into public.producao_estoque_itens (unidade_id, nome, grupo, unidade, ordem, atualizado_por)
-    values (p_casa, trim(p_nome), trim(p_grupo), trim(p_unidade), v_ordem, auth.uid()) returning id into v;
+    values (p_casa, trim(p_nome), trim(p_grupo), trim(p_unidade), v_ordem, public.acesso_usuario()) returning id into v;
   else
-    update public.producao_estoque_itens set nome = trim(p_nome), grupo = trim(p_grupo), unidade = trim(p_unidade), ativo = p_ativo, atualizado_por = auth.uid() where id = v;
+    update public.producao_estoque_itens set nome = trim(p_nome), grupo = trim(p_grupo), unidade = trim(p_unidade), ativo = p_ativo, atualizado_por = public.acesso_usuario() where id = v;
     if not found then raise exception 'Item não encontrado.'; end if;
   end if;
   return v;
@@ -220,7 +222,7 @@ create or replace function public.producao_estoque_itens_ordenar(p_ids uuid[])
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.producao_estoque_edita() then raise exception 'Você só tem acesso para ver esta página.' using errcode = '42501'; end if;
-  update public.producao_estoque_itens i set ordem = o.n * 10, atualizado_por = auth.uid()
+  update public.producao_estoque_itens i set ordem = o.n * 10, atualizado_por = public.acesso_usuario()
   from unnest(p_ids) with ordinality o(id, n) where i.id = o.id and i.ordem <> o.n * 10;
 end $$;
 

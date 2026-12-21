@@ -105,7 +105,7 @@ export default function Compras({ userEmail }: { userEmail: string }) {
 
   return (
     <div className="pagina">
-      {papel === "socio" ? <Topo email={userEmail} ativo="compras" /> : <TopoSimples email={userEmail} nome={eu?.nome ?? ""} outra={papel === "compras" ? [{ href: "/precos", nome: "Índice de preços" }, { href: "/notas", nome: "Notas fiscais" }] : eu?.registra_estoque ? { href: "/estoque", nome: "Câmara fria" } : lider ? { href: "/escala", nome: "Escala" } : undefined} />}
+      {papel === "socio" ? <Topo email={userEmail} ativo="compras" /> : <TopoSimples email={userEmail} nome={eu?.nome ?? ""} outra={papel === "compras" ? [{ href: "/precos", nome: "Índice de preços" }, { href: "/notas", nome: "Notas fiscais" }] : eu?.registra_estoque ? { href: "/estoque", nome: "Produção · Câmara fria" } : lider ? { href: "/escala", nome: "Escala" } : undefined} />}
       <main className="miolo tv es cp-area nf-larga">
         {cabecalho}
         {!semana ? <p className="muted">Carregando a semana…</p> : gestor ? (
@@ -134,12 +134,12 @@ export default function Compras({ userEmail }: { userEmail: string }) {
 }
 
 // Para quem só tem a área de Compras: sem o menu do Brasico
-const ORDEM_AREAS = ["Compras", "Índice de preços", "Notas fiscais", "Fichas técnicas", "Câmara fria", "Produção · Estoque", "Escala", "Precificação"];
+const ORDEM_AREAS = ["Compras", "Índice de preços", "Notas fiscais", "Fichas técnicas", "Produção · Câmara fria", "Produção · Estoque", "Escala", "Precificação"];
 // Quem tem a Operação completa (operacao_pessoas.operacao_completa) vê todas as áreas e os projetos de que é membro.
 // A página Produção saiu do menu em 10/11/2026 (a produção se organiza no projeto Produção Sempre Vivo).
 const AREAS_OPERACAO = [
   { href: "/compras", nome: "Compras" }, { href: "/precos", nome: "Índice de preços" }, { href: "/notas", nome: "Notas fiscais" }, { href: "/fichas", nome: "Fichas técnicas" },
-  { href: "/estoque", nome: "Câmara fria" }, { href: "/producao/estoque", nome: "Produção · Estoque" },
+  { href: "/estoque", nome: "Produção · Câmara fria" }, { href: "/producao/estoque", nome: "Produção · Estoque" },
 ];
 // Topo de quem só abre uma área da Operação (solicitantes, Fernanda, câmara fria)
 export function TopoSimples({ email, nome, area = "Compras", outra }: { email: string; nome: string; area?: string; outra?: { href: string; nome: string } | { href: string; nome: string }[] }) {

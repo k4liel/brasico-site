@@ -65,7 +65,7 @@ export default function EscalaLider({ userEmail }: { userEmail: string }) {
 
   const socio = eu?.papel === "socio";
   const outra = eu?.papel === "solicitante" || eu?.papel === "compras" ? { href: "/compras", nome: "Compras" }
-    : eu?.papel === "estoque" ? { href: "/estoque", nome: "Câmara fria" } : undefined;
+    : eu?.papel === "estoque" ? { href: "/estoque", nome: "Produção · Câmara fria" } : undefined;
 
   return (
     <div className="pagina">

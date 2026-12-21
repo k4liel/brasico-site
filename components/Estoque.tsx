@@ -123,7 +123,7 @@ export default function Estoque({ userId, userEmail }: { userId: string; userEma
 
   const socio = papel === "socio";
   const topo = socio ? <Topo email={userEmail} ativo="estoque" />
-    : <TopoSimples email={userEmail} nome={nome} area="Câmara fria" outra={[{ href: "/producao/estoque", nome: "Produção · Estoque" }, ...(compras ? [{ href: "/compras", nome: "Compras" }] : [])]} />;
+    : <TopoSimples email={userEmail} nome={nome} area="Produção · Câmara fria" outra={[{ href: "/producao/estoque", nome: "Produção · Estoque" }, ...(compras ? [{ href: "/compras", nome: "Compras" }] : [])]} />;
 
   if (papel === undefined) return <div className="pagina"><main className="miolo"><p className="muted vazio">Carregando…</p></main></div>;
   if (papel === null) {
@@ -166,7 +166,7 @@ export default function Estoque({ userId, userEmail }: { userId: string; userEma
         <div className="es-topo">
           <div>
             <span className="es-sobre">Operação</span>
-            <h1>Câmara fria</h1>
+            <h1>Produção · Câmara fria</h1>
             <p>O estoque em cartões, com quanto tem de cada validade. Embaixo, as saídas e entradas por pedido.</p>
           </div>
         </div>

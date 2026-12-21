@@ -84,7 +84,7 @@ export default function Producao({ userId, userEmail }: { userId: string; userEm
 
   const socio = papel === "socio";
   const topo = socio ? <Topo email={userEmail} ativo="producao" />
-    : <TopoSimples email={userEmail} nome={nome} area="Produção" outra={{ href: "/estoque", nome: "Câmara fria" }} />;
+    : <TopoSimples email={userEmail} nome={nome} area="Produção" outra={{ href: "/estoque", nome: "Produção · Câmara fria" }} />;
 
   if (papel === undefined) return <div className="pagina"><main className="miolo"><p className="muted vazio">Carregando…</p></main></div>;
   if (papel === null) {
