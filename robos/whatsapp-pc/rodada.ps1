@@ -54,7 +54,8 @@ robocopy $idbPai "$base\idb_snap" /MIR /B /R:1 /W:1 /NFL /NDL /NJH /NJS | Out-Nu
 Reg "indice copiado"
 
 # 2) decifra o texto com a ferramenta local (fecha e reabre o WhatsApp)
-$tmp = "$base\zx_rodada"; Remove-Item $tmp -Recurse -Force -EA SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null
+Get-ChildItem $base -Directory -Filter "zx_*" -EA SilentlyContinue | Remove-Item -Recurse -Force -EA SilentlyContinue  # restos de rodadas antigas
+$tmp = "$base\zx_$PID"; Remove-Item $tmp -Recurse -Force -EA SilentlyContinue; New-Item -ItemType Directory -Force $tmp | Out-Null
 try {
   & "$fer\ZAPiXDESK.ps1" -OutputPath $tmp *> "$tmp\run.log"
   $g = Get-ChildItem $tmp -Recurse -Filter "genericStorage.dec.db" -EA SilentlyContinue | Select-Object -First 1
