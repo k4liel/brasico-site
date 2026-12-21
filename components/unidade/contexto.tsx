@@ -37,6 +37,8 @@ async function porque(e: { code?: string }): Promise<"acesso" | "leitura"> {
 
 const guardado = new Map<string, { dados: unknown; em: number }>(); // trocar de aba e voltar mostra na hora o que já veio
 const VELHO = 60_000;
+/** Depois de gravar: o que foi lido por estas funções não vale mais. */
+export const esquecer = (comeco: string) => { for (const k of guardado.keys()) if (k.startsWith(comeco)) guardado.delete(k); };
 
 /** Lê uma função do banco. `pedido` nulo = não lê. O texto de erro do banco nunca vai para a tela: ela diz com as palavras dela. */
 export function useLeitura<T>(funcao: string, pedido: Record<string, unknown> | null): Leitura<T> {

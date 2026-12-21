@@ -22,7 +22,11 @@ const TELAS: Record<string, ComponentType> = {
   "vendas/resumo": parte(() => import("./vendas/Resumo")),
   "vendas/garcons": parte(() => import("./vendas/Garcons")),
   "vendas/produtos": parte(() => import("./vendas/Produtos")),
+  "estoque/contagem": parte(() => import("./estoque/Contagem")),
+  "estoque/itens": parte(() => import("./estoque/Itens")),
   "estoque/compras": parte(() => import("./estoque/Compras")),
+  "estoque/perdas": parte(() => import("./estoque/Perdas")),
+  "estoque/cmv": parte(() => import("./estoque/Cmv")),
   "equipe/escala": parte(() => import("./equipe/Escala")),
   "casa/ficha": parte(() => import("./casa/Ficha")),
 };

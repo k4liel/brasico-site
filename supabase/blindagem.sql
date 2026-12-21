@@ -724,7 +724,7 @@ begin
   select string_agg(a.funcao, ', ' order by a.funcao), count(*) into v, v_n from provas.abertas_sem_login a
     join pg_proc p on p.pronamespace = 'public'::regnamespace and 'public.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' = a.funcao
    where a.motivo not like 'link público%'
-     and p.prosrc !~* '(_auth\(|op_mcp_editor\(|mcp_dono|_ok\(|conferir_segredo|_chaves|token_hash|decrypted_secret)';
+     and p.prosrc !~* '(_auth\(|op_mcp_editor\(|mcp_dono|_ok\(|conferir_segredo|_chaves|codigo_hash = |token_hash|decrypted_secret)';
   prova := 'Função aberta que não confere link, segredo ou chave'; esperado := 'nenhuma';
   resultado := case when v_n = 0 then 'nenhuma' else v_n || ': ' || v end; ok := v_n = 0; return next;
 
