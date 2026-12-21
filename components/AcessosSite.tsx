@@ -134,6 +134,12 @@ export function PainelAcesso({ pessoa, supabase, onFechar, onSalvo }: {
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [link, setLink] = useState("");
+  // Casas escondidas desta pessoa (supabase/casas_ocultas.sql): valem por cima das áreas, em todas as telas
+  const [ocultas, setOcultas] = useState<string[]>([]);
+  useEffect(() => {
+    supabase.from("acessos_casas_ocultas").select("unidades(nome)").eq("user_id", pessoa.id)
+      .then(({ data }) => setOcultas(((data ?? []) as unknown as { unidades: { nome: string } | null }[]).map((x) => x.unidades?.nome ?? "").filter(Boolean)));
+  }, [supabase, pessoa.id]);
   const porEmail = !!pessoa.email && !pessoa.email.endsWith("@usuarios.brasico");
 
   async function gerarLink() {
@@ -193,6 +199,7 @@ export function PainelAcesso({ pessoa, supabase, onFechar, onSalvo }: {
               </li>
             ))}
           </ul>
+          {ocultas.length > 0 && <p className="muted ac-nota">Não vê {ocultas.join(" nem ")} em nenhuma tela. Para mudar, peça ao Claude.</p>}
           {tipo === "editor" && <p className="muted ac-nota">O editor conecta o próprio Claude nesta página. O Claude dele só consegue mudar as áreas marcadas como Editar.</p>}
         </>
       )}

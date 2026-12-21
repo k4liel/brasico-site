@@ -47,7 +47,7 @@ export default function FaturamentoTopo({
     <>
       <header className="tp-cabeca">
         <div className="tp-cabeca-texto">
-          <span className="tp-sobre">Restaurantes e hotéis</span>
+          <span className="tp-sobre">{carregando || cartoes.some((c) => c.tipo === "hotel") ? "Restaurantes e hotéis" : "Restaurantes"}</span>
           <h1>Faturamento das operações</h1>
           <p className="tp-cabeca-sub">
             {maiuscula(nomeMes(mes))} · {plural(operando, "operação", "operações")}

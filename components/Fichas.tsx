@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { TopoSimples } from "./Compras";
 import { BotaoArquivo, VoltarDoArquivo } from "./Arquivo";
+import { useCasasOcultas, casaOculta } from "@/lib/casasOcultas";
 
 // Fichas técnicas (Operação · fase 3): fichas copiadas do projeto "Fichas técnicas" (que continua como está),
 // com o custo pelo último preço pago de cada insumo e a venda na TOTVS. Duas abas:
@@ -143,6 +144,7 @@ export default function Fichas({ userId, userEmail }: { userId: string; userEmai
 function ListaFichas({ arquivo, fichas, custos, vendas, abrir, onMudou }: {
   arquivo: boolean; fichas: Ficha[]; custos: Record<string, Custo>; vendas: Record<string, Venda[]>; abrir: (id: string) => void; onMudou: () => void;
 }) {
+  const ocultas = useCasasOcultas(useMemo(() => createClient(), []));
   const [local, setLocal] = useState(arquivo ? "midway" : "cicchetti_centro");
   const [grupo, setGrupo] = useState("");
   const [busca, setBusca] = useState("");
@@ -168,7 +170,7 @@ function ListaFichas({ arquivo, fichas, custos, vendas, abrir, onMudou }: {
     <>
       <div className="ft-barra">
         <div className="ft-chips" role="tablist" aria-label="Local">
-          {daVisao(LOCAIS, arquivo).map(([k, n]) => (
+          {daVisao(LOCAIS, arquivo).filter(([k]) => !casaOculta(ocultas, k)).map(([k, n]) => (
             <button key={k} role="tab" aria-selected={local === k && !b} className={local === k && !b ? "on" : ""} onClick={() => { setLocal(k); setGrupo(""); setBusca(""); }}>
               {n}<span>{fichas.filter((f) => f.unidade_negocio === k).length}</span>
             </button>
@@ -470,6 +472,7 @@ function CustoItem({ item, custo, feito, avisar }: { item: Item; custo: number |
 // ---------------------------------------------------------------------
 function Menus({ arquivo, fichas, custos, abrir }: { arquivo: boolean; fichas: Ficha[]; custos: Record<string, Custo>; abrir: (id: string) => void }) {
   const supabase = useMemo(() => createClient(), []);
+  const ocultas = useCasasOcultas(supabase);
   const [produtos, setProdutos] = useState<Produto[] | null>(null);
   const [casa, setCasa] = useState(arquivo ? "midway" : "pipa_centro");
   const [categoria, setCategoria] = useState("comida");
@@ -502,7 +505,7 @@ function Menus({ arquivo, fichas, custos, abrir }: { arquivo: boolean; fichas: F
     <>
       <div className="ft-barra">
         <div className="ft-chips" role="tablist" aria-label="Casa">
-          {daVisao(CASAS, arquivo).map(([k, n]) => (
+          {daVisao(CASAS, arquivo).filter(([k]) => !casaOculta(ocultas, k)).map(([k, n]) => (
             <button key={k} role="tab" aria-selected={casa === k} className={casa === k ? "on" : ""} onClick={() => setCasa(k)}>
               {n}<span>{produtos.filter((p) => p.unidade_id === k).length}</span>
             </button>

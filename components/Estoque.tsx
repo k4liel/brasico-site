@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { TopoSimples } from "./Compras";
+import { useCasasOcultas, casaOculta } from "@/lib/casasOcultas";
 import { LOGO, dataVal, diaCurto, hojeISO, num, prazo, quando, type Prazo } from "@/lib/estoque/formato";
 
 // Câmara fria (Operação · fase 4; rota /estoque). Desde 07/11/2026 tudo é por lote (validade):
@@ -75,7 +76,10 @@ export default function Estoque({ userId, userEmail }: { userId: string; userEma
   const [compras, setCompras] = useState(false);
   const [saldos, setSaldos] = useState<Saldo[]>([]);
   const [lotes, setLotes] = useState<Lote[]>([]);
-  const [movs, setMovs] = useState<Mov[]>([]);
+  const [todosMovs, setMovs] = useState<Mov[]>([]);
+  // quem não vê uma casa não vê as saídas para ela (o saldo continua o de verdade)
+  const ocultas = useCasasOcultas(supabase);
+  const movs = useMemo(() => (ocultas.length ? todosMovs.filter((m) => !casaOculta(ocultas, m.destino)) : todosMovs), [todosMovs, ocultas]);
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState<string | null>(null);

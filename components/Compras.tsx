@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { NotaAvulsa } from "./Notas";
 import Gaveta from "./Gaveta";
+import { useCasasOcultas } from "@/lib/casasOcultas";
 import { caminhoOperacao } from "@/lib/operacaoLocais";
 
 // Compras (Operação · fase 2): pedidos do grupo COMPRAS analisados pelo Claude viram listas por pessoa
@@ -875,6 +876,8 @@ const chavePedido = (empresa: string, fornecedor: string) => `${empresa}|${forne
 
 function ListaUnica({ semana }: { semana: Semana }) {
   const supabase = useMemo(() => createClient(), []);
+  const cnpjsOcultos = useCasasOcultas(supabase, "cnpj");
+  const daPessoa = EMPRESAS.filter((e) => !cnpjsOcultos.includes(e.cnpj));
   const [linhas, setLinhas] = useState<Final[]>([]);
   const [erro, setErro] = useState("");
   const [novo, setNovo] = useState({ empresa: EMPRESAS[0].cnpj, fornecedor: "", nome: "", unidade: "", qtd: "", preco: "" });
@@ -972,7 +975,7 @@ function ListaUnica({ semana }: { semana: Semana }) {
   const soma = (ls: Final[]) => ls.reduce((s, l) => s + (l.qtd ?? 0) * (l.preco ?? 0), 0);
   const total = soma(vivas);
   // Empresa → fornecedor → itens. As empresas sem item aparecem só como lugar para soltar o item arrastado.
-  const empresas = [...EMPRESAS.map((e) => e.cnpj), ...[...new Set([...vivas, ...tirados].map((l) => l.empresa))].filter((c) => !EMPRESAS.some((e) => e.cnpj === c))]
+  const empresas = [...daPessoa.map((e) => e.cnpj), ...[...new Set([...vivas, ...tirados].map((l) => l.empresa))].filter((c) => !EMPRESAS.some((e) => e.cnpj === c))]
     .map((cnpj) => {
       const doEmp = vivas.filter((l) => l.empresa === cnpj);
       const tirEmp = tirados.filter((l) => l.empresa === cnpj);
@@ -1194,7 +1197,7 @@ function ListaUnica({ semana }: { semana: Semana }) {
       {aberta && (
         <form className="cp-incluir cp-incluir-emp no-print" onSubmit={incluir}>
           <select value={novo.empresa} onChange={(v) => setNovo({ ...novo, empresa: v.target.value })} aria-label="Empresa">
-            {EMPRESAS.map((e) => <option key={e.cnpj} value={e.cnpj}>{e.nome}</option>)}
+            {daPessoa.map((e) => <option key={e.cnpj} value={e.cnpj}>{e.nome}</option>)}
           </select>
           <input value={novo.fornecedor} onChange={(v) => setNovo({ ...novo, fornecedor: v.target.value })} placeholder="Fornecedor" aria-label="Fornecedor" list="cp-fornecedores" />
           <input value={novo.nome} onChange={(v) => setNovo({ ...novo, nome: v.target.value })} placeholder="Item" aria-label="Item" />

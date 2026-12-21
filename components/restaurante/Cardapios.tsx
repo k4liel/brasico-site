@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "../Topo";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RESTAURANTES } from "@/lib/restaurantes";
+import { useCasasOcultas, casaOculta } from "@/lib/casasOcultas";
 import CardapiosLinkGeral, { type GeralDados } from "./CardapiosLinkGeral";
 
 // Página Menus (/cardapios/<casa>, 25/11/2026): uma aba por casa no topo; a casa sem projeto ainda não tem menus.
@@ -35,6 +37,9 @@ export type PreviaCardapios = { impressos: Impresso[]; link: LinkPub | null; ger
 
 export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { casa: string; nome: string; projeto: string | null; userEmail: string; previa?: PreviaCardapios }) {
   const supabase = useRef(createClient()).current;
+  const router = useRouter();
+  const ocultas = useCasasOcultas(supabase);
+  useEffect(() => { if (casaOculta(ocultas, casa)) router.replace("/cardapios"); }, [ocultas, casa, router]);
   const [carregado, setCarregado] = useState(false);
   const [impressos, setImpressos] = useState<Impresso[]>([]);
   const [link, setLink] = useState<LinkPub | null>(null);
@@ -125,7 +130,7 @@ export default function Cardapios({ casa, nome, projeto, userEmail, previa }: { 
         {geral && <CardapiosLinkGeral dados={geral} supabase={supabase} recarregar={carregar} origem={origem} />}
 
         <nav className="rc-abas" aria-label="Casas">
-          {RESTAURANTES.map((r) => (
+          {RESTAURANTES.filter((r) => !casaOculta(ocultas, r.id)).map((r) => (
             <Link key={r.id} href={`/cardapios/${r.id}`} className={`rc-aba${r.id === casa ? " on" : ""}`} aria-current={r.id === casa ? "page" : undefined}>
               {r.casa}
               {!r.projeto && <span className="rc-aba-sem">em breve</span>}
