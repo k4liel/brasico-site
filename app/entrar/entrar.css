@@ -1,29 +1,66 @@
-/* Login da franquia (/entrar, components/unidade/Entrar.tsx): os mesmos dois temas da área (app/unidade/unidade.css). Classes en-*. */
+/* Login da franquia (/entrar, components/unidade/Entrar.tsx): os mesmos dois temas da área (app/unidade/unidade.css). Classes en-*.
+   Relevo macio: tudo da mesma cor do fundo, com uma luz (--luz) de um lado e uma sombra (--sombra) do outro. Como o relevo sozinho
+   tem pouco contraste, campo e botão levam também um risco fino (--risco), e o texto é sempre ≥ 4,5. */
 .en {
-  --fundo: #f9f7f2; --painel: #fff; --texto: #2a2f3a; --forte: #1f3558; --mudo: #5d6473; --campo: #8f8778; --ouro: #9c7438; --liga: #86602a; --botao: #2d5b94; --no-botao: #fff; --erro: #b02e2e; --selo: #9c7438;
-  display: grid; place-items: center; box-sizing: border-box; min-height: 100dvh; padding: 32px 20px; color: var(--texto);
-  background: radial-gradient(900px 520px at 50% -8%, color-mix(in srgb, var(--ouro) 9%, var(--fundo)), var(--fundo)) var(--fundo);
-  font: 15px/1.5 var(--font-sans), system-ui, "Segoe UI", sans-serif;
+  --fundo: #ece8df; --texto: #2a2f3a; --forte: #1f3558; --mudo: #565d6b; --ouro: #9c7438; --liga: #775317; --erro: #b02e2e;
+  --luz: rgba(255, 255, 255, .9); --sombra: rgba(120, 103, 72, .3); --risco: #857d6e; --selo: #9c7438;
+  display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; box-sizing: border-box; min-height: 100dvh; padding: 28px 20px; color: var(--texto); background: var(--fundo);
+  font: 15px/1.5 var(--font-sans), system-ui, "Segoe UI", sans-serif; transition: background .35s, color .35s;
 }
-:root[data-theme="dark"] .en { --fundo: #11141a; --painel: #191d25; --texto: #e4e7ee; --forte: #eef1f7; --mudo: #9aa2b3; --campo: #6d7689; --ouro: #c9a463; --liga: #c9a463; --botao: #c9a463; --no-botao: #15171c; --erro: #ef7b72; --selo: #e3bd74; }
-.en-c { width: min(100%, 380px); text-align: center; animation: en-chega .3s cubic-bezier(.2, .7, .2, 1); }
-@keyframes en-chega { from { opacity: 0; transform: translateY(8px); } }
-.en-selo { display: block; width: 112px; height: 112px; margin: 0 auto; background: var(--selo); -webkit-mask: url(/marcas/cicchetti-selo-ouro.png) center/contain no-repeat; mask: url(/marcas/cicchetti-selo-ouro.png) center/contain no-repeat; }
-.en h1 { margin: 22px 0 0; font: 600 34px/1.2 var(--font-serif), Georgia, serif; color: var(--forte); }
+:root[data-theme="dark"] .en { --fundo: #171b22; --texto: #e4e7ee; --forte: #eef1f7; --mudo: #9aa2b3; --ouro: #c9a463; --liga: #c9a463; --erro: #ef7b72; --luz: rgba(255, 255, 255, .055); --sombra: rgba(0, 0, 0, .5); --risco: #6d7689; --selo: #e3bd74; }
+.en *, .en *::before { box-sizing: border-box; }
 .en p { margin: 0; }
+.en ::selection { background: color-mix(in srgb, var(--ouro) 35%, transparent); }
+.en button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.en .un-ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.en-c { width: min(100%, 400px); text-align: center; animation: en-chega .4s cubic-bezier(.2, .7, .2, 1); }
+@keyframes en-chega { from { opacity: 0; transform: translateY(10px); } }
+
+/* claro ⟷ escuro */
+.en .en-tema { display: block; position: relative; width: 76px; height: 44px; margin: 0 8px 18px auto; padding: 0; background: none; }
+.en-tema::before { content: ""; position: absolute; inset: 4px 0; border: 1px solid var(--risco); border-radius: 18px; background: var(--fundo); box-shadow: inset 3px 3px 7px var(--sombra), inset -3px -3px 7px var(--luz); }
+.en-tema i { position: absolute; left: 4px; top: 8px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fundo); color: var(--liga); box-shadow: 2px 2px 5px var(--sombra), -1px -1px 3px var(--luz); transition: transform .3s cubic-bezier(.3, .7, .2, 1); }
+.en-tema[aria-checked="true"] i { transform: translateX(40px); }
+.en-tema .un-ic { width: 17px; height: 17px; }
+
+.en-cartao { padding: 38px 32px 32px; border-radius: 40px; background: var(--fundo); box-shadow: 16px 16px 38px var(--sombra), -14px -14px 34px var(--luz), inset 1px 1px 0 var(--luz); transition: background .35s, box-shadow .35s; }
+/* o selo num disco em relevo, dentro de um rebaixo; o anel corre entre os dois */
+.en-anel { position: relative; width: 148px; height: 148px; margin: 0 auto; padding: 6px; border-radius: 50%; box-shadow: inset 6px 6px 14px var(--sombra), inset -6px -6px 14px var(--luz); }
+.en-anel > svg { position: absolute; inset: 6px; width: 136px; height: 136px; transform: rotate(-90deg); }
+.en-anel circle { fill: none; stroke: var(--ouro); stroke-width: 3.5; stroke-linecap: round; transition: stroke-dasharray .55s cubic-bezier(.3, .7, .2, 1); }
+.en-anel[data-fase="indo"] > svg { animation: en-gira 1.1s linear infinite; }
+@keyframes en-gira { to { transform: rotate(270deg); } }
+.en-disco { display: grid; place-items: center; width: 106px; height: 106px; margin: 15px; border-radius: 50%; background: var(--fundo); color: var(--ouro); box-shadow: 6px 6px 14px var(--sombra), -5px -5px 12px var(--luz); }
+.en-disco > .un-ic { width: 46px; height: 46px; stroke-width: 1.9; animation: en-chega .3s; }
+.en-selo { display: block; width: 84px; height: 84px; background: var(--selo); -webkit-mask: url(/marcas/cicchetti-selo-ouro.png) center/contain no-repeat; mask: url(/marcas/cicchetti-selo-ouro.png) center/contain no-repeat; }
+.en h1 { margin: 24px 0 0; font: 600 32px/1.2 var(--font-serif), Georgia, serif; color: var(--forte); }
 .en .en-sub { margin-top: 2px; font-size: 16px; color: var(--mudo); }
-.en form { display: grid; gap: 16px; margin-top: 32px; text-align: left; }
-.en form > label, .en-campo { display: grid; gap: 7px; }
-.en label { margin: 0; font-size: 14px; font-weight: 500; color: var(--mudo); }
-.en input { box-sizing: border-box; width: 100%; height: 50px; margin: 0; padding: 0 15px; font: inherit; font-size: 16px; font-weight: 400; color: var(--forte); background: var(--painel); border: 1px solid var(--campo); border-radius: 11px; }
-.en :is(input, button):focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
-.en-senha { position: relative; display: block; }
-.en .en-senha input { padding-right: 96px; }
-.en button { font: inherit; border: 0; cursor: pointer; }
-.en .en-senha button { position: absolute; right: 3px; top: 3px; height: 44px; padding: 0 12px; background: none; font-size: 14px; font-weight: 500; color: var(--liga); }
-.en .en-ir { height: 52px; margin-top: 4px; padding: 0 20px; border-radius: 11px; background: var(--botao); color: var(--no-botao); font-weight: 600; font-size: 16px; }
-.en .en-ir:hover { filter: brightness(1.06); } .en .en-ir:disabled { opacity: .6; cursor: default; }
+
+/* um campo por vez, numa fita que desliza */
+.en form { margin-top: 24px; }
+.en-janela { margin: 0 -14px; padding: 6px 14px; overflow: clip; }
+.en-fita { display: grid; grid-template-columns: 100% 100%; gap: 28px; transition: transform .42s cubic-bezier(.3, .7, .2, 1); }
+.en-fita[data-passo="2"] { transform: translateX(calc(-100% - 28px)); }
+.en-campo { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 8px 0 20px; border: 1px solid var(--risco); border-radius: 32px; color: var(--mudo); box-shadow: inset 4px 4px 10px var(--sombra), inset -4px -4px 10px var(--luz); transition: border-color .2s; }
+.en-campo:focus-within { border-color: var(--ouro); }
+.en-campo label { flex: 1; min-width: 0; margin: 0; text-align: left; font-size: 13px; font-weight: 500; line-height: 1.2; color: var(--mudo); }
+.en-campo input { display: block; width: 100%; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none; font: inherit; font-size: 17px; font-weight: 500; color: var(--forte); caret-color: var(--ouro); }
+.en-campo input:is(:-webkit-autofill, :autofill) { -webkit-text-fill-color: var(--forte); transition: background-color 99999s; }
+.en .en-campo button { height: 44px; padding: 0 12px; border-radius: 22px; background: none; font-size: 14px; font-weight: 500; color: var(--liga); }
+.en-meio { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; min-height: 44px; margin-top: 4px; }
+.en-pontos { display: flex; gap: 7px; }
+.en-pontos i { width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--mudo) 45%, transparent); transition: width .3s, background .3s; }
+.en-pontos i[data-on] { width: 20px; background: var(--ouro); }
+.en .en-troca { height: 44px; max-width: 100%; padding: 0 12px; background: none; font-size: 14px; color: var(--liga); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.en-troca b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--texto); } .en-troca span { flex: none; }
+.en .en-ir { display: grid; place-items: center; width: 68px; height: 68px; margin: 12px auto 0; padding: 0; border-radius: 50%; background: var(--fundo); color: var(--forte); border: 1px solid var(--risco); box-shadow: 7px 7px 16px var(--sombra), -6px -6px 14px var(--luz); transition: box-shadow .18s, color .18s; }
+.en .en-ir:hover { color: var(--liga); }
+.en .en-ir:is(:active, :disabled) { box-shadow: inset 4px 4px 10px var(--sombra), inset -4px -4px 10px var(--luz); cursor: default; }
+.en button:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
 .en .en-dica { font-size: 14px; color: var(--mudo); }
-.en .en-erro { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--erro) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--erro) 8%, var(--painel)); font-size: 14px; color: var(--forte); }
-.en .en-ajuda { margin-top: 20px; font-size: 14px; color: var(--mudo); }
-@media (prefers-reduced-motion: reduce) { .en-c { animation: none; } }
+.en-janela, .en .en-erro { scroll-margin: 16px; }
+.en .en-erro { margin-top: 6px; padding: 10px 16px; border: 1px solid color-mix(in srgb, var(--erro) 45%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--erro) 7%, var(--fundo)); font-size: 14px; color: var(--forte); }
+.en .en-ajuda { margin-top: 30px; font-size: 14px; color: var(--mudo); }
+@media (max-width: 420px) { .en-cartao { padding: 30px 22px 26px; border-radius: 34px; } }
+@media (max-height: 740px) { .en { padding-block: 14px; } .en .en-tema { margin-bottom: 8px; } .en-cartao { padding-block: 22px 20px; } .en h1 { margin-top: 14px; } .en form { margin-top: 14px; } .en .en-ajuda { margin-top: 18px; } }
+@media (prefers-reduced-motion: reduce) { .en, .en * { animation: none !important; transition: none !important; } }
