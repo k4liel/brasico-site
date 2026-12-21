@@ -361,7 +361,7 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
   folhas.forEach((p, i) => {
     const yb = M + 6;
     p.drawLine({ start: { x: M, y: yb + 18 }, end: { x: W - M, y: yb + 18 }, thickness: 0.6, color: LINHA });
-    const direita = `Gerada no Brasico em ${gerada}  ·  Página ${i + 1} de ${folhas.length}`;
+    const direita = `Gerada em ${gerada}  ·  Página ${i + 1} de ${folhas.length}`;
     const limite = W - M - f.normal.widthOfTextAtSize(limpo(direita), 7.5) - 16;
     let x = M, ly = yb + 2.5;
     const itens = [...legenda.map((l) => ({ ...l, w: 18 + f.normal.widthOfTextAtSize(limpo(l.nome), 7.5) })),
@@ -380,7 +380,5 @@ export async function gerarPdfEscala(e: EntradaPdf): Promise<Uint8Array> {
   });
 
   doc.setTitle(limpo(`Escala ${e.titulo ?? locais.join(", ")} · ${faixa}`));
-  doc.setAuthor("Brasico");
-  doc.setCreator("Brasico");
   return doc.save();
 }

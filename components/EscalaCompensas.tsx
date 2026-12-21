@@ -8,6 +8,7 @@
 import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Gaveta from "./Gaveta";
+import { erroDoBanco } from "@/lib/erroDoBanco";
 import { montarFeriados, type FeriadosPorLocal } from "@/lib/escala/feriados";
 
 export type Compensa = { id: number; origem: "feriado" | "ajuste"; feriado: string | null; motivo: string; vence_em: string | null; situacao: "aberta" | "usada" | "cancelada"; usada_dia: string | null; criado_em?: string };
@@ -75,7 +76,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
     setErro("");
     const { error } = await supabase.rpc(fn, args);
     setOcupado("");
-    if (error) { setErro(error.message); return false; }
+    if (error) { setErro(erroDoBanco(error, "Não deu para salvar agora. Tente de novo.")); return false; }
     onMudou();
     return true;
   }

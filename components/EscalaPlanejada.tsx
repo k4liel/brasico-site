@@ -10,6 +10,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useOcupacao } from "./EscalaOcupacao";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
+import { erroDoBanco } from "@/lib/erroDoBanco";
 import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, casaDoDia, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
 import { feriadosDaPessoa, juntarPorLocal, montarFeriados, type FeriadosPorLocal } from "@/lib/escala/feriados";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
@@ -183,7 +184,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       }
       const tempo = error.code === "57014" || /statement timeout/i.test(error.message);
       if (tempo && tentativa < 2) { await new Promise((r) => setTimeout(r, 1500 * (tentativa + 1))); continue; }
-      if (!silencioso) setErro(tempo ? "O banco está ocupado e a escala não carregou. Tente de novo em instantes." : error.message);
+      if (!silencioso) setErro(tempo ? "O banco está ocupado e a escala não carregou. Tente de novo em instantes." : erroDoBanco(error, "Não deu para carregar a escala agora. Tente de novo em instantes."));
       return;
     }
   }, [supabase, juntar]);
@@ -263,6 +264,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
   // ---------- Montagem ----------
   const grupos = useMemo(() => (dados?.grupos ?? []).filter((g) => !casa || casaDoLocal(g.local) === casa), [dados?.grupos, casa]);
+  // Casa fixa (área da unidade): não há aba escolhida, mas compensas e histórico são só dela
+  const localDaTela = grupo || (casa ? grupos[0]?.local ?? "" : "");
   const grupoDe = useMemo(() => new Map(grupos.map((g) => [g.id, g])), [grupos]);
   const daCasa = (dados?.pessoas ?? []).filter((p) => grupoDe.has(p.grupo_id));
   // Um botão por local no topo (antes era um por local + setor: ficava comprido demais)
@@ -409,14 +412,14 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }
   async function criarPronto(casaId: string, h: { entrada: string; saida: string; intervalo?: string }) {
     const { error } = await supabase.rpc("escala_horario_pronto_criar", { p_casa: casaId, p_entrada: h.entrada, p_saida: h.saida, p_intervalo: h.intervalo ?? null });
-    if (error) return avisar({ nivel: "erro", texto: `Não guardou: ${error.message}` });
+    if (error) return avisar({ nivel: "erro", texto: `Não guardou: ${erroDoBanco(error)}` });
     await lerProntos();
     avisar({ nivel: "ok", texto: `Horário ${h.entrada}–${h.saida} guardado nos prontos de ${casaPorId(casaId)?.nome ?? "a casa"}` });
   }
   async function excluirPronto(id: number) {
     const h = prontos.find((x) => x.id === id);
     const { error } = await supabase.rpc("escala_horario_pronto_arquivar", { p_id: id });
-    if (error) return avisar({ nivel: "erro", texto: `Não excluiu: ${error.message}` });
+    if (error) return avisar({ nivel: "erro", texto: `Não excluiu: ${erroDoBanco(error)}` });
     setProntos((v) => v.filter((x) => x.id !== id));
     avisar({ nivel: "ok", texto: `Horário ${h ? `${h.entrada}–${h.saida} ` : ""}tirado dos prontos${h ? ` de ${casaPorId(h.casa)?.nome ?? "a casa"}` : ""}` });
   }
@@ -447,7 +450,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       if (dias.length) ler(dias[0], dias[dias.length - 1] < somarDias(dias[0], 75) ? dias[dias.length - 1] : somarDias(dias[0], 75));
     };
     if (error) {
-      avisar({ nivel: "erro", texto: `Não salvou: ${error.message}` });
+      avisar({ nivel: "erro", texto: `Não salvou: ${erroDoBanco(error)}` });
       reler();
       return false;
     }
@@ -491,7 +494,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       const p = pessoaDe.get(chaveReal(c.chave));
       if (!p) continue;
       const { error } = await supabase.rpc("escala_compensa_feriado", { p_cliente: p.cliente_id, p_pessoa: p.id, p_feriado: c.dia, p_trabalhou: trabalhou });
-      if (error) { avisar({ nivel: "erro", texto: error.message }); break; }
+      if (error) { avisar({ nivel: "erro", texto: erroDoBanco(error, "Não deu para salvar agora. Tente de novo.") }); break; }
     }
     await lerComp();
     avisar({ nivel: "ok", texto: trabalhou ? `${celulas.length === 1 ? "Compensa lançada" : `${celulas.length} compensas lançadas`}: vale 60 dias` : "Marcado: não trabalhou no feriado" });
@@ -784,10 +787,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
               </span>
             )}
             {comp && !soVer && (
-              <EscalaCompensas supabase={supabase} dados={comp} local={grupo} onMudou={lerComp}
+              <EscalaCompensas supabase={supabase} dados={comp} local={localDaTela} onMudou={lerComp}
                 nomeDe={(c, id, nome) => pessoas.find((p) => chaveReal(p.chave) === chaveDe(c, id))?.nome ?? nomeProprio(nome)} />
             )}
-            {dados?.socio && <EscalaHistorico supabase={supabase} local={grupo} />}
+            {dados?.socio && <EscalaHistorico supabase={supabase} local={localDaTela} />}
             <button className={`ep-avisos-botao${erros.length ? " erro" : atencoes.length ? " aviso" : " ok"}`} onClick={() => setVerAvisos((v) => !v)} aria-expanded={verAvisos}>
               {erros.length + atencoes.length ? <><b>{erros.length}</b> fora da lei · <b>{atencoes.length}</b> atenção</> : "✓ Dentro da lei"}
             </button>
@@ -852,7 +855,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
           const d = pessoaDe.get(apelidoDe.chave);
           if (!d) return;
           const { error } = await supabase.rpc("escala_apelido_definir", { p_cliente: d.cliente_id, p_pessoa: d.id, p_apelido: apelido });
-          if (error) return avisar({ nivel: "erro", texto: error.message });
+          if (error) return avisar({ nivel: "erro", texto: erroDoBanco(error, "Não deu para salvar agora. Tente de novo.") });
           setDados((v) => v && { ...v, pessoas: v.pessoas.map((x) => (x.cliente_id === d.cliente_id && x.id === d.id ? { ...x, apelido: apelido.trim() || null } : x)) });
           setApelidoDe(null);
           avisar({ nivel: "ok", texto: apelido.trim() ? `Na escala: ${apelido.trim()}` : "Apelido tirado: volta o nome" });

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 import { caminhoOperacao } from "@/lib/operacaoLocais";
+import { ouvirTema, porTema } from "@/lib/tema";
 
 const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao", "producao-estoque", "precificacao", "avaliacoes"];
 // Fiscal e Contábil: a página Fiscal (/receita), as Notas fiscais (15/11/2026, pedido do dono; as notas saíram de Operação)
@@ -21,21 +22,16 @@ const RESTAURANTES = [
   { id: "joao-pessoa", nome: "João Pessoa", icone: <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 12.5V21M18 3c-2.5 1.5-4 4.5-4 8h4M18 3v18" transform="translate(2 0)" /> },
 ];
 
-export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | "producao-estoque" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
+export default function Topo({ email, ativo }: { email: string; ativo?: `unidade:${string}` | "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | "producao-estoque" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
   const [tema, setTema] = useState<"light" | "dark">("dark");
   useEffect(() => {
     setTema(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+    return ouvirTema(setTema); // a área da unidade tem o próprio botão
   }, []);
   // Troca o tema com um círculo que se abre a partir do botão
   function trocarTema(e: React.MouseEvent<HTMLButtonElement>) {
     const t = tema === "dark" ? "light" : "dark";
-    try {
-      localStorage.setItem("brasico-tema-v2", t);
-    } catch {}
-    const aplicar = () => {
-      document.documentElement.dataset.theme = t;
-      setTema(t);
-    };
+    const aplicar = () => porTema(t); // lib/tema.ts guarda, aplica e avisa
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => { ready: Promise<void> };
     };
@@ -66,9 +62,9 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
   const [opAberta, setOpAberta] = useState(OPERACAO.includes(ativo ?? ""));
   const [fiscalAberta, setFiscalAberta] = useState(FISCAL.includes(ativo ?? ""));
   const [rhAberta, setRhAberta] = useState(RH.includes(ativo ?? ""));
-  const [hotAberta, setHotAberta] = useState(/^(op)?hotel:/.test(ativo ?? ""));
+  const [hotAberta, setHotAberta] = useState(/^((op)?hotel|unidade):/.test(ativo ?? ""));
   // cada hotel abre e fecha (Gestão e Operação dentro); começa aberto o da página atual
-  const hotelAtual = (ativo ?? "").replace(/^(op)?hotel:/, "").split("/")[0];
+  const hotelAtual = (ativo ?? "").replace(/^((op)?hotel|unidade):/, "").split("/")[0];
   const [hotelAberto, setHotelAberto] = useState<Record<string, boolean>>({ [hotelAtual]: true });
   const primeiro = useRef<HTMLAnchorElement | null>(null);
   useEffect(() => {
@@ -181,6 +177,8 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
                   <div key={r.id} className="menu-hotel">
                     <Pasta id={`menu-hotel-${r.id}`} on={hotelAtual === r.id} aberta={ab} alternar={() => setHotelAberto((o) => ({ ...o, [r.id]: !o[r.id] }))} vis={vis} icone={r.icone}>{r.nome}</Pasta>
                     <div id={`menu-hotel-${r.id}`} className={ab ? "menu-sub aberto" : "menu-sub"}><div>
+                      {/* Área da unidade (21/12/2026, components/unidade): por enquanto, só administradores */}
+                      {areas === null && <Item href={`/unidade/${r.id}`} on={ativo === `unidade:${r.id}`} vis={vis && ab} icone={I.casas}>Gestão da unidade</Item>}
                       <Item href={caminhoOperacao(r.id)} on={ativo === `ophotel:${r.id}`} vis={vis && ab} icone={I.ophoteis}>Início</Item>
                       {(telasOp[r.id] ?? []).map((t) => (
                         <Item key={t.slug} href={`${caminhoOperacao(r.id, t.slug)}${t.rascunho ? "?rascunho=1" : ""}`} on={ativo === `ophotel:${r.id}/${t.slug}`} vis={vis && ab} icone={I.tela}>{t.titulo}</Item>

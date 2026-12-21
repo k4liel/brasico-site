@@ -4,6 +4,7 @@
 // as bolinhas de quem monta a escala ali; clicar abre uma janelinha com os usuários (login de colaborador) para marcar.
 // Casa = escala_lideres_locais (toda a casa, pega setores novos); setor = escala_lideres. Só sócios
 // (escala_lideranca / escala_lideranca_definir, supabase/escala_unica.sql).
+import { erroDoBanco } from "@/lib/erroDoBanco";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -75,7 +76,7 @@ export function EditorLideres({ dados, local, setor, x, y, onFechar, onMudou, su
     setErro("");
     const { error } = await supabase.rpc("escala_lideranca_definir", { p_pessoa: pessoa, p_local: local, p_tudo: tudo, p_setores: setores });
     setOcupado("");
-    if (error) return setErro(error.message);
+    if (error) return setErro(erroDoBanco(error, "Não deu para salvar agora. Tente de novo."));
     onMudou();
   }
 

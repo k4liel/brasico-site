@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { caminhoOperacao } from "@/lib/operacaoLocais";
 import { MENUS_GERAL_SLUG, MENUS_HOST, MENUS_URL } from "@/lib/menusLink";
+import { ICONES_PADRAO, oQueFazer, portaDoHost } from "@/lib/portas";
 
 // Páginas de cada área (as mesmas do menu, components/Topo.tsx; tabela usuario_areas). A primeira é a de entrada.
 // /casas não está aqui de propósito: quem tem linha em usuario_areas é levado para a área dele, e a equipe das casas
@@ -27,6 +28,40 @@ const PAGINAS_DA_AREA: Record<string, string[]> = {
   op_joao_pessoa: ["/restaurantes/joao-pessoa"], // área do Cicchetti João Pessoa (supabase/operacao_joao_pessoa.sql)
 };
 
+// Porta da franquia (lib/portas.ts): um endereço próprio do Cicchetti onde só existem o login (/entrar) e a área da
+// unidade (/unidade). Lista fechada: o resto não existe ali, nem as rotas /api (o matcher lá embaixo as traz para cá).
+async function portaDaFranquia(request: NextRequest) {
+  const caminho = request.nextUrl.pathname;
+  const icone = ICONES_PADRAO[caminho];
+  if (icone) return NextResponse.rewrite(new URL(icone, request.url));
+  const acao = oQueFazer(caminho);
+  if (acao === "livre" && caminho !== "/entrar") return NextResponse.next();
+  if (acao === "nao" && caminho !== "/") {
+    if (caminho.startsWith("/api")) return NextResponse.json({ erro: "Não encontrado" }, { status: 404 });
+    return NextResponse.redirect(new URL("/", request.url));
+  }
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll(lista: { name: string; value: string; options: CookieOptions }[]) {
+        lista.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        lista.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+      },
+    },
+  });
+  const { data: { user } } = await supabase.auth.getUser();
+  const ir = (para: string) => { // a sessão renovada vai junto no redirecionamento
+    const r = NextResponse.redirect(new URL(para, request.url));
+    response.cookies.getAll().forEach((c) => r.cookies.set(c));
+    return r;
+  };
+  if (caminho === "/") return ir(user ? "/unidade" : "/entrar");
+  if (caminho === "/entrar") return user ? ir("/unidade") : response; // login sem casa: a página da área avisa e tem o Sair
+  return user ? response : ir(`/entrar?volta=${encodeURIComponent(caminho)}`);
+}
+
 export async function middleware(request: NextRequest) {
   // Endereço curto dos menus (lib/menusLink.ts): no domínio menus.brasico.com.br só existe a página com os
   // menus de todas as casas; qualquer outro caminho volta para "/". No endereço do site, o caminho fixo do
@@ -43,6 +78,7 @@ export async function middleware(request: NextRequest) {
     u.pathname = "/";
     return NextResponse.redirect(u, 308);
   }
+  if (portaDoHost(host) === "franquia") return portaDaFranquia(request);
   if (request.nextUrl.pathname === geral && process.env.NODE_ENV === "production") return NextResponse.redirect(`${MENUS_URL}/${request.nextUrl.search}`, 308);
 
   // Se o Supabase devolver o login para outra página (ex.: a raiz do site,
@@ -114,7 +150,7 @@ export async function middleware(request: NextRequest) {
         const url = request.nextUrl.clone();
         url.pathname = caminhos[0] ?? "/login";
         url.search = "";
-        if (url.pathname === "/login") await supabase.auth.signOut();
+        if (url.pathname === "/login") await supabase.auth.signOut({ scope: "local" });
         return NextResponse.redirect(url);
       }
     }
@@ -168,5 +204,10 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // A rota do Claude (/api/...) tem autenticação própria por token.
-  matcher: ["/((?!api|_vercel|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|escala/logos/|marcas/|marca/).*)"],
+  matcher: [
+    "/((?!api|_vercel|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|escala/logos/|marcas/|marca/).*)",
+    // Endereços da franquia (os mesmos de lib/portas.ts): aqui também as /api passam pela porteira. Um por linha.
+    { source: "/((?!_next/static|_next/webpack-hmr|_vercel).*)", has: [{ type: "host", value: "gestao-cicchetti.vercel.app" }] },
+    { source: "/((?!_next/static|_next/webpack-hmr|_vercel).*)", has: [{ type: "host", value: "cicchetti.localhost" }] },
+  ],
 };

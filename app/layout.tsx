@@ -17,10 +17,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-BR" data-theme="dark" className={`${inter.variable} ${lora.variable}`} suppressHydrationWarning>
       <head>
-        {/* Aplica o tema antes de pintar a tela (sem piscar). Padrão: escuro. */}
+        {/* Aplica o tema antes de pintar a tela (sem piscar). Padrão: escuro; no endereço da franquia, claro (lib/tema.ts). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `var t="dark";try{var s=localStorage.getItem("brasico-tema-v2");if(s==="light"||s==="dark")t=s}catch(e){}document.documentElement.dataset.theme=t`,
+            __html: `var c=/cicchetti/.test(location.hostname),t=c?"light":"dark";try{var s=localStorage.getItem(c?"cicchetti-tema":"brasico-tema-v2");if(s==="light"||s==="dark")t=s}catch(e){}document.documentElement.dataset.theme=t`,
           }}
         />
       </head>

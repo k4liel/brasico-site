@@ -1,0 +1,29 @@
+/* Login da franquia (/entrar, components/unidade/Entrar.tsx): os mesmos dois temas da área (app/unidade/unidade.css). Classes en-*. */
+.en {
+  --fundo: #f9f7f2; --painel: #fff; --texto: #2a2f3a; --forte: #1f3558; --mudo: #5d6473; --campo: #8f8778; --ouro: #9c7438; --liga: #86602a; --botao: #2d5b94; --no-botao: #fff; --erro: #b02e2e; --selo: #9c7438;
+  display: grid; place-items: center; box-sizing: border-box; min-height: 100dvh; padding: 32px 20px; color: var(--texto);
+  background: radial-gradient(900px 520px at 50% -8%, color-mix(in srgb, var(--ouro) 9%, var(--fundo)), var(--fundo)) var(--fundo);
+  font: 15px/1.5 var(--font-sans), system-ui, "Segoe UI", sans-serif;
+}
+:root[data-theme="dark"] .en { --fundo: #11141a; --painel: #191d25; --texto: #e4e7ee; --forte: #eef1f7; --mudo: #9aa2b3; --campo: #6d7689; --ouro: #c9a463; --liga: #c9a463; --botao: #c9a463; --no-botao: #15171c; --erro: #ef7b72; --selo: #e3bd74; }
+.en-c { width: min(100%, 380px); text-align: center; animation: en-chega .3s cubic-bezier(.2, .7, .2, 1); }
+@keyframes en-chega { from { opacity: 0; transform: translateY(8px); } }
+.en-selo { display: block; width: 112px; height: 112px; margin: 0 auto; background: var(--selo); -webkit-mask: url(/marcas/cicchetti-selo-ouro.png) center/contain no-repeat; mask: url(/marcas/cicchetti-selo-ouro.png) center/contain no-repeat; }
+.en h1 { margin: 22px 0 0; font: 600 34px/1.2 var(--font-serif), Georgia, serif; color: var(--forte); }
+.en p { margin: 0; }
+.en .en-sub { margin-top: 2px; font-size: 16px; color: var(--mudo); }
+.en form { display: grid; gap: 16px; margin-top: 32px; text-align: left; }
+.en form > label, .en-campo { display: grid; gap: 7px; }
+.en label { margin: 0; font-size: 14px; font-weight: 500; color: var(--mudo); }
+.en input { box-sizing: border-box; width: 100%; height: 50px; margin: 0; padding: 0 15px; font: inherit; font-size: 16px; font-weight: 400; color: var(--forte); background: var(--painel); border: 1px solid var(--campo); border-radius: 11px; }
+.en :is(input, button):focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
+.en-senha { position: relative; display: block; }
+.en .en-senha input { padding-right: 96px; }
+.en button { font: inherit; border: 0; cursor: pointer; }
+.en .en-senha button { position: absolute; right: 3px; top: 3px; height: 44px; padding: 0 12px; background: none; font-size: 14px; font-weight: 500; color: var(--liga); }
+.en .en-ir { height: 52px; margin-top: 4px; padding: 0 20px; border-radius: 11px; background: var(--botao); color: var(--no-botao); font-weight: 600; font-size: 16px; }
+.en .en-ir:hover { filter: brightness(1.06); } .en .en-ir:disabled { opacity: .6; cursor: default; }
+.en .en-dica { font-size: 14px; color: var(--mudo); }
+.en .en-erro { padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--erro) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--erro) 8%, var(--painel)); font-size: 14px; color: var(--forte); }
+.en .en-ajuda { margin-top: 20px; font-size: 14px; color: var(--mudo); }
+@media (prefers-reduced-motion: reduce) { .en-c { animation: none; } }

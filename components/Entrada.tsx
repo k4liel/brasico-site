@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { MarcaBrasico } from "@/components/MarcaBrasico";
+import { DOMINIO_EQUIPE, paraEmail, traduzErro } from "@/lib/entrada";
 import "@/app/entrada.css";
 
 // Telas de entrada do Brasico: uma para os sócios (/login) e outra para a equipe das casas (/colaboradores).
@@ -13,10 +14,6 @@ import "@/app/entrada.css";
 // avisa Caps Lock, percebe quem está na tela errada, botão só libera com os dois campos, mostrar senha, "esqueci a senha".
 
 export type TipoEntrada = "socios" | "colaboradores";
-
-// Equipe das casas entra com usuário (o primeiro nome), sem e-mail: vira <usuario>@usuarios.brasico (supabase/compras_acessos.sql)
-const DOMINIO_EQUIPE = "usuarios.brasico";
-export const paraEmail = (v: string) => { const t = v.trim().toLowerCase(); return t.includes("@") ? t : `${t}@${DOMINIO_EQUIPE}`; };
 
 // Papéis da equipe das casas (operacao_papel); sócio = 'socio'
 // "lider" = quem só monta a escala (abre só /escala); entra pela área dos colaboradores
@@ -30,22 +27,14 @@ export async function conferirArea(tipo: TipoEntrada): Promise<string | null> {
   const { data: papel } = await supabase.rpc("operacao_papel", { p_user: user.id });
   const equipe = PAPEIS_EQUIPE.includes(String(papel ?? ""));
   if (tipo === "socios" && equipe) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return "Este acesso é da equipe das casas. Entre pela área dos colaboradores.";
   }
   if (tipo === "colaboradores" && !equipe) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return "Este usuário não é da equipe das casas. Entre pela área dos sócios.";
   }
   return null;
-}
-
-export function traduzErro(msg: string) {
-  if (/invalid login credentials/i.test(msg)) return "Usuário ou senha incorretos. Confira e tente de novo.";
-  if (/rate limit|too many/i.test(msg)) return "Muitas tentativas seguidas. Espere um minuto e tente de novo.";
-  if (/email not confirmed/i.test(msg)) return "E-mail ainda não confirmado.";
-  if (/signups not allowed|user not found/i.test(msg)) return "Este e-mail não tem acesso. Peça o convite a um dos sócios.";
-  return "Não deu para entrar agora. Tente de novo em instantes.";
 }
 
 /* ---------- Ícones (traço fino, herdam a cor) ---------- */

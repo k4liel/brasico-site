@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Gaveta from "./Gaveta";
+import { erroDoBanco } from "@/lib/erroDoBanco";
 import { CODIGOS } from "@/lib/escala/regras";
 
 type Tipo = "escala" | "compensa" | "apelido";
@@ -93,7 +94,7 @@ export default function EscalaHistorico({ supabase, local }: { supabase: Supabas
     supabase.rpc("escala_historico", { p_de: menos(hoje, dias), p_ate: hoje, p_limite: LIMITE }).then(({ data, error }) => {
       if (!vivo) return;
       setLendo(false);
-      if (error) { setErro(error.message); return; }
+      if (error) { setErro(erroDoBanco(error, "Não deu para carregar agora. Tente de novo.")); return; }
       setResp(data as Resp);
     });
     return () => { vivo = false; };
