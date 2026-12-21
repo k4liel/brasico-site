@@ -36,3 +36,7 @@ progress.md
 
 # Turborepo (cache local do Vercel CI)
 .turbo
+
+# Python
+__pycache__/
+*.pyc

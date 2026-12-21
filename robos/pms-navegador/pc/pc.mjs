@@ -16,6 +16,14 @@ const PORTA = 9333;
 const REGISTRO = join(BASE, "rodadas.log");
 const log = (m) => appendFileSync(REGISTRO, `${new Date().toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })} ${m}\n`);
 
+// minimiza a janela do Chrome do PMS para nao ficar na frente de quem usa o computador (nao atrapalha o CDP)
+function minimizarJanela() {
+  try {
+    spawn("powershell", ["-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", join(BASE, "minimizar.ps1")],
+      { detached: true, stdio: "ignore" }).unref();
+  } catch { /* nao e critico */ }
+}
+
 function lerEnv() {
   const env = {};
   for (const l of readFileSync(join(PASTA, "pms-robo.env"), "utf8").split(/\r?\n/)) {
@@ -57,6 +65,7 @@ try {
     log("o Chrome do robô estava fechado: abri de novo. Entre no PMS nessa janela para as leituras voltarem.");
     await new Promise((r) => setTimeout(r, 8000));
   }
+  minimizarJanela();
   // Com prazo: em 05/12/2026 o computador entrou em suspensão no meio do pedido e a rodada ficou parada 18 h,
   // segurando a tarefa (o Agendador não abre outra enquanto uma roda) e deixando a sessão do PMS expirar.
   const r = await fetch("https://api.github.com/repos/k4liel/brasico-site/contents/robos/pms-navegador/robo.mjs?ref=main",
@@ -76,6 +85,7 @@ try {
   const linhas = texto.trim().split(/\r?\n/).filter(Boolean);
   for (const l of linhas.slice(-60)) log(`  ${l}`);
   log(`rodada terminou (código ${codigo})`);
+  minimizarJanela();
 } catch (e) {
   log(`falhou: ${e.message}`);
 }

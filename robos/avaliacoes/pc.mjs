@@ -28,7 +28,7 @@ async function rpc(nome, corpo) {
 // com janela fora da tela (não atrapalha quem usa o computador)
 const { chromium: pw } = await import(pathToFileURL(join(PASTA, "node_modules", "playwright-core", "index.mjs")).href);
 const chromium = {
-  launch: (o = {}) => pw.launch({ ...o, channel: "chrome", headless: false, args: ["--window-position=-2400,0", "--window-size=1366,900"] }),
+  launch: (o = {}) => pw.launch({ ...o, channel: "chrome", headless: false, args: ["--window-position=-32000,-32000", "--window-size=1366,900"] }),
 };
 
 try {
