@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { TopoSimples } from "./Compras";
+import { LOGO, dataVal, diaCurto, hojeISO, num, prazo, quando, type Prazo } from "@/lib/estoque/formato";
 
 // Câmara fria (Operação · fase 4; rota /estoque). Desde 07/11/2026 tudo é por lote (validade):
 // cada item mostra o total e quanto tem de cada validade; uma contagem grava um lote por validade,
@@ -24,13 +25,7 @@ const TIPOS: Record<Tipo, string> = { entrada: "Entrada", saida: "Saída", conta
 const ORIGENS: Record<string, string> = { tela: "pela tela", grupo: "pedido do grupo", projeto: "contagem do projeto", producao: "da produção", conector: "pelo Claude" };
 // Grupos da câmara pela ordem do cadastro (10 massas, 20 carnes e peixes, 30 molhos, 40 pães)
 const GRUPOS = [{ nome: "Massas", ate: 20 }, { nome: "Carnes e peixes", ate: 30 }, { nome: "Molhos e bases", ate: 40 }, { nome: "Pães", ate: 1000 }];
-const LOGO = 7; // dias: "vence logo"
 
-const num = (v: number | null | undefined) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
-const quando = (v: string | null) => (v ? new Date(v).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" }) : "—");
-const diaCurto = (v: string | null) => (v ? new Date(v).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" }) : "—");
-const dataVal = (v: string) => { const [a, m, d] = v.split("-"); return `${d}/${m}/${a.slice(2)}`; };
-const hojeISO = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
 const unid = (s: { unidade: string }, q: number) => (s.unidade === "porção" ? (Math.abs(q) === 1 ? "porção" : "porções") : s.unidade);
 const temPacote = (s: Saldo) => !!s.pacote_tamanho && Number(s.pacote_tamanho) !== 1;
 const pct = (s: Saldo) => (s.pacote_nome === "pacote" ? "pct" : s.pacote_nome);
@@ -53,17 +48,6 @@ function qtd(s: Saldo, q: number) {
   if (!p) return { pri: base(s, q), sec: "" };
   const pri = resto ? `${sinal}${num(p)} ${pct(s)} + ${base(s, resto)}` : `${sinal}${num(p)} ${pct(s)}`;
   return { pri, sec: base(s, q) };
-}
-
-type Prazo = { cls: "vencido" | "logo" | "ok" | "sem"; dias: number | null; txt: string; curto: string };
-function prazo(v: string | null, hoje: string): Prazo {
-  if (!v) return { cls: "sem", dias: null, txt: "sem validade", curto: "sem validade" };
-  const dias = Math.round((Date.parse(v) - Date.parse(hoje)) / 864e5);
-  const data = dataVal(v);
-  if (dias < 0) return { cls: "vencido", dias, txt: `venceu há ${-dias} ${dias === -1 ? "dia" : "dias"} (${data})`, curto: `venceu ${data.slice(0, 5)}` };
-  if (dias === 0) return { cls: "logo", dias, txt: `vence hoje (${data})`, curto: "vence hoje" };
-  if (dias <= LOGO) return { cls: "logo", dias, txt: `vence em ${dias} ${dias === 1 ? "dia" : "dias"} (${data})`, curto: `vence ${data.slice(0, 5)}` };
-  return { cls: "ok", dias, txt: `vence em ${data}`, curto: data.slice(0, 5) + (v.slice(0, 4) !== hoje.slice(0, 4) ? `/${v.slice(2, 4)}` : "") };
 }
 
 // Desde 22/11/2026 (pedido do dono, prévia A): uma página só, o estoque em cartões por grupo e, embaixo,
@@ -139,7 +123,7 @@ export default function Estoque({ userId, userEmail }: { userId: string; userEma
 
   const socio = papel === "socio";
   const topo = socio ? <Topo email={userEmail} ativo="estoque" />
-    : <TopoSimples email={userEmail} nome={nome} area="Câmara fria" outra={compras ? { href: "/compras", nome: "Compras" } : undefined} />;
+    : <TopoSimples email={userEmail} nome={nome} area="Câmara fria" outra={[{ href: "/producao/estoque", nome: "Produção · Estoque" }, ...(compras ? [{ href: "/compras", nome: "Compras" }] : [])]} />;
 
   if (papel === undefined) return <div className="pagina"><main className="miolo"><p className="muted vazio">Carregando…</p></main></div>;
   if (papel === null) {

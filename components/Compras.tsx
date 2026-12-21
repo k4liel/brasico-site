@@ -134,12 +134,12 @@ export default function Compras({ userEmail }: { userEmail: string }) {
 }
 
 // Para quem só tem a área de Compras: sem o menu do Brasico
-const ORDEM_AREAS = ["Compras", "Índice de preços", "Notas fiscais", "Fichas técnicas", "Câmara fria", "Escala", "Precificação"];
+const ORDEM_AREAS = ["Compras", "Índice de preços", "Notas fiscais", "Fichas técnicas", "Câmara fria", "Produção · Estoque", "Escala", "Precificação"];
 // Quem tem a Operação completa (operacao_pessoas.operacao_completa) vê todas as áreas e os projetos de que é membro.
 // A página Produção saiu do menu em 10/11/2026 (a produção se organiza no projeto Produção Sempre Vivo).
 const AREAS_OPERACAO = [
   { href: "/compras", nome: "Compras" }, { href: "/precos", nome: "Índice de preços" }, { href: "/notas", nome: "Notas fiscais" }, { href: "/fichas", nome: "Fichas técnicas" },
-  { href: "/estoque", nome: "Câmara fria" },
+  { href: "/estoque", nome: "Câmara fria" }, { href: "/producao/estoque", nome: "Produção · Estoque" },
 ];
 // Topo de quem só abre uma área da Operação (solicitantes, Fernanda, câmara fria)
 export function TopoSimples({ email, nome, area = "Compras", outra }: { email: string; nome: string; area?: string; outra?: { href: string; nome: string } | { href: string; nome: string }[] }) {

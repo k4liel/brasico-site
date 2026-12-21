@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 import { caminhoOperacao } from "@/lib/operacaoLocais";
 
-const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao", "precificacao", "avaliacoes"];
+const OPERACAO = ["compras", "precos", "fichas", "cardapios", "estoque", "producao", "producao-estoque", "precificacao", "avaliacoes"];
 // Fiscal e Contábil: a página Fiscal (/receita), as Notas fiscais (15/11/2026, pedido do dono; as notas saíram de Operação)
 // e as Skills contábeis (25/11/2026); Certificados digitais entrou aqui em 27/11/2026 (pedido do dono)
 const FISCAL = ["receita", "gastos", "notas", "skills", "certificados"];
@@ -21,7 +21,7 @@ const RESTAURANTES = [
   { id: "joao-pessoa", nome: "João Pessoa", icone: <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 12.5V21M18 3c-2.5 1.5-4 4.5-4 8h4M18 3v18" transform="translate(2 0)" /> },
 ];
 
-export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
+export default function Topo({ email, ativo }: { email: string; ativo?: "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | "producao-estoque" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
   const [tema, setTema] = useState<"light" | "dark">("dark");
   useEffect(() => {
     setTema(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -201,6 +201,8 @@ export default function Topo({ email, ativo }: { email: string; ativo?: "projeto
               {ve("operacao") && <Item href="/fichas" on={ativo === "fichas"} vis={aberto && opAberta} icone={I.fichas}>Fichas técnicas</Item>}
               <Item href="/cardapios" on={ativo === "cardapios"} vis={aberto && opAberta} icone={I.cardapios}>Menus</Item>
               {(ve("operacao") || ve("camara_fria")) && <Item href="/estoque" on={ativo === "estoque"} vis={aberto && opAberta} icone={I.estoque}>Câmara fria</Item>}
+              {/* Produção · Estoque (21/12/2026, pedido do dono): a contagem do que está guardado na produção do Sempre Vivo; mesma área da Câmara fria */}
+              {(ve("operacao") || ve("camara_fria")) && <Item href="/producao/estoque" on={ativo === "producao-estoque"} vis={aberto && opAberta} icone={I.producaoEstoque}>Produção · Estoque</Item>}
               {/* Avaliações de todas as casas (Google, Tripadvisor, Booking, Expedia; 24/11/2026); dentro de Operação desde 14/12/2026, pedido do dono */}
               {ve("hoteis") && <Item href="/avaliacoes" on={ativo === "avaliacoes"} vis={aberto && opAberta} icone={I.avaliacoes}>Avaliações</Item>}
               {/* Precificação (vinhos e doses): dentro de Operação desde 14/12/2026, pedido do dono; só os admins (sem linha em usuario_areas) */}
@@ -274,6 +276,7 @@ const I = {
   compras: <><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></>,
   fichas: <><path d="M6 3h12v18H6z" /><path d="M9 7h6M9 11h6M9 15h4" /></>,
   estoque: <path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9" />,
+  producaoEstoque: <><path d="M4 8l8-4 8 4v9l-8 4-8-4Z" /><path d="M4 8l8 4 8-4M12 12v9" /></>,
   skills: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5Z" /><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5ZM9 8h7M9 11.5h5" /></>,
   avaliacoes: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z" />,
   integracoes: <><circle cx="12" cy="12" r="2.6" /><circle cx="4.5" cy="5.5" r="1.8" /><circle cx="19.5" cy="5.5" r="1.8" /><circle cx="4.5" cy="18.5" r="1.8" /><circle cx="19.5" cy="18.5" r="1.8" /><path d="M6 7l4 3.3M18 7l-4 3.3M6 17l4-3.3M18 17l-4-3.3" /></>,

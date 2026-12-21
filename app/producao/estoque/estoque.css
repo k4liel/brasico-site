@@ -1,0 +1,100 @@
+/* Produção · Estoque (components/ProducaoEstoque.tsx e ProducaoContagem.tsx). Os cartões, números e painéis são os da
+   Câmara fria (classes cm-* em app/globals.css); aqui só o que é da contagem (pq-*). */
+.pq-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.pq .es-topo a { color: var(--primary); text-underline-offset: 3px; }
+.pq-parado, .pq-parado:hover { cursor: default; transform: none; box-shadow: none; border-color: var(--border); }
+.pq-erro { margin: 0; font-size: 13px; color: var(--cm-vencido); }
+
+.pq-andamento { display: flex; align-items: baseline; gap: 10px; margin: 0 0 24px; padding: 12px 16px; font-size: 14px; background: var(--soft); border: 1px solid var(--soft-line); border-radius: 12px; }
+.pq-andamento i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.pq-vazio { margin-bottom: 24px; padding: 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; }
+.pq-vazio h2 { margin: 0 0 6px; font-family: var(--font-serif), Georgia, serif; font-size: 20px; color: var(--strong); }
+.pq-vazio p { margin: 0; max-width: 62ch; color: var(--muted); font-size: 14px; }
+
+/* contagem: cabeçalho */
+.pq-voltar { all: unset; cursor: pointer; display: block; font-size: 13px; color: var(--primary); margin-bottom: 8px; }
+.pq-voltar:hover { text-decoration: underline; text-underline-offset: 3px; }
+.pq-voltar:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+.pq-cab { display: grid; grid-template-columns: 220px 260px minmax(0, 1fr); gap: 12px; margin-bottom: 16px; }
+.pq-cab label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+.pq-cab input { width: 100%; box-sizing: border-box; font-size: 14px; color: var(--text); }
+.pq-filtro { margin-bottom: 8px; }
+
+/* contagem: uma linha por item */
+.pq-grupo { margin-top: 24px; }
+.pq-grupo > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.pq-grupo > header h2 { margin: 0; font-size: 19px; font-family: var(--font-serif), Georgia, serif; }
+.pq-grupo > header span { font-size: 12.5px; color: var(--muted); }
+.pq-linhas { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; }
+.pq-linha { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr) auto; gap: 8px 20px; align-items: start; padding: 12px 16px; }
+.pq-linha + .pq-linha { border-top: 1px solid var(--border); }
+.pq-nome { display: flex; gap: 12px; align-items: flex-start; padding-top: 3px; }
+.pq-marca { flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; box-sizing: border-box; }
+.pq-linha.feito .pq-marca { background: var(--cm-ok); border-color: var(--cm-ok); color: var(--panel); }
+.pq-linha.erro .pq-marca, .pq-linha.erro .pq-qtd input { border-color: var(--cm-vencido); }
+.pq-nome strong { display: block; font-size: 15px; font-weight: 600; color: var(--strong); line-height: 1.3; }
+.pq-nome small { display: block; font-size: 12.5px; color: var(--muted); }
+.pq-linha.feito .pq-nome small { color: var(--cm-ok); }
+.pq-lotes { display: grid; gap: 8px; min-width: 0; }
+.pq-lote { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pq-qtd { position: relative; }
+.pq-qtd input { width: 140px; box-sizing: border-box; padding-right: 62px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.pq-qtd em { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12.5px; color: var(--muted); pointer-events: none; }
+.pq-val { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.pq-val input { font-size: 15px; color: var(--text); }
+:root[data-theme="dark"] .pq input[type="date"], :root[data-theme="dark"] .pq input[type="datetime-local"] { color-scheme: dark; }
+.pq-obs { max-width: 420px; width: 100%; box-sizing: border-box; font-size: 14px; }
+.pq-tirar { all: unset; box-sizing: border-box; cursor: pointer; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; font-size: 18px; color: var(--muted); }
+.pq-tirar:hover { background: var(--soft); color: var(--strong); }
+.pq-botoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding-top: 4px; }
+.pq-botoes button { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 6px 12px; font-size: 13px; }
+.pq-botoes button:hover { border-color: var(--line-strong); filter: none; }
+.pq-tirar:focus-visible, .pq-botoes button:focus-visible, .pq-ordem button:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+/* contagem: barra presa embaixo, com o andamento e o Concluir */
+.pq-barra { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 20px; margin-top: 24px; padding: 14px 0 calc(14px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--border); }
+.pq-progresso { flex: 1 1 220px; display: grid; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.pq-progresso b { color: var(--strong); font-variant-numeric: tabular-nums; }
+.pq-progresso i { display: block; max-width: 360px; height: 6px; border-radius: 999px; background: var(--seg); overflow: hidden; }
+.pq-progresso em { display: block; height: 100%; border-radius: 999px; background: var(--cm-ok); transition: width .25s ease-out; }
+.pq-confirma { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; font-size: 13.5px; }
+
+.pq .cm-ped-corpo li { grid-template-columns: minmax(0, 1fr) auto auto; }
+.pq-nota { color: var(--muted); }
+.pq-ped-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 0 4px; font-size: 13px; color: var(--muted); }
+
+/* lista de itens */
+.pq-novo { display: grid; grid-template-columns: minmax(0, 1fr) 104px auto; gap: 8px; }
+.pq-novo h3 { grid-column: 1 / -1; margin-bottom: 0; }
+.pq-novo input:first-of-type { grid-column: 1 / -1; }
+.pq-lista { list-style: none; margin: 0; padding: 0; }
+.pq-lista li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 104px 32px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.pq-lista li:first-child { border-top: 0; }
+.pq-lista input, .pq-lista select, .pq-novo select { width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 14px; }
+.pq-lista.fora li { grid-template-columns: minmax(0, 1fr) auto; font-size: 14px; color: var(--muted); }
+.pq-ordem { display: grid; }
+.pq-ordem button { all: unset; cursor: pointer; font-size: 9px; line-height: 1; padding: 4px 6px; color: var(--muted); border-radius: 4px; }
+.pq-ordem button:hover:not(:disabled) { color: var(--strong); background: var(--soft); }
+.pq-ordem button:disabled { opacity: .25; cursor: default; }
+
+@media (max-width: 760px) {
+  .pq .cm-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pq-acoes { width: 100%; }
+  .pq-acoes button { flex: 1; }
+  .pq-cab { grid-template-columns: minmax(0, 1fr); }
+  .pq-linha { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; }
+  .pq-lotes, .pq-botoes { padding-left: 32px; }
+  .pq-botoes { justify-content: flex-start; padding-top: 0; }
+  .pq-botoes button { padding: 9px 14px; }
+  .pq-lote { flex-wrap: nowrap; align-items: end; }
+  .pq-qtd { flex: 1 1 0; min-width: 0; display: grid; gap: 2px; }
+  .pq-qtd em { position: static; transform: none; order: -1; }
+  .pq-qtd input { width: 100%; padding: 9px 10px; }
+  .pq-val { flex: 0 0 148px; min-width: 0; display: grid; gap: 2px; }
+  .pq-val input { width: 100%; min-width: 0; box-sizing: border-box; padding: 9px 8px; font-size: 16px; }
+  .pq-barra > button, .pq-confirma button { flex: 1 1 auto; }
+  .pq-confirma span { flex: 1 1 100%; }
+  .pq .cm-ped-corpo { padding-left: 16px; }
+  .pq .cm-ped-corpo li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .pq .cm-ped-val { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
+}
