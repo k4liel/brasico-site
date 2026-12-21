@@ -132,6 +132,18 @@ begin
     from public.producao_contagem_itens l where l.contagem_id = p_contagem and l.contado);
 end $$;
 
+-- As últimas contagens de um item (o gráfico da ficha dele)
+create or replace function public.producao_estoque_item_historico(p_item uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not coalesce(public.estoque_pode(public.acesso_usuario()), false) then return null; end if;
+  return (select coalesce(jsonb_agg(to_jsonb(h) order by h.quando), '[]') from (
+    select l.contagem_id, c.quando, l.total, l.unidade
+    from public.producao_contagem_itens l join public.producao_contagens c on c.id = l.contagem_id
+    where l.item_id = p_item and l.contado and c.concluida_em is not null and c.removida_em is null
+    order by c.quando desc, c.criada_em desc limit 12) h);
+end $$;
+
 -- Abre uma contagem; se já houver uma em andamento, devolve a mesma
 create or replace function public.producao_contagem_abrir(p_contado_por text default null, p_unidade text default 'sempre-vivo')
 returns uuid language plpgsql security definer set search_path = public as $$
@@ -227,7 +239,7 @@ begin
 end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['producao_estoque_edita()', 'producao_estoque_dados(text)', 'producao_contagem_ler(uuid)', 'producao_contagem_abrir(text, text)',
+  foreach f in array array['producao_estoque_edita()', 'producao_estoque_dados(text)', 'producao_contagem_ler(uuid)', 'producao_estoque_item_historico(uuid)', 'producao_contagem_abrir(text, text)',
     'producao_contagem_item(uuid, uuid, jsonb, text)', 'producao_contagem_salvar(uuid, timestamptz, text, text, boolean)', 'producao_contagem_remover(uuid)',
     'producao_estoque_item_salvar(uuid, text, text, text, boolean, text)', 'producao_estoque_itens_ordenar(uuid[])'] loop
     execute format('revoke execute on function public.%s from public, anon', f);
