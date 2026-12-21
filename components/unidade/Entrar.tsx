@@ -6,12 +6,12 @@ import { lerTema, ouvirTema, porTema, type Tema } from "@/lib/tema";
 import { IC, Icone } from "./ui";
 
 // Login da franquia (21/12/2026): só o Cicchetti na tela, nada da Brasico. Usuário e senha; quem cria os logins é o administrador.
-// Desenho "macio" (vídeo escolhido pelo dono, nas nossas cores): cartão em relevo, um campo por vez e o anel dourado em volta
+// Desenho "macio" (vídeo escolhido pelo dono, nas nossas cores): quadro com filete dourado, um campo por vez e o anel dourado em volta
 // do selo, que anda com a pessoa, gira enquanto confere e fecha quando entra. Os dois campos ficam sempre no formulário, para
 // o gerenciador de senhas do aparelho preencher (com `inert`, o navegador pula o campo); quem já entrou neste aparelho cai direto na senha.
 const LEMBRAR = "cicchetti-ultimo-usuario";
 const CADEADO = "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", SETA = "M5 12h14M13 6l6 6-6 6";
-const VOLTA = 2 * Math.PI * 62;
+const VOLTA = 2 * Math.PI * 60;
 
 export default function Entrar({ volta }: { volta: string }) {
   const [usuario, setUsuario] = useState("");
@@ -69,10 +69,10 @@ export default function Entrar({ volta }: { volta: string }) {
   return (
     <main className="en">
       <div className="en-c">
-        <button type="button" className="en-tema" role="switch" aria-checked={tema === "dark"} aria-label="Tema escuro" onClick={() => porTema(tema === "dark" ? "light" : "dark")}><i><Icone d={tema === "dark" ? IC.lua : IC.sol} /></i></button>
         <div className="en-cartao">
+          <button type="button" className="en-tema" aria-label={tema === "dark" ? "Usar o tema claro" : "Usar o tema escuro"} title={tema === "dark" ? "Tema claro" : "Tema escuro"} onClick={() => porTema(tema === "dark" ? "light" : "dark")}><Icone key={tema ?? ""} d={tema === "dark" ? IC.sol : IC.lua} /></button>
           <div className="en-anel" data-fase={fase || undefined}>
-            <svg viewBox="0 0 136 136" aria-hidden="true"><circle cx="68" cy="68" r="62" strokeDasharray={`${VOLTA * quanto} ${VOLTA}`} /></svg>
+            <svg viewBox="0 0 124 124" aria-hidden="true"><circle cx="62" cy="62" r="60" /><circle cx="62" cy="62" r="60" strokeDasharray={`${VOLTA * quanto} ${VOLTA}`} /></svg>
             <span className="en-disco">{fase === "entrou" ? <Icone d={IC.ok} /> : <span className="en-selo" role="img" aria-label="Selo do Cicchetti" />}</span>
           </div>
           <h1>{fase === "entrou" ? "Tudo certo" : "Cicchetti"}</h1>
