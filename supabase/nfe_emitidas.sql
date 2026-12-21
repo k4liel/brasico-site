@@ -120,49 +120,65 @@ create trigger sem_truncate before truncate on public.nfe_emitidas_produtos for 
 
 -- nfe_emitidas_importar(chave, emitente, notas, produtos) → {notas, itens, produtos}
 -- notas: [{externo_id, numero, serie, situacao, status_codigo, emitida_em, saida_em, cliente_*, total, ..., dados, itens: [{seq, ...}]}]
+-- Em lote desde 21/12/2026: o índice de compras (14/12) é refeito a cada comando em nfe_emitidas e nfe_emitidas_itens; gravando
+-- item por item, 10 notas passavam dos 3 s do papel anon e a carga era desfeita. Agora: um comando para as notas, um para os itens.
 create or replace function public.nfe_emitidas_importar(p_chave text, p_emitente text, p_notas jsonb, p_produtos jsonb default '[]')
-returns jsonb language plpgsql security definer set search_path = public, extensions as $$
-declare n jsonb; i jsonb; p jsonb; v_id bigint; nn int := 0; ni int := 0; np int := 0; v_max int;
+returns jsonb language plpgsql security definer set search_path = public, extensions set statement_timeout = '30s' as $$
+declare p jsonb; nn int := 0; ni int := 0; np int := 0; v_sobra bigint[];
 begin
   if not exists (select 1 from public.nfe_emitidas_chaves where chave_hash = encode(digest(p_chave, 'sha256'), 'hex') and expira_em > now()) then
     raise exception 'chave inválida ou vencida' using errcode = '42501';
   end if;
   if p_emitente !~ '^[0-9]{14}$' then raise exception 'emitente inválido'; end if;
 
-  for n in select * from jsonb_array_elements(coalesce(p_notas, '[]')) loop
+  if jsonb_array_length(coalesce(p_notas, '[]')) > 0 then
     insert into public.nfe_emitidas as t (emitente_cnpj, externo_id, modelo, numero, serie, situacao, status_codigo, emitida_em, saida_em,
       cliente_nome, cliente_cnpj, cliente_ie, cliente_cidade, cliente_uf, total, total_produtos, desconto, frete, chave, protocolo, xml_url,
       cancelada_em, cancelamento_motivo, dados, lido_em)
-    values (p_emitente, (n->>'externo_id')::bigint, coalesce((n->>'modelo')::int, 55), nullif((n->>'numero')::int, 0), n->>'serie',
+    select distinct on ((n->>'externo_id')::bigint) p_emitente, (n->>'externo_id')::bigint, coalesce((n->>'modelo')::int, 55),
+      nullif((n->>'numero')::int, 0), n->>'serie',
       n->>'situacao', (n->>'status_codigo')::int, (n->>'emitida_em')::timestamp, (n->>'saida_em')::timestamp,
       n->>'cliente_nome', nullif(n->>'cliente_cnpj', ''), nullif(n->>'cliente_ie', ''), n->>'cliente_cidade', n->>'cliente_uf',
       (n->>'total')::numeric, (n->>'total_produtos')::numeric, (n->>'desconto')::numeric, (n->>'frete')::numeric,
       nullif(n->>'chave', ''), nullif(n->>'protocolo', ''), nullif(n->>'xml_url', ''), (n->>'cancelada_em')::timestamp,
-      nullif(n->>'cancelamento_motivo', ''), coalesce(n->'dados', '{}'), now())
+      nullif(n->>'cancelamento_motivo', ''), coalesce(n->'dados', '{}'), now()
+    from jsonb_array_elements(p_notas) with ordinality x(n, o)
+    order by (n->>'externo_id')::bigint, o desc
     on conflict (fonte, emitente_cnpj, externo_id) do update set modelo = excluded.modelo, numero = excluded.numero, serie = excluded.serie,
       situacao = excluded.situacao, status_codigo = excluded.status_codigo, emitida_em = excluded.emitida_em, saida_em = excluded.saida_em,
       cliente_nome = excluded.cliente_nome, cliente_cnpj = excluded.cliente_cnpj, cliente_ie = excluded.cliente_ie,
       cliente_cidade = excluded.cliente_cidade, cliente_uf = excluded.cliente_uf, total = excluded.total, total_produtos = excluded.total_produtos,
       desconto = excluded.desconto, frete = excluded.frete, chave = excluded.chave, protocolo = excluded.protocolo, xml_url = excluded.xml_url,
-      cancelada_em = excluded.cancelada_em, cancelamento_motivo = excluded.cancelamento_motivo, dados = excluded.dados, lido_em = now()
-    returning id into v_id;
-    nn := nn + 1;
-    v_max := 0;
-    for i in select * from jsonb_array_elements(coalesce(n->'itens', '[]')) loop
-      insert into public.nfe_emitidas_itens as t (nota_id, seq, produto_externo_id, nome, unidade, quantidade, valor_unitario, total, ncm, cfop,
-        tipo, gtin, icms_cst, pis_cst, cofins_cst, impostos, removido)
-      values (v_id, (i->>'seq')::int, (i->>'produto_externo_id')::bigint, i->>'nome', i->>'unidade', (i->>'quantidade')::numeric,
-        (i->>'valor_unitario')::numeric, (i->>'total')::numeric, i->>'ncm', i->>'cfop', i->>'tipo', i->>'gtin', i->>'icms_cst', i->>'pis_cst',
-        i->>'cofins_cst', coalesce(i->'impostos', '[]'), false)
-      on conflict (nota_id, seq) do update set produto_externo_id = excluded.produto_externo_id, nome = excluded.nome, unidade = excluded.unidade,
-        quantidade = excluded.quantidade, valor_unitario = excluded.valor_unitario, total = excluded.total, ncm = excluded.ncm, cfop = excluded.cfop,
-        tipo = excluded.tipo, gtin = excluded.gtin, icms_cst = excluded.icms_cst, pis_cst = excluded.pis_cst, cofins_cst = excluded.cofins_cst,
-        impostos = excluded.impostos, removido = false;
-      ni := ni + 1;
-      v_max := greatest(v_max, (i->>'seq')::int);
-    end loop;
-    update public.nfe_emitidas_itens set removido = true where nota_id = v_id and seq > v_max and not removido;
-  end loop;
+      cancelada_em = excluded.cancelada_em, cancelamento_motivo = excluded.cancelamento_motivo, dados = excluded.dados, lido_em = now();
+    get diagnostics nn = row_count;
+
+    insert into public.nfe_emitidas_itens as t (nota_id, seq, produto_externo_id, nome, unidade, quantidade, valor_unitario, total, ncm, cfop,
+      tipo, gtin, icms_cst, pis_cst, cofins_cst, impostos, removido)
+    select distinct on (e.id, (i->>'seq')::int) e.id, (i->>'seq')::int, (i->>'produto_externo_id')::bigint, i->>'nome', i->>'unidade',
+      (i->>'quantidade')::numeric, (i->>'valor_unitario')::numeric, (i->>'total')::numeric, i->>'ncm', i->>'cfop', i->>'tipo', i->>'gtin',
+      i->>'icms_cst', i->>'pis_cst', i->>'cofins_cst', coalesce(i->'impostos', '[]'), false
+    from jsonb_array_elements(p_notas) with ordinality x(n, o)
+    join public.nfe_emitidas e on e.fonte = 'sebrae_emissor' and e.emitente_cnpj = p_emitente and e.externo_id = (n->>'externo_id')::bigint
+    cross join lateral jsonb_array_elements(coalesce(n->'itens', '[]')) with ordinality y(i, oi)
+    order by e.id, (i->>'seq')::int, o desc, oi desc
+    on conflict (nota_id, seq) do update set produto_externo_id = excluded.produto_externo_id, nome = excluded.nome, unidade = excluded.unidade,
+      quantidade = excluded.quantidade, valor_unitario = excluded.valor_unitario, total = excluded.total, ncm = excluded.ncm, cfop = excluded.cfop,
+      tipo = excluded.tipo, gtin = excluded.gtin, icms_cst = excluded.icms_cst, pis_cst = excluded.pis_cst, cofins_cst = excluded.cofins_cst,
+      impostos = excluded.impostos, removido = false;
+    get diagnostics ni = row_count;
+
+    -- Item que saiu da nota fica removido; o update só roda se houver algum (até o vazio refaria o índice)
+    select array_agg(it.id) into v_sobra
+    from public.nfe_emitidas_itens it
+    join public.nfe_emitidas e on e.id = it.nota_id and e.fonte = 'sebrae_emissor' and e.emitente_cnpj = p_emitente
+    join (select (n->>'externo_id')::bigint as externo_id,
+            (select coalesce(max((i->>'seq')::int), 0) from jsonb_array_elements(coalesce(n->'itens', '[]')) y(i)) as v_max
+          from jsonb_array_elements(p_notas) x(n)) m on m.externo_id = e.externo_id
+    where it.seq > m.v_max and not it.removido;
+    if v_sobra is not null then
+      update public.nfe_emitidas_itens set removido = true where id = any(v_sobra);
+    end if;
+  end if;
 
   for p in select * from jsonb_array_elements(coalesce(p_produtos, '[]')) loop
     insert into public.nfe_emitidas_produtos as t (emitente_cnpj, externo_id, nome, preco, custo, ativo, ncm, codigo_barras, dados, lido_em)
