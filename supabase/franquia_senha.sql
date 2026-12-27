@@ -27,6 +27,7 @@ begin
     and exists (select 1 from public.vinculos v where v.user_id = u.id and v.papel in ('franqueado', 'gerente', 'funcionario')) and not public.acesso_da_equipe(u.id);
   if v_email is null then raise exception 'Este login não é da franquia.' using errcode = '42501'; end if;
   update auth.users set encrypted_password = crypt(p_senha, gen_salt('bf', 10)), updated_at = now() where id = c.user_id;
+  delete from auth.sessions where user_id = c.user_id; -- quem estava dentro com a senha antiga sai
   update public.franquia_senha_codigos set usado_em = now() where codigo_hash = c.codigo_hash;
   return jsonb_build_object('usuario', v_email);
 end $$;
