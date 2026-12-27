@@ -6,7 +6,7 @@
 // pessoas. Cada mudança grava na hora (escala_gravar), pode ser desfeita, e é conferida com a lei
 // (lib/escala/regras.ts): o que sai do padrão aparece na hora num aviso, no dia, no nome e no painel de avisos.
 // Os dados vêm de escala_dados (só os grupos de quem está vendo); a escala se monta só pela janelinha (o "Copiar do RHiD" saiu, pedido do dono).
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useOcupacao } from "./EscalaOcupacao";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
@@ -18,8 +18,7 @@ import { casaDoLocal, casaPorId } from "@/lib/escala/casas";
 import EscalaHistorico from "./EscalaHistorico";
 import EscalaCompensas, { prazo, type CompDados, type Compensa, type PessoaComp } from "./EscalaCompensas";
 import { ChipsLideres, EditorLideres, useLideranca } from "./EscalaLideres";
-import AbasCasas, { AbaEventoContexto, casaGuardada, ordenarCasas } from "./EscalaCasas";
-import EscalaEvento from "./EscalaEvento";
+import AbasCasas, { casaGuardada, ordenarCasas } from "./EscalaCasas";
 import { createPortal } from "react-dom";
 
 type Grupo = { id: string; nome: string; local: string; setor: string; fixo?: boolean; postos?: string[]; lideres: { pessoa_id: string; nome: string; usuario: string }[] };
@@ -118,7 +117,6 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Só consulta (o RH, operacao_pessoas.escala_so_ver): sem editar os dias, sem compensas e sem apelido; PDF e avisos ficam
   soVer?: boolean;
 }) {
-  const aba = useContext(AbaEventoContexto);
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
   // Filtro do topo: um botão por local (os setores ficam dentro da grade); "" = todos
@@ -743,14 +741,6 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const abas = (
     <AbasCasas casas={locais.map((l) => ({ local: l.local, pessoas: l.pessoas, dica: l.lideres.length ? `Líderes: ${l.lideres.join(", ")}` : "Sem líder" }))}
       valor={grupo} onMudar={setGrupo} total={daCasa.length} />
-  );
-  // Aba do evento aberta (só sócios, EscalaCasas.tsx): as mesmas abas e a escala do evento no lugar da grade
-  if (aba?.ativo) return (
-    <section className="es-bloco pt-escala-bloco ep">
-      {cabecalho}
-      {abas}
-      <EscalaEvento supabase={supabase} />
-    </section>
   );
   const barra = modo !== "real";
   const podeEditar = barra && !soVer;

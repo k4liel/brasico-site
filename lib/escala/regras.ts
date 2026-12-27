@@ -9,7 +9,7 @@
 //   feriado ou folga · 12x36 só com acordo escrito.
 // Tudo é calculado na tela, na hora em que a escala é montada; nada é gravado.
 
-export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX" | "JP" | "TR";
+export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX" | "JP" | "TR" | "LP";
 // posto: onde a pessoa fica no dia, nos grupos que revezam (ex.: Cozinha ou Produção na Cozinha do Sempre Vivo)
 // emprestimo: só na tela, na linha de quem vem de outra casa (29/11/2026): "aqui" = dia que a pessoa trabalha nesta
 // casa (a casa de destino põe o horário); "fora" = dia na escala da casa de origem (só se vê, não se muda)
@@ -88,6 +88,8 @@ export const CODIGOS: { codigo: Exclude<Codigo, "" | "T">; nome: string; curto: 
   { codigo: "SV", nome: "Sempre Vivo", curto: "SV", descanso: false, trabalha: true },
   // Trabalha no Cicchetti João Pessoa (12/12/2026, pedido do dono; supabase/escala_codigo_jp.sql)
   { codigo: "JP", nome: "Cicchetti João Pessoa", curto: "JP", descanso: false, trabalha: true },
+  // Trabalha no Let's Pipa, o evento (27/12/2026, pedido do dono; supabase/escala_codigo_lp.sql); não é uma casa
+  { codigo: "LP", nome: "Let's Pipa", curto: "LP", descanso: false, trabalha: true },
   // Flexível: trabalha, mas sem horário certo (23/11/2026, pedido do dono)
   { codigo: "FX", nome: "Flexível", curto: "FX", descanso: false, trabalha: true, flexivel: true },
   // Treinamento: trabalha, sem horário (12/12/2026, pedido do dono; na tela só em João Pessoa)

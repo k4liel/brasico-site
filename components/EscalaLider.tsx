@@ -14,7 +14,6 @@ import { createClient } from "@/lib/supabase/client";
 import Topo from "./Topo";
 import { TopoSimples } from "./Compras";
 import EscalaPlanejada from "./EscalaPlanejada";
-import { AbaEventoContexto } from "./EscalaCasas";
 import { EscalaSecao } from "./Ponto";
 import { usePonto } from "./PontoDados";
 import EscalaContratados, { type Contratado } from "./EscalaContratados";
@@ -34,8 +33,6 @@ function useVerPonto() {
 
 // Seletor do modo (09/12/2026: segmentado, no lugar do interruptor): de um lado a escala editável (o normal), do
 // outro o ponto oficial do RHiD, atualizado a cada minuto. As abas das casas são as mesmas nos dois (EscalaCasas.tsx).
-// Sócios têm também a escala de evento (12/12/2026, Let's Pipa; components/EscalaEvento.tsx), numa aba ao lado das
-// casas (AbaEventoContexto em EscalaCasas.tsx).
 function ChaveVerPonto({ ver, onMudar, soVer = false }: { ver: boolean; onMudar: (v: boolean) => void; soVer?: boolean }) {
   return (
     <div className="ep-modos" role="tablist" aria-label="O que ver">
@@ -91,9 +88,6 @@ export default function EscalaLider({ userEmail }: { userEmail: string }) {
 function EscalaSocio({ supabase }: { supabase: SupabaseClient }) {
   const ponto = usePonto(supabase, "todas");
   const [verPonto, setVerPonto] = useVerPonto();
-  const [evento, setEvento] = useState(false);
-  useEffect(() => { try { setEvento(localStorage.getItem("brasico-escala-evento") === "1"); } catch {} }, []);
-  const mudarEvento = (v: boolean) => { setEvento(v); try { localStorage.setItem("brasico-escala-evento", v ? "1" : "0"); } catch {} };
   const [organizando, setOrganizando] = useState(false);
   const [recarga, setRecarga] = useState(0);
 
@@ -160,15 +154,12 @@ function EscalaSocio({ supabase }: { supabase: SupabaseClient }) {
     local: c.local ?? "", setor: c.setor ?? "", dias: new Map(), obs: "fora do ponto",
   })), [contratados]);
 
-  const abaEvento = useMemo(() => ({ nome: "Let's Pipa", ativo: evento, abrir: () => mudarEvento(true), fechar: () => mudarEvento(false), supabase }),
-    [evento, supabase]);
-
   return (
-    <AbaEventoContexto.Provider value={abaEvento}>
+    <>
       <div className="ep-topo-acoes">
         {!organizando && <ChaveVerPonto ver={verPonto} onMudar={setVerPonto} />}
         <div className="ep-topo-dir">
-          {evento ? null : organizando
+          {organizando
             ? <span className="muted small">Arraste as linhas; a escala de todos segue esta organização.</span>
             : <>
               {ponto.carregado && <EscalaContratados supabase={supabase} lista={contratados} locais={locais}
@@ -200,7 +191,7 @@ function EscalaSocio({ supabase }: { supabase: SupabaseClient }) {
       ) : (
         <EscalaPlanejada supabase={supabase} modo="planejada" recarga={recarga} />
       )}
-    </AbaEventoContexto.Provider>
+    </>
   );
 }
 

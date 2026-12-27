@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setorNoDestino, VINDOS } from "../lib/escala/regras.ts";
+import { CODIGOS, localDoCodigo, setorNoDestino, VINDOS } from "../lib/escala/regras.ts";
 
 const cicchetti = ["Bar", "Cozinha", "Gerência", "Hostess", "Limpeza", "Salão", "Vigias"];
 const sempreVivo = ["Afastados", "Cozinha", "Financeiro", "Governança", "Manutenção/Jardim", "Portaria", "Recepção", "Reservas", "Salão/Bar"];
@@ -19,4 +19,11 @@ test("mesmo nome vale, sem acento e maiúscula", () => {
 test("sem nada em comum vai para Vindos de outras casas", () => {
   assert.equal(setorNoDestino("Hostess", "Hostess", sempreVivo), VINDOS);
   assert.equal(setorNoDestino("", "", sempreVivo), VINDOS);
+});
+
+test("LP (Let's Pipa) conta como trabalho, mas não é uma casa: a pessoa não vai para outra escala", () => {
+  const lp = CODIGOS.find((c) => c.codigo === "LP");
+  assert.equal(lp?.trabalha, true);
+  assert.equal(lp?.descanso, false);
+  assert.equal(localDoCodigo("LP"), undefined);
 });

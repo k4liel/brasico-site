@@ -60,6 +60,7 @@ const CODIGO: Record<string, { cor: string; linhas: string[]; legenda: string }>
   FL: { cor: "#7a3f8f", linhas: ["FILHA", "DA LUA"], legenda: "Filha da Lua" },
   SV: { cor: "#8a6a2c", linhas: ["SEMPRE", "VIVO"], legenda: "Sempre Vivo" },
   JP: { cor: "#1f5f8b", linhas: ["JOÃO", "PESSOA"], legenda: "Cicchetti João Pessoa" },
+  LP: { cor: "#17756a", linhas: ["LET'S", "PIPA"], legenda: "Let's Pipa" },
   FX: { cor: "#c2185b", linhas: ["FLEXÍVEL"], legenda: "Flexível (sem horário certo)" },
   TR: { cor: "#2e7d6b", linhas: ["TREINA-", "MENTO"], legenda: "Treinamento" },
 };
