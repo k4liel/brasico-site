@@ -3,6 +3,7 @@ import { diaNumero, diaPorExtenso, diaSemana, diasEntre, horaDe, inteiro, reais 
 import type { PainelUnidade } from "@/lib/unidade/tipos";
 import { useArea } from "../contexto";
 import { Barras, Bloco, Cabecalho, Estado, Faixa } from "../ui";
+import { ChecklistsDeHoje } from "./checklists/DeHoje";
 import { LinhaPendencia } from "./pendencia";
 
 export default function Hoje() {
@@ -40,13 +41,16 @@ function Corpo({ p }: { p: PainelUnidade }) {
           </Bloco>}
           <Bloco titulo="Quem trabalha hoje" lado={<a className="un-liga" {...link("equipe", "escala")}>Ver a escala</a>}>
             {e.setores.length ? <ul className="un-linhas un-baixas">{e.setores.map((s) => (
-              <li key={s.setor} className="un-l3"><span>{s.setor}{s.primeira_entrada && <small>a partir das {s.primeira_entrada.slice(0, 5)}</small>}</span><b>{s.trabalham}</b><span className="un-nota">{s.folgam ? `${s.folgam} de folga` : ""}</span></li>))}</ul>
+              <li key={s.setor} className="un-l2"><span>{s.setor}{(s.primeira_entrada || s.folgam > 0) && <small>{[s.primeira_entrada && `a partir das ${s.primeira_entrada.slice(0, 5)}`, s.folgam > 0 && `${s.folgam} de folga`].filter(Boolean).join(" · ")}</small>}</span><b>{s.trabalham}</b></li>))}</ul>
               : <p className="un-nota">A escala de hoje ainda não foi montada.</p>}
           </Bloco>
         </div>
-        <Bloco titulo={resolver ? "O que pede atenção" : "O que falta completar"} lado={<a className="un-liga" {...link("dia", "pendencias")}>Ver tudo</a>}>
-          {pend?.primeiras.length ? <ul className="un-linhas">{pend.primeiras.map((x, i) => <LinhaPendencia key={`${x.chave}-${i}`} p={x} />)}</ul> : <p className="un-nota">Nada pendente.</p>}
-        </Bloco>
+        <div className="un-grade">
+          <ChecklistsDeHoje />
+          <Bloco titulo={resolver ? "O que pede atenção" : "O que falta completar"} lado={<a className="un-liga" {...link("dia", "pendencias")}>Ver tudo</a>}>
+            {pend?.primeiras.length ? <ul className="un-linhas">{pend.primeiras.map((x, i) => <LinhaPendencia key={`${x.chave}-${i}`} p={x} />)}</ul> : <p className="un-nota">Nada pendente.</p>}
+          </Bloco>
+        </div>
       </div>
     </>
   );

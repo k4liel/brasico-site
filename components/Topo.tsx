@@ -22,7 +22,8 @@ const RESTAURANTES = [
   { id: "joao-pessoa", nome: "João Pessoa", icone: <path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 12.5V21M18 3c-2.5 1.5-4 4.5-4 8h4M18 3v18" transform="translate(2 0)" /> },
 ];
 
-export default function Topo({ email, ativo }: { email: string; ativo?: `unidade:${string}` | "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | "producao-estoque" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
+// `discreto`: sem a barra de cima (área da unidade). O menu é o mesmo e abre pelo evento "brasico-menu", do selo no canto da tela.
+export default function Topo({ email, ativo, discreto }: { email: string; discreto?: boolean; ativo?: `unidade:${string}` | "projetos" | "brainstorm" | "whatsapp" | "vendas" | "esocial" | "escala" | "receita" | "gastos" | "certificados" | "integracoes" | "avaliacoes" | "skills" | "conectar" | "usuarios" | "notas" | "precos" | "compras" | "fichas" | "estoque" | "producao" | "producao-estoque" | `hotel:${string}` | `ophotel:${string}` | "cardapios" | "precificacao" | "casas" }) {
   const [tema, setTema] = useState<"light" | "dark">("dark");
   useEffect(() => {
     setTema(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
@@ -53,11 +54,20 @@ export default function Topo({ email, ativo }: { email: string; ativo?: `unidade
 
   async function sair() {
     await createClient().auth.signOut();
+    try { Object.keys(sessionStorage).filter((k) => k.startsWith("un-")).forEach((k) => sessionStorage.removeItem(k)); } catch {} // rascunho com dado de gente não fica para quem entrar depois
     window.location.href = "/login";
   }
 
   // Menu lateral retrátil (computador e celular)
   const [aberto, setAberto] = useState(false);
+  const deOnde = useRef<Element | null>(null); // o foco volta para o botão que abriu
+  useEffect(() => {
+    if (!discreto) return;
+    const f = () => { deOnde.current = document.activeElement; setAberto(true); };
+    addEventListener("brasico-menu", f);
+    return () => removeEventListener("brasico-menu", f);
+  }, [discreto]);
+  useEffect(() => { if (!aberto) { (deOnde.current as HTMLElement | null)?.focus?.(); deOnde.current = null; } }, [aberto]);
   // Operação começa fechada, a não ser quando a página aberta é uma das dela
   const [opAberta, setOpAberta] = useState(OPERACAO.includes(ativo ?? ""));
   const [fiscalAberta, setFiscalAberta] = useState(FISCAL.includes(ativo ?? ""));
@@ -93,7 +103,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: `unidade
 
   return (
     <>
-      <header className="topo">
+      {!discreto && <header className="topo">
         <button
           className={aberto ? "menu-botao aberto" : "menu-botao"}
           onClick={() => setAberto((a) => !a)}
@@ -104,7 +114,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: `unidade
           <span /><span /><span />
         </button>
         <a className="marca" href="/">Brasico</a>
-      </header>
+      </header>}
 
       <div className={aberto ? "menu-fundo on" : "menu-fundo"} onClick={() => setAberto(false)} aria-hidden="true" />
       <aside id="menu-lateral" className={aberto ? "menu-lateral aberto" : "menu-lateral"} aria-hidden={!aberto} aria-label="Menu">
@@ -146,7 +156,7 @@ export default function Topo({ email, ativo }: { email: string; ativo?: `unidade
           {/* Hotéis e restaurantes → cada hotel → Gestão (dados do PMS, /hoteis/<id>) e Operação (área de criação, /hoteis/<id>/operacao);
               os cardápios ficam na página Menus (/cardapios) */}
           {(ve("hoteis") || temOp) && (<>
-            <Pasta id="menu-hoteis" on={/^(op)?hotel:/.test(ativo ?? "")} aberta={hotAberta} alternar={() => setHotAberta((o) => !o)} vis={aberto} icone={I.hoteis}>Hotels &amp; Restaurants</Pasta>
+            <Pasta id="menu-hoteis" on={/^((op)?hotel|unidade):/.test(ativo ?? "")} aberta={hotAberta} alternar={() => setHotAberta((o) => !o)} vis={aberto} icone={I.hoteis}>Hotels &amp; Restaurants</Pasta>
             <div id="menu-hoteis" className={hotAberta ? "menu-sub aberto" : "menu-sub"}><div>
               {HOTEIS.filter((h) => ve("hoteis") || ve(opArea(h.id))).map((h) => {
                 const vis = aberto && hotAberta;
@@ -171,14 +181,14 @@ export default function Topo({ email, ativo }: { email: string; ativo?: `unidade
               })}
               {/* restaurantes: uma pasta com a página inicial da área e as páginas criadas lá dentro */}
               {RESTAURANTES.filter((r) => ve(opArea(r.id))).map((r) => {
+                // Administradores: um item só. Tudo da casa, inclusive o que a Camila criou, está na área da unidade (21/12/2026, pedido do dono)
+                if (areas === null) return <Item key={r.id} href={`/unidade/${r.id}`} on={ativo === `unidade:${r.id}`} vis={aberto && hotAberta} icone={r.icone}>{r.nome}</Item>;
                 const vis = aberto && hotAberta;
                 const ab = !!hotelAberto[r.id];
                 return (
                   <div key={r.id} className="menu-hotel">
                     <Pasta id={`menu-hotel-${r.id}`} on={hotelAtual === r.id} aberta={ab} alternar={() => setHotelAberto((o) => ({ ...o, [r.id]: !o[r.id] }))} vis={vis} icone={r.icone}>{r.nome}</Pasta>
                     <div id={`menu-hotel-${r.id}`} className={ab ? "menu-sub aberto" : "menu-sub"}><div>
-                      {/* Área da unidade (21/12/2026, components/unidade): por enquanto, só administradores */}
-                      {areas === null && <Item href={`/unidade/${r.id}`} on={ativo === `unidade:${r.id}`} vis={vis && ab} icone={I.casas}>Gestão da unidade</Item>}
                       <Item href={caminhoOperacao(r.id)} on={ativo === `ophotel:${r.id}`} vis={vis && ab} icone={I.ophoteis}>Início</Item>
                       {(telasOp[r.id] ?? []).map((t) => (
                         <Item key={t.slug} href={`${caminhoOperacao(r.id, t.slug)}${t.rascunho ? "?rascunho=1" : ""}`} on={ativo === `ophotel:${r.id}/${t.slug}`} vis={vis && ab} icone={I.tela}>{t.titulo}</Item>

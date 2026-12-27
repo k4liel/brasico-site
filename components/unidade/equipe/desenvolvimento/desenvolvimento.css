@@ -1,0 +1,60 @@
+/* Equipe › Desenvolvimento (components/unidade/equipe/desenvolvimento). Prefixo un-dv-. */
+.un .un-dv-topo { align-items: center; margin-bottom: 14px; }
+.un .un-dv-topo select { width: min(100%, 300px); height: 48px; margin: 0; padding: 0 38px 0 14px; border: 1px solid var(--borda-campo); border-radius: 10px; appearance: none; background: var(--panel) linear-gradient(45deg, transparent 50%, var(--muted) 50%) right 20px center / 6px 6px no-repeat; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(-45deg, transparent 50%, var(--muted) 50%); background-position: right 20px center, right 14px center; color: var(--strong); font: inherit; font-size: 16px; }
+:is(.un, .un-gaveta) .un-dv-aviso { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 20px; padding-block: 12px; }
+.un-dv-acoes { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.un-dv-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 18px; align-items: start; }
+.un-dv-ate { color: var(--muted); white-space: nowrap; }
+
+/* dentro da gaveta */
+.un-dv { display: grid; gap: 20px; }
+.un-gaveta .un-dv h3 { margin-bottom: 4px; font-size: 15px; font-weight: 600; color: var(--strong); }
+.un-gaveta .un-dv .un-botoes { margin-top: 0; }
+.un-gaveta .un-dv-fim { padding-top: 20px; border-top: 1px solid var(--border); }
+.un-gaveta .un-dv-texto { white-space: pre-line; overflow-wrap: anywhere; }
+.un-dv-lido { margin: 0; }
+.un-dv-lido > div { padding: 10px 0; border-top: 1px solid var(--border); }
+.un-dv-lido > :first-child { border-top: 0; }
+.un-dv-lido dt { font-size: 13.5px; color: var(--muted); }
+.un-dv-lido dd { margin: 1px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.un-dv-lido dd b { font-weight: 600; color: var(--strong); }
+.un-dv-lido small { display: block; font-size: 13.5px; color: var(--muted); }
+.un-gaveta .un-dv-comb { display: block; }
+.un-gaveta .un-dv-comb > .un-form { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; padding: 8px 6px 18px; }
+
+/* os temas da conversa: cada um abre no lugar; o que já foi escrito aparece em uma linha */
+.un-dv-tema:first-child { border-top: 0; }
+.un-dv-tema summary { gap: 12px; list-style: none; color: var(--text); }
+.un-dv-tema summary::-webkit-details-marker { display: none; }
+.un-dv-tema summary::before { content: ""; flex: none; width: 10px; height: 10px; border: 1.5px solid var(--borda-campo); border-radius: 50%; }
+.un-dv-tema summary[data-feito]::before { border-color: var(--ok); background: var(--ok); }
+.un-dv-tema summary span { min-width: 0; }
+.un-dv-tema small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.un-dv-tema[open] small { display: none; }
+.un-dv-acao { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.un-gaveta .un-dv-acao .un-liga { justify-self: start; }
+
+/* notas por critério */
+.un-dv-conta { margin-top: 6px !important; }
+.un-form .un-dv-crit { display: grid; gap: 10px; padding: 18px 0; border-top: 1px solid var(--border); scroll-margin-top: 8px; }
+.un-dv-crit:first-child { border-top: 0; padding-top: 0; }
+.un-form .un-dv-crit legend { float: left; width: 100%; margin: 0; font-size: 16px; font-weight: 600; color: var(--strong); }
+.un-dv-crit[data-falta] legend::after { content: "falta"; margin-left: 10px; font-size: 13px; font-weight: 500; color: var(--warn); }
+.un-dv-notas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.un-gaveta .un-dv-notas button { height: 50px; border: 1px solid var(--line-strong); border-radius: 10px; font-size: 18px; font-weight: 600; color: var(--strong); transition: background var(--mov), border-color var(--mov); }
+.un-gaveta .un-dv-notas button:hover { background: var(--hover); }
+.un-gaveta .un-dv-notas button[aria-pressed="true"] { background: var(--gold-soft); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.un-gaveta .un-dv-nivel { color: var(--strong); }
+.un-dv-niveis li { display: flex; gap: 10px; font-size: 14px; color: var(--muted); }
+.un-dv-niveis b { flex: none; width: 1ch; color: var(--text); }
+.un-dv-crit > label { display: grid; gap: 7px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.un-dv-total { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; }
+.un-dv-total b { font-size: 34px; font-weight: 600; line-height: 1; color: var(--strong); }
+
+@media (max-width: 760px) {
+  .un .un-dv-novo { padding: 0 12px; }
+  .un .un-dv-topo select { width: 100%; }
+  .un .un-dv-topo .un-seg button { flex: 1 1 auto; padding: 0 5px; font-size: 13.5px; }
+  .un-gaveta .un-dv-etapa .un-seg { width: 100%; }
+  .un-gaveta .un-dv-etapa .un-seg button { flex: 1 1 auto; padding: 0 6px; font-size: 13.5px; white-space: nowrap; }
+}

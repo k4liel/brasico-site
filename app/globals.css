@@ -2796,7 +2796,7 @@ button.ep-fc-cartao:hover, button.ep-fc-cartao:focus-visible { outline: 2px soli
 .ep-horario-faixa { display: inline-flex; align-items: center; gap: 6px; }
 .ep-horario-faixa > span { font-size: 12px; }
 .ep-horario > button { margin-left: auto; }
-.pe-grade td.esc-c { position: relative; }
+.pe-grade tbody td.esc-c { position: relative; }
 .pe-posto { position: absolute; bottom: 2px; right: 3px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 4px; font-style: normal; font-size: 9px; font-weight: 800; line-height: 13px; text-align: center;
   background: var(--strong); color: var(--bg); opacity: .8; pointer-events: none; }
 .pe-posto.pe-posto-legenda { position: static; display: inline-block; margin-right: 4px; vertical-align: middle; }

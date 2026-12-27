@@ -47,6 +47,7 @@ const eVindo = (k: string) => k.includes("@");
 // Para o PDF e para as horas: na linha de quem vem, só os dias daqui (com horário, como trabalho normal)
 // Desde 01/12/2026 o dia daqui pode ser também folga, falta, FC… (o que esta casa marcou): vale como está
 const paraEstaCasa = (d?: DiaPlano): DiaPlano | undefined => {
+  if (d?.codigo === "OU") return undefined;
   if (!d?.emprestimo) return d;
   if (d.emprestimo.tipo !== "aqui") return undefined;
   if (!localDoCodigo(d.codigo)) return { codigo: d.codigo, entrada: d.entrada, saida: d.saida, intervalo: d.intervalo };
@@ -105,7 +106,7 @@ export function ModosEscala({ modo, onMudar, avisos }: { modo: ModoEscala; onMud
   );
 }
 
-export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onAbrirPessoa, cabecalho, recarga = 0, soVer = false }: {
+export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onAbrirPessoa, cabecalho, recarga = 0, soVer = false, franquia = false }: {
   supabase: SupabaseClient; modo: ModoEscala;
   // Só os grupos desta casa (lib/escala/casas.ts); sem casa = todos os grupos de quem está vendo
   casa?: string;
@@ -116,6 +117,9 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   recarga?: number;
   // Só consulta (o RH, operacao_pessoas.escala_so_ver): sem editar os dias, sem compensas e sem apelido; PDF e avisos ficam
   soVer?: boolean;
+  // Área da unidade, para o dono e o gerente da franquia (21/12/2026): o supabase vem embrulhado (unidade/equipe/Escala.tsx) e só
+  // entrega esta casa. Some o que manda gente para outra casa; sem Realtime, o que está na tela se relê a cada minuto
+  franquia?: boolean;
 }) {
   const [dados, setDados] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
@@ -146,6 +150,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Apelido: clicar no nome abre a caixinha para escrever
   const [apelidoDe, setApelidoDe] = useState<{ chave: string; nome: string; apelido: string; x: number; y: number } | null>(null);
   const lidos = useRef<{ de: string; ate: string } | null>(null);
+  const [lida, setLida] = useState(false); // o primeiro período chegou inteiro: antes disso, nada de "dentro da lei"
   const sincronizado = useRef(false);
   const agora = hoje();
 
@@ -172,10 +177,12 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }, []);
   // Banco ocupado (13/12/2026): quando ele cancela a leitura por tempo (57014), tenta de novo duas vezes; a
   // atualização ao vivo (silenciosa) não troca a tela por um erro — fica a última leitura boa.
-  const ler = useCallback(async (de: string, ate: string, silencioso = false) => {
+  // vale: na releitura sozinha, a resposta pedida antes de uma gravação é jogada fora
+  const ler = useCallback(async (de: string, ate: string, silencioso = false, vale?: () => boolean) => {
     for (let tentativa = 0; ; tentativa++) {
       const { data, error } = await supabase.rpc("escala_dados", { p_de: de, p_ate: ate });
       if (!error) {
+        if (vale && !vale()) return;
         setErro("");
         juntar(data as Dados, de, ate);
         return;
@@ -208,6 +215,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     lidos.current = l ? { de: a < l.de ? a : l.de, ate: b > l.ate ? b : l.ate } : { de: a, ate: b };
     // Lê em trechos de até 31 dias (a função aceita 75, mas um trecho grande passava do tempo do banco quando ele está ocupado)
     for (let x = a; x <= b; x = somarDias(x, 31)) await ler(x, somarDias(x, 30) < b ? somarDias(x, 30) : b);
+    setLida(true);
   }, [ler, supabase, sincronizar]);
 
   // Ordem dos setores de cada casa (escala_setores_ordem), a mesma do Ponto
@@ -241,6 +249,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
   // A leitura do RHiD a cada minuto: recarrega ontem e hoje quando termina
   useEffect(() => {
+    if (franquia) return;
     const ch = supabase.channel("escala-planejada")
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rhid_execucoes" }, (m) => {
         if ((m.new as { status?: string }).status === "ok") lerAoVivo();
@@ -249,16 +258,36 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [supabase, lerAoVivo]);
+  }, [supabase, lerAoVivo, franquia]);
 
   // Ponto ao vivo para quem não é sócio (o aviso do RHiD acima só chega para sócios): relê ontem e hoje a cada minuto;
   // ao voltar para a aba, relê se a última leitura ficou velha
   useEffect(() => {
+    if (franquia) return;
     const voltar = () => { if (!document.hidden) lerAoVivo(); };
     document.addEventListener("visibilitychange", voltar);
     const t = modo === "real" ? setInterval(lerAoVivo, 60000) : undefined;
     return () => { document.removeEventListener("visibilitychange", voltar); if (t) clearInterval(t); };
-  }, [modo, lerAoVivo]);
+  }, [modo, lerAoVivo, franquia]);
+
+  // Franquia: relê os dias da tela a cada minuto e ao voltar para a aba. A janelinha aberta guarda o que a pessoa escolheu
+  // (estado à parte) e, com algo gravando, espera a próxima volta
+  const gravacoes = useRef({ vez: 0, indo: 0 });
+  const naTelaRef = useRef<string[]>([]);
+  naTelaRef.current = foco.length ? foco : periodo;
+  useEffect(() => {
+    if (!franquia) return;
+    const reler = () => {
+      const ds = naTelaRef.current, { vez, indo } = gravacoes.current;
+      if (document.hidden || indo || !ds.length) return;
+      ler(ds[0], ds[ds.length - 1], true, () => gravacoes.current.vez === vez);
+      lerComp();
+      lerProntos();
+    };
+    const t = setInterval(reler, 60000);
+    document.addEventListener("visibilitychange", reler);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", reler); };
+  }, [franquia, ler, lerComp, lerProntos]);
 
   // ---------- Montagem ----------
   const grupos = useMemo(() => (dados?.grupos ?? []).filter((g) => !casa || casaDoLocal(g.local) === casa), [dados?.grupos, casa]);
@@ -308,7 +337,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   const feriadosComp = useMemo(() => montarFeriados(comp?.feriados ?? [], comp?.feriados_por_local), [comp]);
   // Ocupação do hotel no cabeçalho dos dias (aba Filha da Lua ou Sempre Vivo; components/EscalaOcupacao.ts)
   // Quem lidera uma casa só não tem abas (grupo fica vazio): vale a casa dele
-  const ocupacao = useOcupacao(supabase, grupo || (locais.length === 1 ? locais[0].local : ""), periodo);
+  const ocupacao = useOcupacao(franquia ? undefined : supabase, grupo || (locais.length === 1 ? locais[0].local : ""), periodo);
   const pessoaDe = useMemo(() => new Map((dados?.pessoas ?? []).map((p) => [chaveDe(p.cliente_id, p.id), p])), [dados?.pessoas]);
 
   const proprias: PessoaEscala[] = vistas.map((p) => {
@@ -319,7 +348,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       local: g?.local ?? "", setor: p.afastado ? AFASTADOS : g?.setor ?? "", dias: realDe.get(chaveDe(p.cliente_id, p.id)) ?? new Map(),
       hoje: p.afastado ? { texto: `Afastado (${p.afastado})`, classe: "afastado" } : undefined,
       // Quem tem equipe (Ponta Negra, casa ainda sem ponto) mostra a equipe no lugar do "fora do ponto"
-      obs: p.fora_do_ponto && !p.equipe ? "fora do ponto" : undefined,
+      obs: p.fora_do_ponto && !p.equipe && !franquia ? "fora do ponto" : undefined,
       equipe: p.equipe ?? undefined,
     };
   });
@@ -367,6 +396,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     }
     return m;
   }, [plano, vindos, periodo]);
+
+  // Franquia: o dia de quem vem, já com horário ou folga, aparece como um dia normal (a linha já diz que vem de outra casa)
+  const planoGrade = useMemo(() => !franquia || !vindos.length ? planoTela : new Map([...planoTela].map(([k, m]) =>
+    [k, eVindo(k) ? new Map([...m].map(([d, x]) => [d, x.emprestimo?.tipo === "aqui" ? paraEstaCasa(x) ?? x : x])) : m])), [franquia, vindos, planoTela]);
 
   // Feriados de cada linha: os da cidade da casa da pessoa (na linha de quem vem, a de origem) e, nos dias emprestados,
   // os da cidade onde ela trabalha
@@ -431,16 +464,19 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   }
 
   // ---------- Gravar ----------
+  const dadosAgora = useRef(dados);
+  dadosAgora.current = dados;
   async function gravar(itens: { cliente_id: number; pessoa_id: number; dia: string; codigo: Codigo; entrada?: string | null; saida?: string | null; intervalo?: string | null; posto?: string | null; compensa_id?: number | null; emprestado_para?: string | null }[]) {
+    gravacoes.current.vez++;
+    gravacoes.current.indo++;
+    type Linha = Dados["planejada"][number];
+    const mesmo = (a: { cliente_id: number; pessoa_id: number; dia: string }) => (b: typeof a) => a.cliente_id === b.cliente_id && a.pessoa_id === b.pessoa_id && a.dia === b.dia;
+    const novas: Linha[] = itens.filter((i) => i.codigo).map((i) => ({ ...i, obs: "" }));
+    const antes = (dadosAgora.current?.planejada ?? []).filter((x) => itens.some(mesmo(x)));
     // Na tela na hora; no banco em seguida
-    setDados((v) => v && {
-      ...v,
-      planejada: [
-        ...v.planejada.filter((x) => !itens.some((i) => i.cliente_id === x.cliente_id && i.pessoa_id === x.pessoa_id && i.dia === x.dia)),
-        ...itens.filter((i) => i.codigo).map((i) => ({ ...i, obs: "" })),
-      ],
-    });
+    setDados((v) => v && { ...v, planejada: [...v.planejada.filter((x) => !itens.some(mesmo(x))), ...novas] });
     const { data: gravados, error } = await supabase.rpc("escala_gravar", { p_itens: itens });
+    gravacoes.current.indo--;
     lerComp();
     // Relê só os dias que tentou gravar (o resto da tela não mudou)
     const reler = () => {
@@ -448,6 +484,12 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       if (dias.length) ler(dias[0], dias[dias.length - 1] < somarDias(dias[0], 75) ? dias[dias.length - 1] : somarDias(dias[0], 75));
     };
     if (error) {
+      // Volta na hora ao que era (sem internet, a releitura também falha); dia que outra gravação já trocou fica com ela
+      setDados((v) => {
+        if (!v) return v;
+        const ficam = v.planejada.filter((x) => !novas.includes(x));
+        return { ...v, planejada: [...ficam, ...antes.filter((x) => !ficam.some(mesmo(x)))] };
+      });
       avisar({ nivel: "erro", texto: `Não salvou: ${erroDoBanco(error)}` });
       reler();
       return false;
@@ -528,7 +570,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       if (aqui.length < celulas.length) avisar({ nivel: "aviso", texto: `Só os dias em que a pessoa trabalha aqui foram escolhidos (${aqui.length} de ${celulas.length}).` });
       return setEditor({ celulas: aqui, x, y, emprestimo: origem });
     }
-    setEditor({ celulas, x, y });
+    // Franquia: o dia em outra casa só se vê (OU não existe na escala dos sócios e dos líderes)
+    const nossas = celulas.filter((c) => plano.get(c.chave)?.get(c.dia)?.codigo !== "OU");
+    if (!nossas.length) return avisar({ nivel: "aviso", texto: "Neste dia a pessoa está em outra casa: quem muda é a central." });
+    if (nossas.length < celulas.length) avisar({ nivel: "aviso", texto: `Os dias em outra casa ficaram de fora (${nossas.length} de ${celulas.length} escolhidos).` });
+    setEditor({ celulas: nossas, x, y });
   }
 
   async function aplicar(celulas: Celula[], pincel: Pincel) {
@@ -588,10 +634,11 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     }
     const curtos = itens.some((i) => i.dia >= agora && i.dia < somarDias(agora, ANTECEDENCIA.dias));
     const grupos_ = agrupar(novos);
+    const leiMudanca = franquia ? "CLT, art. 468" : ANTECEDENCIA.lei;
     const detalhes = [
       ...grupos_.slice(0, 4).map((a) => `${a.nome.split(" ")[0]} — ${a.titulo}: ${resumo(a)} (${a.lei})`),
       ...(grupos_.length > 4 ? [`e mais ${grupos_.length - 4} no painel de avisos`] : []),
-      ...(curtos ? [`Mudança com menos de ${ANTECEDENCIA.dias} dias: combine com a pessoa e registre o aceite (${ANTECEDENCIA.lei}).`] : []),
+      ...(curtos ? [`Mudança com menos de ${ANTECEDENCIA.dias} dias: combine com a pessoa e registre o aceite (${leiMudanca}).`] : []),
     ];
     const n = itens.length;
     avisar({
@@ -650,7 +697,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     // Empréstimo entre as casas: de onde a pessoa vem, ou para onde vai
     const pd = planoTela.get(k)?.get(dia);
     const destino = localDoCodigo(pd?.codigo);
-    if (pd?.emprestimo?.tipo === "aqui") out.push({ rotulo: "Vem de", texto: `${pd.emprestimo.casa} · este dia é da escala daqui; para devolver, a escala de lá muda o dia` });
+    if (pd?.codigo === "OU") return [{ rotulo: "Neste dia", texto: "quem muda é a central" }];
+    if (pd?.emprestimo?.tipo === "aqui") out.push({ rotulo: "Vem de", texto: `${pd.emprestimo.casa} · este dia é da escala daqui; para devolver, ${franquia ? "fale com a central" : "a escala de lá muda o dia"}` });
     else if (pd?.emprestimo?.tipo === "fora") out.push({ rotulo: "Neste dia", texto: `na escala de ${pd.emprestimo.casa}` });
     else if (destino) out.push({ rotulo: "Outra casa", texto: pd?.entrada ? `trabalha em ${destino}; horário posto pela escala de lá` : `trabalha em ${destino}; a escala de lá põe o horário` });
     // Dia emprestado que a casa de destino marcou como folga, falta, FC… (mexer aqui traz o dia de volta)
@@ -772,25 +820,25 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
                   {gerandoPdf ? "Gerando…" : pdfDoMes ? "PDF do mês" : "PDF da semana"}
                 </button>
                 {menuPdf && (
-                  <MenuPdf quando={pdfDoMes ? "neste mês" : "nesta semana"} setores={setoresPdf} x={menuPdf.x} y={menuPdf.y} onFechar={() => setMenuPdf(null)} onTodos={() => baixarPdf()} onSetor={(x) => baixarPdf(x)} />
+                  <MenuPdf franquia={franquia} quando={pdfDoMes ? "neste mês" : "nesta semana"} setores={setoresPdf} x={menuPdf.x} y={menuPdf.y} onFechar={() => setMenuPdf(null)} onTodos={() => baixarPdf()} onSetor={(x) => baixarPdf(x)} />
                 )}
               </span>
             )}
             {comp && !soVer && (
-              <EscalaCompensas supabase={supabase} dados={comp} local={localDaTela} onMudou={lerComp}
+              <EscalaCompensas supabase={supabase} dados={comp} local={localDaTela} onMudou={lerComp} franquia={franquia}
                 nomeDe={(c, id, nome) => pessoas.find((p) => chaveReal(p.chave) === chaveDe(c, id))?.nome ?? nomeProprio(nome)} />
             )}
             {dados?.socio && <EscalaHistorico supabase={supabase} local={localDaTela} />}
-            <button className={`ep-avisos-botao${erros.length ? " erro" : atencoes.length ? " aviso" : " ok"}`} onClick={() => setVerAvisos((v) => !v)} aria-expanded={verAvisos}>
+            {lida && dados && <button className={`ep-avisos-botao${erros.length ? " erro" : atencoes.length ? " aviso" : " ok"}`} onClick={() => setVerAvisos((v) => !v)} aria-expanded={verAvisos}>
               {erros.length + atencoes.length ? <><b>{erros.length}</b> fora da lei · <b>{atencoes.length}</b> atenção</> : "✓ Dentro da lei"}
-            </button>
+            </button>}
           </div>
         </div>
       )}
 
 
       {barra && verAvisos && (
-        <PainelAvisos avisos={agrupados} onIr={(k) => {
+        <PainelAvisos avisos={agrupados} franquia={franquia} onIr={(k) => {
           const tr = document.querySelector(`tr[data-chave="${k}"]`) as HTMLElement | null;
           tr?.scrollIntoView({ block: "center", behavior: "smooth" });
           tr?.classList.add("ep-piscar");
@@ -801,10 +849,10 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       {!dados ? <div className="es-esqueleto" aria-hidden="true"><i /><i /><i /></div> : pessoas.length === 0 ? (
         <p className="muted tv-nada">{gruposVazios.length > 0 && grupo
           ? `Ainda ninguém na escala de ${grupo} (setores: ${gruposVazios.map((g) => g.setor).join(", ")}).${dados.socio ? " Para pôr a equipe, abra o botão Sem ponto: quem já está no RH, escolha a casa e Incluir; quem ainda não está, use Pessoa nova." : ""}`
-          : dados.socio ? "Ninguém desta casa nos grupos da escala ainda. Os grupos seguem a escala do RH (local e setor de cada pessoa): abra RH › Escala uma vez para montá-los." : "Nenhuma pessoa no seu grupo."}</p>
+          : dados.socio ? "Ninguém desta casa nos grupos da escala ainda. Os grupos seguem a escala do RH (local e setor de cada pessoa): abra RH › Escala uma vez para montá-los." : franquia ? "Ninguém na escala desta casa ainda. Para incluir a equipe, fale com a central." : "Nenhuma pessoa no seu grupo."}</p>
       ) : null}
       {dados && pessoas.length > 0 && (
-        <PontoEscala modo={modo} pessoas={pessoas} plano={planoTela} avisos={avisos} feriados={feriados} feriadosPessoa={feriadosPessoa} garantir={garantir} detalheDia={modo === "real" ? undefined : detalheDia}
+        <PontoEscala modo={modo} pessoas={pessoas} plano={planoGrade} avisos={avisos} feriados={feriados} feriadosPessoa={feriadosPessoa} garantir={garantir} detalheDia={modo === "real" ? undefined : detalheDia}
           onPeriodo={mudarPeriodo} onFoco={setFoco} ocupacao={ocupacao} pintar={podeEditar ? pintar : undefined} colunasExtras={colunas}
           gruposVazios={gruposVazios} ordemSetores={ordemSetores}
           extraLocal={lid.dados ? (local) => (
@@ -816,11 +864,13 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
               onAbrir={(x, y) => setLidEditor({ local, setor, x, y })} />
           ) : undefined}
           onAbrir={modo === "real" ? onAbrirPessoa : soVer ? undefined : (k) => {
+            if (franquia && eVindo(k)) return avisar({ nivel: "aviso", texto: "O apelido de quem vem de outra casa quem muda é a central." });
             const d = pessoaDe.get(chaveReal(k));
             if (d) setApelidoDe({ chave: chaveReal(k), nome: nomeProprio(d.nome), apelido: d.apelido ?? "", x: ponteiro.current.x, y: ponteiro.current.y });
           }} />
       )}
-      {!dados && <PontoEscala modo={modo} pessoas={[]} garantir={garantir} onPeriodo={setPeriodo} />}
+      {/* Só para pedir o primeiro período: escondida, senão diria "0 pessoas" enquanto carrega */}
+      {!dados && <div hidden><PontoEscala modo={modo} pessoas={[]} garantir={garantir} onPeriodo={setPeriodo} /></div>}
 
       <div className="ep-toasts" aria-live="polite">
         {toasts.map((t) => (
@@ -841,7 +891,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       )}
 
       {apelidoDe && (
-        <CaixaApelido {...apelidoDe} onFechar={() => setApelidoDe(null)} onSalvar={async (apelido) => {
+        <CaixaApelido {...apelidoDe} y={franquia ? Math.min(apelidoDe.y, window.innerHeight - 250) : apelidoDe.y} onFechar={() => setApelidoDe(null)} onSalvar={async (apelido) => {
           const d = pessoaDe.get(apelidoDe.chave);
           if (!d) return;
           const { error } = await supabase.rpc("escala_apelido_definir", { p_cliente: d.cliente_id, p_pessoa: d.id, p_apelido: apelido });
@@ -853,7 +903,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       )}
 
       {editor && (
-        <EditorDia celulas={editor.celulas} x={editor.x} y={editor.y} horarios={horariosDe(editor.celulas)} outro={outro}
+        <EditorDia franquia={franquia} celulas={editor.celulas} x={editor.x} y={editor.y} horarios={horariosDe(editor.celulas)} outro={outro}
           casaProntos={(() => { const cs = casasDe(editor.celulas); return cs.length === 1 ? { id: cs[0], nome: casaPorId(cs[0])?.nome ?? cs[0] } : null; })()}
           onCriarPronto={criarPronto} onExcluirPronto={excluirPronto} setOutro={setOutro} emprestimo={editor.emprestimo}
           postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} treino={treinoDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
@@ -872,7 +922,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 // Menu do "Baixar PDF": todos os setores da tela ou um setor só (09/11/2026, pedido do dono)
-function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar }: {
+function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar, franquia }: {
+  franquia: boolean;
   quando: string; x: number; y: number;
   setores: { local: string; setor: string; pessoas: number; dias: number }[];
   onTodos: () => void; onSetor: (x: { local: string; setor: string }) => void; onFechar: () => void;
@@ -892,7 +943,7 @@ function MenuPdf({ quando, setores, x, y, onTodos, onSetor, onFechar }: {
   return createPortal(
     <div ref={caixa} className="ep-menu-pdf" role="menu" aria-label="O que imprimir" style={{ left, top: y }}>
       <button role="menuitem" className="ep-menu-pdf-todos" onClick={onTodos} disabled={!comAlgo}>
-        <b>Todos os setores</b><small>{comAlgo} {comAlgo === 1 ? "setor" : "setores"} com escala {quando} · cada casa numa folha</small>
+        <b>Todos os setores</b><small>{comAlgo} {comAlgo === 1 ? "setor" : "setores"} com escala {quando}{franquia ? "" : " · cada casa numa folha"}</small>
       </button>
       {locais.map((l) => (
         <div key={l} className="ep-menu-pdf-casa">
@@ -946,7 +997,9 @@ function textoCompensa(c: Compensa, nomeFeriado?: (d: string) => string) {
 }
 
 function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, treino = false, fcSemSaldo = [], feriadosDia = [], nomeFeriado, onFeriado,
-  compensas, compensaUsada = null, hojeComp, emprestimo, casaProntos = null, onCriarPronto, onExcluirPronto }: {
+  compensas, compensaUsada = null, hojeComp, emprestimo, casaProntos = null, onCriarPronto, onExcluirPronto, franquia = false }: {
+  // Na franquia ninguém vai daqui para outra casa: quem manda é a central
+  franquia?: boolean;
   celulas: Celula[]; x: number; y: number; horarios: Pincel[];
   // Horários prontos: a casa dos dias escolhidos (só quando é uma casa só) e criar/excluir
   casaProntos?: { id: string; nome: string } | null;
@@ -979,7 +1032,12 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
     const left = Math.max(8, Math.min(x - r.width / 2, window.innerWidth - r.width - 8));
     const top = y + r.height + 16 > window.innerHeight ? Math.max(8, y - r.height - 12) : y + 12;
     setPos({ left, top });
-  }, [x, y]);
+    // Franquia: abriu "Outro horário" ou trocou de aba e a janelinha cresceu para fora da tela? Sobe o que falta
+    if (!franquia) return;
+    const o = new ResizeObserver(() => { const a = caixa.current?.offsetHeight ?? 0; setPos((v) => ({ ...v, top: Math.max(8, Math.min(v.top, window.innerHeight - a - 8)) })); });
+    o.observe(caixa.current!);
+    return () => o.disconnect();
+  }, [x, y, franquia]);
   useEffect(() => {
     const fora = (e: PointerEvent) => { if (caixa.current && !caixa.current.contains(e.target as Node)) onFechar(); };
     const t = setTimeout(() => window.addEventListener("pointerdown", fora, true), 0);
@@ -1079,7 +1137,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
         );
       })()}
       {!escolherFC && emprestimo && (
-        <p className="ep-ed-vem">Vem de <b>{emprestimo}</b>. Estes dias são da escala daqui: horário, folga, falta… Para devolver a pessoa, quem muda é a escala de {emprestimo}.</p>
+        <p className="ep-ed-vem">Vem de <b>{emprestimo}</b>. Estes dias são da escala daqui: horário, folga, falta… Para devolver a pessoa, {franquia ? "fale com a central" : `quem muda é a escala de ${emprestimo}`}.</p>
       )}
       {!escolherFC && (<>
       {postos.length > 0 && (
@@ -1218,7 +1276,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
         <div className="ep-ed-painel">
           <div className="ep-ed-codigos">
             {/* Quem vem de outra casa não vai daqui para uma terceira casa: isso é da escala de origem */}
-            {CODIGOS.filter((c) => c.trabalha && !c.flexivel && !(emprestimo && localDoCodigo(c.codigo))).map((c) => (
+            {CODIGOS.filter((c) => c.trabalha && !c.flexivel && !((emprestimo || franquia) && localDoCodigo(c.codigo)) && !(franquia && c.codigo === "LP")).map((c) => (
               <button key={c.codigo} className={`ep-ed-codigo c-${c.codigo}${atual?.codigo === c.codigo ? " on" : ""}`} onClick={() => onEscolher({ codigo: c.codigo, rotulo: c.nome })}>
                 <b>{c.curto}</b><span>{c.nome}</span>
               </button>
@@ -1231,7 +1289,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
       {aba === "nao" && (
         <div className="ep-ed-painel">
           <div className="ep-ed-codigos">
-            {CODIGOS.filter((c) => !c.trabalha).map((c) => {
+            {CODIGOS.filter((c) => !c.trabalha && !c.soMostra).map((c) => {
               const bloqueado = (c.codigo === "FC" && fcSemSaldo.length > 0) || (c.codigo === "DM" && !soDomingos);
               return (
                 <button key={c.codigo} className={`ep-ed-codigo c-${c.codigo}${atual?.codigo === c.codigo ? " on" : ""}`}
@@ -1256,7 +1314,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
   );
 }
 
-function PainelAvisos({ avisos, onIr }: { avisos: Grupo_Aviso[]; onIr: (chave: string) => void }) {
+function PainelAvisos({ avisos, franquia, onIr }: { avisos: Grupo_Aviso[]; franquia: boolean; onIr: (chave: string) => void }) {
   const porPessoa = new Map<string, Grupo_Aviso[]>();
   for (const a of avisos) porPessoa.set(a.chave, [...(porPessoa.get(a.chave) ?? []), a]);
   const ordem = [...porPessoa.entries()].sort((a, b) => b[1].filter((x) => x.nivel === "erro").length - a[1].filter((x) => x.nivel === "erro").length || a[1][0].nome.localeCompare(b[1][0].nome));
@@ -1276,7 +1334,9 @@ function PainelAvisos({ avisos, onIr }: { avisos: Grupo_Aviso[]; onIr: (chave: s
           ))}
         </ul>
       )}
-      <p className="muted ep-painel-nota">Regras da CLT, da convenção de Pipa (RN000194/2026 e aditivo RN000207/2026) e da EC 141/2026, como no capítulo 16 do RH Inteligente. O RHiD não informa o sexo: a regra do domingo das mulheres (a cada 2 semanas) aparece como atenção.</p>
+      <p className="muted ep-painel-nota">{franquia
+        ? "Regras da CLT e da EC 141/2026. Onde aparece CCT, a referência é uma convenção do Rio Grande do Norte: confira com o seu contador o que vale na sua cidade. A regra do domingo das mulheres (a cada 2 semanas) aparece para todos como atenção."
+        : "Regras da CLT, da convenção de Pipa (RN000194/2026 e aditivo RN000207/2026) e da EC 141/2026, como no capítulo 16 do RH Inteligente. O RHiD não informa o sexo: a regra do domingo das mulheres (a cada 2 semanas) aparece como atenção."}</p>
     </div>
   );
 }

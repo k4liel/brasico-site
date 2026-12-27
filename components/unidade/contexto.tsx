@@ -1,13 +1,15 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { endereco, type Onde } from "@/lib/unidade/mapa";
+import { endereco, type Onde, type Quem } from "@/lib/unidade/mapa";
 import type { Porta } from "@/lib/portas";
 import type { PainelUnidade } from "@/lib/unidade/tipos";
 
 // O que toda parte da área recebe: a casa, a porta por onde se entrou e o painel (lido uma vez só, na moldura)
 export type Area = {
   casa: string; porta: Porta;
+  /** Papel na casa e as áreas em que conta */
+  quem: Quem;
   painel: Leitura<PainelUnidade>;
   /** Texto que vem pronto do banco: na franquia, sem o nome do sistema */
   texto: (s: string) => string;
@@ -36,9 +38,11 @@ async function porque(e: { code?: string }): Promise<"acesso" | "leitura"> {
 }
 
 const guardado = new Map<string, { dados: unknown; em: number }>(); // trocar de aba e voltar mostra na hora o que já veio
+const ultima = new Map<string, number>(); // a leitura mais nova de cada pedido: resposta atrasada não passa por cima dela
+let conta = 0;
 const VELHO = 60_000;
-/** Depois de gravar: o que foi lido por estas funções não vale mais. */
-export const esquecer = (comeco: string) => { for (const k of guardado.keys()) if (k.startsWith(comeco)) guardado.delete(k); };
+/** Depois de gravar: o que foi lido por estas funções não vale mais, nem o que ainda está a caminho. */
+export const esquecer = (comeco: string) => { for (const m of [guardado, ultima]) for (const k of m.keys()) if (k.startsWith(comeco)) m.delete(k); };
 
 /** Lê uma função do banco. `pedido` nulo = não lê. O texto de erro do banco nunca vai para a tela: ela diz com as palavras dela. */
 export function useLeitura<T>(funcao: string, pedido: Record<string, unknown> | null): Leitura<T> {
@@ -47,15 +51,18 @@ export function useLeitura<T>(funcao: string, pedido: Record<string, unknown> | 
     () => ({ chave, dados: guardado.get(chave)?.dados as T | undefined, lendo: !!chave && !guardado.has(chave) }));
   const atual = useRef(chave);
   atual.current = chave;
+  const vez = useRef(0);
 
   const ler = useCallback(async () => {
     if (!chave) return;
-    const args = JSON.parse(chave.slice(funcao.length + 1));
+    const args = JSON.parse(chave.slice(funcao.length + 1)), n = ++conta;
+    ultima.set(chave, n);
+    vez.current = n;
     setEstado((e) => ({ chave, dados: e.chave === chave ? e.dados : (guardado.get(chave)?.dados as T | undefined), lendo: true }));
     const { data, error } = await createClient().rpc(funcao, args).abortSignal(AbortSignal.timeout(30_000));
-    if (!error) guardado.set(chave, { dados: data, em: Date.now() });
+    if (!error && ultima.get(chave) === n) guardado.set(chave, { dados: data, em: Date.now() });
     const erro = error ? await porque(error) : undefined;
-    if (atual.current !== chave) return; // a pessoa já pediu outro período
+    if (atual.current !== chave || vez.current !== n) return; // a pessoa já pediu outro período, ou releu depois de gravar de novo
     // Falhou com algo na tela: fica o último que veio, com o aviso
     setEstado((e) => (error ? { ...e, chave, lendo: false, erro } : { chave, dados: data as T, lendo: false }));
   }, [chave, funcao]);

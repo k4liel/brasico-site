@@ -9,7 +9,7 @@
 //   feriado ou folga · 12x36 só com acordo escrito.
 // Tudo é calculado na tela, na hora em que a escala é montada; nada é gravado.
 
-export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX" | "JP" | "TR" | "LP";
+export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX" | "JP" | "TR" | "LP" | "OU";
 // posto: onde a pessoa fica no dia, nos grupos que revezam (ex.: Cozinha ou Produção na Cozinha do Sempre Vivo)
 // emprestimo: só na tela, na linha de quem vem de outra casa (29/11/2026): "aqui" = dia que a pessoa trabalha nesta
 // casa (a casa de destino põe o horário); "fora" = dia na escala da casa de origem (só se vê, não se muda)
@@ -25,8 +25,8 @@ export const OUTRA_CASA: Record<string, string> = { CC: "Cicchetti Pipa", FL: "F
 export const localDoCodigo = (c?: string | null) => (c ? OUTRA_CASA[c] : undefined);
 // Em qual casa o dia está: a do código (FL…) ou a que a casa de destino marcou (folga dada lá continua lá)
 export const casaDoDia = (d?: Pick<DiaPlano, "codigo" | "emprestado_para"> | null) => (d?.codigo ? localDoCodigo(d.codigo) ?? (d.emprestado_para || undefined) : undefined);
-// Sigla curta de um local (para marcar de onde a pessoa veio)
-export const siglaDoLocal = (local: string) =>
+// Sigla curta de um local (para marcar de onde a pessoa veio); na franquia o banco só diz "outra casa" (supabase/unidade_escala.sql)
+export const siglaDoLocal = (local: string) => local === "outra casa" ? "OU" :
   Object.entries(OUTRA_CASA).find(([, l]) => l === local)?.[0] ?? local.split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 // Em que setor da casa de destino a pessoa emprestada aparece (29/11/2026, pedido do dono: "a Alice do bar tem que
 // aparecer no bar do Cicchetti"): o de mesmo nome; senão o que tem uma palavra em comum ("Bar" ↔ "Salão/Bar"); no
@@ -69,7 +69,7 @@ export type Aviso = { chave: string; nome: string; nivel: Nivel; titulo: string;
 
 // trabalha: dia de trabalho fora do lugar de sempre, sem horário (viagem, home office, outra casa); conta como dia trabalhado nas regras
 // flexivel: trabalha no lugar de sempre, mas sem horário certo (fica na aba "Trabalha" da janelinha)
-export const CODIGOS: { codigo: Exclude<Codigo, "" | "T">; nome: string; curto: string; descanso: boolean; trabalha?: boolean; flexivel?: boolean }[] = [
+export const CODIGOS: { codigo: Exclude<Codigo, "" | "T">; nome: string; curto: string; descanso: boolean; trabalha?: boolean; flexivel?: boolean; soMostra?: boolean }[] = [
   { codigo: "F", nome: "Folga", curto: "F", descanso: true },
   // O domingo de folga do mês (diferente da folga normal; só em domingo)
   { codigo: "DM", nome: "Domingo do mês", curto: "DM", descanso: true },
@@ -94,6 +94,9 @@ export const CODIGOS: { codigo: Exclude<Codigo, "" | "T">; nome: string; curto: 
   { codigo: "FX", nome: "Flexível", curto: "FX", descanso: false, trabalha: true, flexivel: true },
   // Treinamento: trabalha, sem horário (12/12/2026, pedido do dono; na tela só em João Pessoa)
   { codigo: "TR", nome: "Treinamento", curto: "TR", descanso: false, trabalha: true, flexivel: true },
+  // Só na área da unidade (21/12/2026; supabase/unidade_escala.sql): o dia é de outra casa e a franquia não vê o que ela faz lá.
+  // Nunca é gravado nem escolhido, e não conta como trabalho nem como folga
+  { codigo: "OU", nome: "Em outra casa", curto: "OU", descanso: false, soMostra: true },
 ];
 
 const TRABALHA_FORA = new Set<string>(CODIGOS.filter((c) => c.trabalha).map((c) => c.codigo));
@@ -144,7 +147,8 @@ export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano
   const dias = [...plano.keys()].filter((d) => plano.get(d)!.codigo !== "").sort();
   if (!dias.length) return avisos;
   const trab = (d: string) => { const c = plano.get(d)?.codigo; return c === "T" || TRABALHA_FORA.has(c ?? ""); };
-  const temPlano = (d: string) => (plano.get(d)?.codigo ?? "") !== "";
+  // Dia em outra casa que a franquia não vê (OU): não se sabe se trabalhou ou folgou, então a semana fica sem conferir
+  const temPlano = (d: string) => !["", "OU"].includes(plano.get(d)?.codigo ?? "");
 
   for (const d of dias) {
     const j = jornada(plano.get(d));

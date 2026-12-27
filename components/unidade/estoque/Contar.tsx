@@ -4,6 +4,7 @@ import { diaMes, quantidade } from "@/lib/unidade/formato";
 import { AREAS, escrever, lerConta, plural, porGrupo, semAcento, type ContagemAberta, type LinhaContagem } from "@/lib/unidade/estoque";
 import { esquecer } from "../contexto";
 import { Bloco, Etiqueta, Gaveta, IC, Icone, Seletor, Vazio } from "../ui";
+import { Motivo } from "./ContagemFechada";
 import { FormItem } from "./FormItem";
 import { esvaziar, lerFila, ouvirFila, parado, porNaFila, subirFila, type Contado, type Fila, type NaFila } from "./fila";
 import { useGravar } from "./gravar";
@@ -29,6 +30,7 @@ export default function Contar({ c, gestao, voltar, reler }: { c: ContagemAberta
   const [busca, setBusca] = useState("");
   const [fim, setFim] = useState(false);
   const [novo, setNovo] = useState(false);
+  const [cancelar, setCancelar] = useState(false);
   const porBanco = useCallback((b: Banco) => { bancoAgora.current = b; setBanco(b); }, []);
 
   // Leitura nova (outra pessoa contando junto). O que o banco confirmou depois de ela ter saído ganha, pelo `visto` mais novo
@@ -114,8 +116,9 @@ export default function Contar({ c, gestao, voltar, reler }: { c: ContagemAberta
       {vistas.length ? porGrupo(vistas).map(([g, ls]) => (
         <Bloco key={g} titulo={g} classe="un-ct-g"><ul className="un-linhas">{ls.map((l) => <Linha key={l.item} l={l} v={valor(l.item)} na={fila[l.item]} contar={contar} naoEntendi={naoEntendi} largar={largar} />)}</ul></Bloco>
       )) : <Vazio titulo={t ? "Nenhum item com esse nome." : filtro === "falta" ? "Tudo contado." : "Nada por aqui ainda."}>{!t && filtro === "falta" && "Confira e toque em Concluir."}</Vazio>}
-      <p className="un-pe"><button type="button" className="un-bt" onClick={() => setNovo(true)}>Falta um item na lista</button></p>
+      <div className="un-botoes"><button type="button" className="un-bt" onClick={() => setNovo(true)}>Falta um item na lista</button>{gestao && <button type="button" className="un-bt" onClick={() => setCancelar(true)}>Cancelar esta contagem</button>}</div>
       {novo && <Gaveta titulo="Novo item" sub={AREAS[c.area]} fechar={() => setNovo(false)}><FormItem area={c.area} grupos={[...new Set(c.linhas.map((l) => l.grupo))]} gestao={gestao} simples pronto={() => { setNovo(false); setFiltro("falta"); reler(); }} /></Gaveta>}
+      {cancelar && <Motivo c={c} oque="cancelar" fechar={() => setCancelar(false)} pronto={() => { esvaziar(c.id); voltar(); }} />}
       {fim && <Concluir c={c} faltam={c.linhas.filter((l) => !feito(l.item))} ruins={c.linhas.filter((l) => fila[l.item]?.texto !== undefined).length} outros={c.linhas.filter((l) => fila[l.item]?.outro || fila[l.item]?.motivo !== undefined)} espera={espera} fechar={() => setFim(false)} voltarAContar={() => { setFim(false); setBusca(""); setFiltro("falta"); setVez((n) => n + 1); scrollTo(0, 0); }} pronto={voltar} />}
     </div>
   );
@@ -181,7 +184,7 @@ function Concluir({ c, faltam, ruins, outros, espera, fechar, voltarAContar, pro
     <Gaveta titulo="Concluir a contagem" sub={`${AREAS[c.area]} · ${nomeContagem(c)}`} fechar={fechar}>
       {espera > 0 ? <p className="un-aviso">Há {espera} {espera === 1 ? "número" : "números"} esperando a internet. Chegue perto da rede e espere gravar antes de concluir.</p>
         : n > 0 ? <>
-          <p><b>{n === 1 ? "Falta contar 1 item." : `Faltam contar ${n} itens.`}</b> Em branco não é zero: se acabou, toque em &quot;Não tem&quot;. O que ficar em branco não entra no valor do estoque, e o CMV sai maior do que é.</p>
+          <p><b>{n === 1 ? "Falta contar 1 item." : `Faltam contar ${n} itens.`}</b> Em branco não é zero: se acabou, toque em &quot;Não tem&quot;. O que ficar em branco não entra no valor do estoque{c.tipo === "mensal" && ", e o CMV sai maior do que é"}.</p>
           {ruins > 0 && <p className="un-aviso">{ruins === 1 ? "Um deles tem" : `${ruins} deles têm`} um número que não deu para entender. Volte e corrija.</p>}
           <ul className="un-linhas un-baixas un-pe">{faltam.slice(0, 12).map((l) => <li key={l.item}>{l.nome}</li>)}</ul>
           {n > 12 && <p className="un-nota">E mais {n - 12}.</p>}

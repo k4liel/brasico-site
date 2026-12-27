@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { reais } from "@/lib/unidade/formato";
 import type { Leitura } from "./contexto";
 
@@ -54,16 +54,53 @@ export function Barras({ dias, destaque, escolher }: { dias: { id: string; valor
   );
 }
 
-/** Painel lateral (no celular, sobe de baixo). <dialog>: Esc fecha, o foco fica dentro e volta para o botão. */
+let voltando = false; // o passo da gaveta está sendo tirado do histórico por nós, não pela pessoa
+const abertas = () => [...document.querySelectorAll<HTMLDialogElement>(".un-gaveta[open]")];
+
+/** Painel lateral (no celular, sobe de baixo). <dialog>: Esc fecha, o foco fica dentro e volta para o botão.
+ *  Tem um passo no histórico: o Voltar do celular fecha a gaveta, não a parte. Com algo escrito, tocar fora, Esc e Voltar perguntam antes. */
 export function Gaveta({ titulo, sub, fechar, children }: { titulo: string; sub?: ReactNode; fechar: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = ""; }; }, []);
   const noFundo = useRef(false);
+  const mexido = useRef<Element | null>(null), enviado = useRef(false); // o último campo mexido, e se já foi gravado
+  const [sair, setSair] = useState(false);
+  const pode = () => { // gravou e saiu da tela, ou gravou sem erro: não há o que perder
+    if (!mexido.current?.isConnected || (enviado.current && !ref.current?.querySelector(".un-erro"))) return true;
+    setSair(true);
+    return false;
+  };
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    document.body.style.overflow = "hidden";
+    const passo = () => { if (!history.state?.unGaveta) { history.replaceState({ unRola: scrollY }, ""); history.pushState({ unGaveta: true }, ""); } };
+    passo();
+    const voltar = () => {
+      if (history.state?.unGaveta || abertas().at(-1) !== d) return;
+      if (voltando) { voltando = false; return passo(); } // abriu enquanto a anterior saía
+      if (!pode()) return passo();
+      d.close();
+      if (abertas().length) passo();
+    };
+    addEventListener("popstate", voltar);
+    return () => {
+      document.body.style.overflow = "";
+      removeEventListener("popstate", voltar);
+      setTimeout(() => { // fechou sem o Voltar: tira o passo, se nenhuma outra abriu no lugar
+        if (!history.state?.unGaveta || abertas().length) return;
+        voltando = true;
+        addEventListener("popstate", () => setTimeout(() => { voltando = false; }), { once: true });
+        history.back();
+      });
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <dialog ref={ref} className="un-gaveta" aria-label={titulo} onClose={fechar} onPointerDown={(e) => { noFundo.current = e.target === e.currentTarget; }} onClick={(e) => { if (noFundo.current && e.target === e.currentTarget) ref.current?.close(); }}>
+    <dialog ref={ref} className="un-gaveta" aria-label={titulo} onClose={(e) => { if (e.target === e.currentTarget) fechar(); }} onCancel={(e) => { if (e.target === e.currentTarget && !pode()) e.preventDefault(); }}
+      onPointerDown={(e) => { noFundo.current = e.target === e.currentTarget; }} onClick={(e) => { if (noFundo.current && e.target === e.currentTarget && pode()) ref.current?.close(); }}>
       <div className="un-gaveta-in">
         <header><div><h2>{titulo}</h2>{sub && <p>{sub}</p>}</div><button type="button" className="un-bt q" onClick={() => ref.current?.close()} aria-label="Fechar"><Icone d={IC.x} /></button></header>
-        <div className="un-gaveta-corpo">{children}</div>
+        {sair && <div className="un-gaveta-sair" role="alert"><p>Fechar sem gravar? O que você escreveu pode se perder.</p><button type="button" className="un-bt" onClick={() => ref.current?.close()}>Fechar</button><button type="button" className="un-bt p" onClick={() => setSair(false)}>Continuar</button></div>}
+        <div className="un-gaveta-corpo" onInput={(e) => { const t = e.target as HTMLInputElement; if (t.type !== "search") { mexido.current = t; enviado.current = false; } }} onSubmit={() => { enviado.current = true; setSair(false); }}>{children}</div>
       </div>
     </dialog>
   );

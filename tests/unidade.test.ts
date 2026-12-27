@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { ICONES_PADRAO, oQueFazer, portaDoHost, voltaSegura } from "../lib/portas.ts";
-import { acertar, endereco, SETORES } from "../lib/unidade/mapa.ts";
+import { acertar, endereco, SETORES, setoresDe } from "../lib/unidade/mapa.ts";
 import { diasEntre, fimDoMes, nomeBonito, somarDias, somarMeses } from "../lib/unidade/formato.ts";
 
 test("a porta vem só do endereço exato", () => {
@@ -42,9 +42,9 @@ test("depois do login só se volta para dentro da área", () => {
   for (const v of ["https://x.com", "//x.com", "/\\x.com", "/unidade//x.com", "/receita", "javascript:alert(1)", "/unidade/a?b", null]) assert.equal(voltaSegura(v), "/unidade", String(v));
 });
 
-test("mapa: 6 setores, 20 partes, sem código repetido, e o que não tem tela diz o que vai ter", () => {
+test("mapa: 6 setores, 21 partes, sem código repetido, e toda parte tem tela", () => {
   assert.equal(SETORES.length, 6);
-  assert.equal(SETORES.flatMap((s) => s.partes).length, 20);
+  assert.equal(SETORES.flatMap((s) => s.partes).length, 21);
   const telas = readFileSync("components/unidade/Unidade.tsx", "utf8");
   for (const s of SETORES) {
     assert.equal(new Set(s.partes.map((p) => p.id)).size, s.partes.length);
@@ -52,9 +52,23 @@ test("mapa: 6 setores, 20 partes, sem código repetido, e o que não tem tela di
       const o = { casa: "joao-pessoa", setor: s.id, parte: p.id };
       assert.deepEqual(acertar("joao-pessoa", s.id, p.id), o);
       assert.equal(oQueFazer(endereco(o)), "login");
-      assert.equal(!p.breve, telas.includes(`"${s.id}/${p.id}":`), `${s.id}/${p.id}`);
+      assert.ok(telas.includes(`"${s.id}/${p.id}":`), `${s.id}/${p.id}`);
     }
   }
+});
+
+test("cada papel vê as suas partes", () => {
+  const ve = (papel: string, conta: string[], porta: "brasico" | "franquia") => setoresDe({ papel, conta }, porta).flatMap((s) => s.partes.map((p) => `${s.id}/${p.id}`));
+  assert.equal(ve("administrador", [], "brasico").length, 21);
+  assert.ok(!ve("administrador", [], "franquia").includes("equipe/acessos"));
+  for (const p of ["equipe_central", "franqueado"]) assert.equal(ve(p, [], "brasico").length, 20, p);
+  const g = ve("gerente", [], "franquia");
+  assert.equal(g.length, 18);
+  for (const x of ["estoque/compras", "estoque/cmv", "equipe/acessos"]) assert.ok(!g.includes(x), x);
+  assert.deepEqual(ve("funcionario", ["cozinha"], "franquia"), ["dia/hoje", "estoque/contagem", "estoque/itens", "estoque/perdas", "casa/utensilios"]);
+  assert.deepEqual(ve("funcionario", [], "franquia"), ["dia/hoje"]);
+  // endereço de uma parte que a pessoa não abre cai na primeira do que ela abre
+  assert.deepEqual(acertar("joao-pessoa", "equipe", "rh-dp", setoresDe({ papel: "funcionario", conta: ["bar"] }, "franquia")), { casa: "joao-pessoa", setor: "dia", parte: "hoje" });
 });
 
 test("endereço antigo, errado ou pela metade", () => {

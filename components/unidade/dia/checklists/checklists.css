@@ -1,0 +1,38 @@
+/* Checklists (components/unidade/dia/checklists). Classes un-ck-*; o resto é de app/unidade/unidade.css */
+.un-gaveta .un-ck > li { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--border); }
+.un-gaveta .un-ck > li:first-child { padding-top: 2px; border-top: 0; }
+.un-ck > li > p:first-child b { display: block; font-weight: 600; color: var(--strong); }
+.un-ck small { display: block; font-size: 13.5px; color: var(--muted); }
+.un-gaveta .un-ck-d { padding-left: 12px; border-left: 2px solid var(--line-strong); font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.un-ck .un-botoes { margin-top: 0; }
+.un-ck-r { display: grid; grid-template-columns: 1.1fr 1fr 1.25fr; gap: 8px; }
+.un-gaveta .un-ck-r button { min-height: 50px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 11px; font-weight: 500; font-size: 15px; transition: background var(--mov), border-color var(--mov); }
+.un-gaveta .un-ck-r button:hover, .un-gaveta .un-ck-r [data-abrindo] { background: var(--hover); border-color: var(--muted); }
+.un-ck-r button { --c: var(--muted); } .un-ck-r [data-r="ok"] { --c: var(--ok); } .un-ck-r [data-r="falha"] { --c: var(--danger); }
+.un-gaveta .un-ck-r button[aria-pressed="true"] { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--panel)); box-shadow: inset 0 0 0 1px var(--c); font-weight: 600; color: var(--strong); }
+/* o rodapé fica preso embaixo: dá para ver quanto falta e concluir sem rolar */
+.un-ck-pe { position: sticky; bottom: -28px; display: grid; gap: 12px; margin: 4px -24px -28px; padding: 14px 24px 18px; background: var(--panel); border-top: 1px solid var(--border); }
+.un-ck-pe > div:last-child { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.un-ck-pe b { font-size: 17px; color: var(--strong); }
+.un-ck-pe small { display: block; font-size: 13.5px; color: var(--muted); }
+.un-ck-pe .un-trilha { height: 6px; }
+.un-ck-pe .un-trilha i { transition: width .25s cubic-bezier(.3, .7, .2, 1); }
+.un-gaveta .un-ck-pe .un-bt.p { min-height: 50px; padding: 0 26px; }
+/* modelo */
+.un-gaveta .un-ck-item { padding: 16px 0; }
+.un-gaveta .un-ck-item .un-opc { align-content: center; align-items: center; }
+.un-ck-item .un-opc + .un-opc { margin-top: 0 !important; } /* lado a lado, não empilhados */
+.un-ck-item .un-opc input { margin: 0; }
+.un-gaveta .un-ck-mais { margin-top: 10px; }
+.un-det > .un-form { padding-top: 8px; }
+/* escolher o dia de começar */
+.un-ck-ini form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 14px; }
+.un-ck-ini label { display: grid; gap: 7px; margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.un-ck-ini form input { height: 48px; margin: 0; padding: 0 14px; border: 1px solid var(--borda-campo); border-radius: 10px; background: var(--panel); color: var(--strong); font: inherit; font-size: 16px; }
+.un-ck-ini form button.un-bt { min-height: 48px; }
+.un-ck-ini .un-erro { margin-top: 12px; }
+@media (max-width: 760px) {
+  .un-ck-pe { bottom: calc(-20px - env(safe-area-inset-bottom)); margin: 4px -18px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .un-ck-ini form > * { flex: 1 1 140px; }
+  .un-ck-ini form input { width: 100%; }
+}

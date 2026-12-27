@@ -50,13 +50,13 @@ export default function ContagemFechada({ c, gestao, voltar, reler }: { c: Conta
   );
 }
 
-function Motivo({ c, oque, fechar, pronto }: { c: ContagemAberta; oque: "reabrir" | "cancelar"; fechar: () => void; pronto: () => void }) {
+export function Motivo({ c, oque, fechar, pronto }: { c: ContagemAberta; oque: "reabrir" | "cancelar"; fechar: () => void; pronto: () => void }) {
   const g = useGravar();
   const [t, setT] = useState("");
   return (
     <Gaveta titulo={oque === "reabrir" ? "Reabrir a contagem" : "Cancelar a contagem"} sub={`${AREAS[c.area]} · ${nomeContagem(c)}`} fechar={fechar}>
       <form className="un-form" onSubmit={async (e) => { e.preventDefault(); if (await g.gravar(`cmv_contagem_${oque}`, { p_contagem: c.id, p_motivo: t })) pronto(); }}>
-        <p>{oque === "reabrir" ? "Ela volta a aceitar mudanças. O CMV deste mês e do seguinte espera até ela ser concluída de novo, e os preços vindos das notas são refeitos." : "Ela sai da conta do CMV, e o mês fica livre para outra contagem. O que foi contado continua guardado no histórico."}</p>
+        <p>{oque === "reabrir" ? "Ela volta a aceitar mudanças. O CMV deste mês e do seguinte espera até ela ser concluída de novo, e os preços vindos das notas são refeitos." : `${c.tipo === "mensal" ? "Ela sai da conta do CMV, e o mês fica livre para outra contagem." : "Ela sai da lista, e dá para começar outra."} O que foi contado continua guardado no histórico.`}</p>
         <label>Motivo<input value={t} onChange={(e) => setT(e.target.value)} maxLength={300} required autoComplete="off" /></label>
         {g.erro && <p className="un-erro" role="alert">{g.erro}</p>}
         <button className="un-bt p un-largo" disabled={g.indo || t.trim().length < 3}>{oque === "reabrir" ? "Reabrir" : "Cancelar a contagem"}</button>

@@ -67,6 +67,18 @@
 .en .en-ir:disabled { opacity: .55; box-shadow: none; cursor: default; }
 .en button:focus-visible { outline: 2px solid var(--ouro); outline-offset: 2px; }
 .en .en-dica { font-size: 14px; color: var(--mudo); }
+/* criar a senha (components/unidade/CriarSenha.tsx): a força em três riscos e em palavras */
+:root[data-criar] .en :is(form, .en-ajuda) { visibility: hidden; }
+.en-forca { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--mudo); }
+.en-forca span { display: flex; gap: 4px; }
+.en-forca i { width: 18px; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--mudo) 32%, transparent); transition: background .3s; }
+.en-forca:is([data-n="1"], [data-n="2"], [data-n="3"]) i:first-child, .en-forca:is([data-n="2"], [data-n="3"]) i:nth-child(2), .en-forca[data-n="3"] i { background: var(--ouro); }
+.en-sub b { font-weight: 600; color: var(--forte); overflow-wrap: anywhere; }
+.en .en-oculto { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+.en .en-aviso { margin-bottom: 14px; padding: 10px 16px; border: 1px solid var(--filete); border-radius: 14px; font-size: 14px; color: var(--forte); }
+.en .en-liga { min-height: 44px; margin-block: -12px; padding: 0 8px; background: none; font-size: 14px; font-weight: 500; color: var(--liga); }
+.en-fim { margin-top: 22px; }
+.en .en-acao { min-height: 52px; margin-top: 24px; padding: 0 30px; border-radius: 26px; background: var(--ir); color: var(--no-ir); font-size: 16px; font-weight: 600; box-shadow: 0 6px 16px -4px var(--sombra); }
 .en-janela, .en .en-erro { scroll-margin: 16px; }
 .en .en-erro { margin-top: 6px; padding: 10px 16px; border: 1px solid color-mix(in srgb, var(--erro) 45%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--erro) 7%, var(--cartao)); font-size: 14px; color: var(--forte); }
 .en .en-ajuda { margin-top: 30px; font-size: 14px; color: var(--mudo); }

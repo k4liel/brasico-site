@@ -15,5 +15,7 @@ export default async function JoaoPessoaPage({ params, searchParams }: {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  // Administrador (sem linha em usuario_areas): a casa mora na área da unidade; as telas da Camila seguem abrindo pelo endereço de cada uma
+  if (!tela?.length) { const { data: areas, error } = await supabase.rpc("minhas_areas"); if (!error && areas === null) redirect("/unidade/joao-pessoa"); }
   return <Operacao hotel="joao-pessoa" nome="Cicchetti João Pessoa" slug={tela?.[0] ?? null} userEmail={user.email ?? ""} verRascunho={rascunho === "1"} />;
 }

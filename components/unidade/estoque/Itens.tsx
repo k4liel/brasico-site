@@ -40,12 +40,12 @@ function Lista({ d, reler }: { d: Estoque; reler: () => void }) {
       <div className="un-ferr">
         {d.areas.length > 1 && <Seletor<AreaCmv> rotulo="Área" valor={area} mudar={(a) => { setArea(a); setSo(false); }} opcoes={d.areas.map((id) => ({ id, nome: AREAS[id] }))} />}
         <input className="un-busca" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar item" aria-label="Procurar item" />
+        {d.gestao && <button type="button" className="un-bt p" onClick={() => setAberto("novo")}>Novo item</button>}
       </div>
       <div className="un-chips" role="group" aria-label="Filtro">
         <button type="button" aria-pressed={!so && !fora} onClick={() => { setSo(false); setFora(false); }}>Todos <i>{inteiro(todosDaArea.length - tirados)}</i></button>
         {duvidas > 0 && d.gestao && <button type="button" aria-pressed={so} onClick={() => { setSo(true); setFora(false); }}>Para conferir <i>{duvidas}</i></button>}
         {tirados > 0 && d.gestao && <button type="button" aria-pressed={fora} onClick={() => { setSo(false); setFora(true); }}>Fora da lista <i>{tirados}</i></button>}
-        {d.gestao && <button type="button" onClick={() => setAberto("novo")}>+ Novo item</button>}
       </div>
       <p className="un-nota un-antes">{ultima ? `Quantidades da contagem de ${diaMes(ultima.fecha_em)}.` : "Ainda não houve contagem: as quantidades aparecem depois da primeira."}</p>
       {vistos.length ? <div className="un-colunas">{porGrupo(vistos).map(([g, is]) => (

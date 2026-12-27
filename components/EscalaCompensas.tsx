@@ -37,9 +37,11 @@ function textoPrazo(c: Compensa, hoje: string) {
 type Aba = "aberto" | "historico" | "adicionar";
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudou }: {
+export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudou, franquia = false }: {
   supabase: SupabaseClient; dados: CompDados; local: string;
   nomeDe: (cliente: number, id: number, nome: string) => string; onMudou: () => void;
+  // Franquia: a compensa de quem vem de outra casa só se dá (na escala); adicionar e cancelar é com a casa dela
+  franquia?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const [aba, setAba] = useState<Aba>("aberto");
@@ -51,6 +53,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
   const gerencia = dados.gerencia ?? dados.socio;
   const feriados = montarFeriados(dados.feriados, dados.feriados_por_local);
   const pessoas = dados.pessoas.filter((p) => !local || p.local === local || !!p.tambem?.includes(local));
+  const cuida = (p: PessoaComp) => gerencia && (!franquia || p.local === local);
   const nome = (p: PessoaComp) => nomeDe(p.cliente_id, p.id, p.nome);
   const chaveP = (p: PessoaComp) => `${p.cliente_id}:${p.id}`;
   const saldoDe = (p: PessoaComp) => p.compensas.filter((c) => c.situacao === "aberta").length;
@@ -68,7 +71,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
   // Feriado de um dia na casa da pessoa escolhida (ainda sem pessoa: na casa da aba)
   const feriadoNa = (dia: string, chave: string) => feriados.doLocal(pessoas.find((p) => chaveP(p) === chave)?.local ?? local).get(dia);
   const ferNovo = feriadoNa(novo.dia, novo.chave);
-  const achadas = pessoas.filter((p) => !novo.busca.trim() || semAcento(`${nome(p)} ${p.nome} ${p.setor} ${p.local}`).includes(semAcento(novo.busca.trim())))
+  const achadas = pessoas.filter(cuida).filter((p) => !novo.busca.trim() || semAcento(`${nome(p)} ${p.nome} ${p.setor} ${p.local}`).includes(semAcento(novo.busca.trim())))
     .sort((a, b) => (a.setor || a.local).localeCompare(b.setor || b.local) || nome(a).localeCompare(nome(b)));
 
   async function rpc(chave: string, fn: string, args: Record<string, unknown>) {
@@ -144,7 +147,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                     <i className="cmp-avatar">{iniciais(nome(p))}</i>
                     <span className="cmp-quem"><b>{nome(p)}</b><small>{p.setor || p.local}</small></span>
                     <span className="cmp-direita">
-                      {gerencia && <button className="cmp-mais" onClick={() => adicionarPara(p)} title={`Adicionar compensa para ${nome(p)}`} aria-label={`Adicionar compensa para ${nome(p)}`}>+</button>}
+                      {cuida(p) && <button className="cmp-mais" onClick={() => adicionarPara(p)} title={`Adicionar compensa para ${nome(p)}`} aria-label={`Adicionar compensa para ${nome(p)}`}>+</button>}
                       <span className="cmp-saldo" title="Compensas em aberto">{ab.length}</span>
                     </span>
                     <ul className="cmp-itens">
@@ -152,7 +155,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
                         <li key={c.id} className={`cmp-item p-${prazo(c, dados.hoje)}`}>
                           <span>{c.origem === "feriado" && c.feriado ? <>{feriados.nome(c.feriado, p.local) ?? "Feriado"} <small>{br(c.feriado)}</small></> : <>{c.motivo || "Compensa"}{c.feriado && <small>{br(c.feriado)}</small>}</>}</span>
                           <em>{textoPrazo(c, dados.hoje)}</em>
-                          {gerencia && (
+                          {cuida(p) && (
                             <button onClick={() => { if (confirm("Cancelar esta compensa? Ela sai do saldo da pessoa.")) rpc(`c${c.id}`, "escala_compensa_cancelar", { p_id: c.id }); }} disabled={ocupado === `c${c.id}`} title="Cancelar esta compensa" aria-label="Cancelar compensa">×</button>
                           )}
                         </li>

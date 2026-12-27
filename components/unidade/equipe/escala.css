@@ -1,0 +1,42 @@
+/* Dia em outra casa (OU): listrado e apagado, como o dia na escala da outra casa (globals.css, c-fora) */
+.un .pe-grade td.c-OU { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--muted) 12%, transparent) 5px 6px); color: var(--muted); font-weight: 600; cursor: default; }
+.un .pe-chip.c-OU { background: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--muted) 35%, transparent) 3px 4px); }
+/* Letra pequena sem apagar, legível nos dois temas */
+.un .pe-grade td.esc-c .pe-sub, .un .pe-grade td.c-fora { opacity: 1; }
+.un .pe-obs, .un .pe-grade td.c-vem, .un .pe-setor-botao { color: var(--ouro-txt); }
+.un .pe-grade tr.pe-local td.pe-conta { color: var(--strong); }
+/* O total de cada dia fica preso embaixo, junto do rótulo (globals.css põe "relative" em toda célula da escala) */
+.un .pe-grade tfoot td.esc-c { position: sticky; }
+/* Aviso da lei: o número na cor do texto e a cor só no pontinho */
+.un .ep-avisos-botao.erro { background: var(--seg); color: var(--text); }
+.un .pe-avisos-n.erro { display: inline-flex; align-items: center; background: none; color: var(--text); font-size: 13px; }
+.un .ep-avisos-botao.erro::before, .un .pe-avisos-n.erro::before { content: ""; flex: none; width: 8px; height: 8px; margin-right: 4px; border-radius: 50%; background: var(--danger); }
+body:has(.un) .cmp-saldo { color: var(--strong); }
+:root[data-theme="dark"] body:has(.un) .cmp-passo-n { color: #1b1508; }
+/* No mês, "+ horário" não cabe no quadradinho */
+.un .pt-escala[data-visao="mes"] td.c-vem > span { font-size: 0; }
+.un .pt-escala[data-visao="mes"] td.c-vem > span::before { content: "+"; font-size: 14px; }
+/* Banco de compensas e menu do PDF abrem direto no <body>, fora de .un */
+body:has(.un) .fx-fechar { flex: none; width: 44px; height: 44px; }
+/* No celular (gerente no meio do serviço): o horário inteiro na célula, o nome em duas linhas se precisar e botões do tamanho do dedo */
+@media (max-width: 760px) {
+  .un .pt-escala[data-visao="semana"] .pe-quadro { --nome: 126px; --col: 104px; }
+  .un .pt-escala[data-visao="semana"] .pe-grade { min-width: calc(var(--nome) + var(--dias) * var(--col) + 184px); }
+  .un .pt-escala[data-visao="semana"] .pe-pessoa .pe-nome { white-space: normal; padding: 6px 6px 6px 10px; }
+  .un .pe-grade tr.pe-local th.pe-nome { white-space: normal; }
+  .un .pe-grade tr.pe-local button { font-size: 14px; line-height: 1.2; gap: 5px; text-align: left; }
+  .un .ep-ferramentas .ep-icone-botao, .un .ep-ferramentas .ep-avisos-botao { height: 44px; }
+  .un .ep-ferramentas .ep-enviar { border-left: 0; padding-left: 0; margin-left: 0; }
+  .un .ep-ferramentas .ep-icone-botao { padding-inline: 11px; }
+  .un .ep-toasts { right: 16px; bottom: calc(74px + env(safe-area-inset-bottom)); } /* acima da barra de baixo */
+  .un .pe-seta { width: 44px; height: 44px; }
+  .un .ep-editor button, .un .pe-visoes button { min-height: 44px; }
+  .un .ep-editor-cabeca button { width: 44px; }
+  .un .ep-editor input[type="time"] { height: 44px; font-size: 16px; } /* menos que 16 px, o iPhone amplia a tela ao tocar */
+  .un .ep-ed-linha { grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr); }
+  .un .ep-editor input[type="checkbox"] { width: 20px; height: 20px; }
+  .un .ep-ed-check { min-height: 44px; }
+  body:has(.un) .cmp-novo, body:has(.un) .cmp-add button, body:has(.un) .fx-abas button { min-height: 44px; }
+  body:has(.un) .cmp-mais { width: 44px; height: 44px; }
+  body:has(.un) .cmp-item button { min-width: 44px; min-height: 44px; padding: 0; text-align: center; }
+}

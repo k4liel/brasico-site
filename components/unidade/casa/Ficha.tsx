@@ -28,8 +28,8 @@ export default function Ficha() {
                 <li key={y.id} className="un-ficha-l">
                   {y.secao && y.secao !== x[i - 1]?.secao && <h4>{texto(y.secao)}</h4>}
                   <span className="un-nota">{y.rotulo}</span>
-                  <span><span>{y.valor ? texto(y.valor) : "Falta informar"}</span>{y.detalhe && <small>{texto(y.detalhe)}</small>}</span>
-                  {y.etiqueta && <Etiqueta s={cor(y)}>{y.etiqueta}</Etiqueta>}
+                  <span><span className="un-ficha-v">{y.valor ? texto(y.valor) : "Falta informar"}</span>{y.detalhe && <small>{texto(y.detalhe)}</small>}</span>
+                  {y.etiqueta && <Etiqueta s={cor(y)}>{y.etiqueta[0].toUpperCase() + y.etiqueta.slice(1)}</Etiqueta>}
                 </li>))}</ul></Bloco>
             );
           })}</div>)}</div>

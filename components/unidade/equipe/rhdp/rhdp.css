@@ -1,0 +1,16 @@
+/* RH e DP: o detalhe na gaveta e o calendário. O resto é das peças comuns (app/unidade/unidade.css) */
+.un .un-rh-busca { margin-bottom: 14px; }
+.un-rh-passo { min-width: 0; margin: 0; padding: 0; border: 0; }
+.un-rh-passo:disabled { opacity: .6; }
+.un-rh-passo legend { margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.un-gaveta .un-rh-det { margin-top: 18px; }
+.un-rh-det > li { grid-template-columns: 30% minmax(0, 1fr); }
+.un-rh-det > li > * { min-width: 0; overflow-wrap: anywhere; }
+.un-gaveta .un-rh-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.un-rh-cal > li { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 16px; padding: 6px 0; border-top: 1px solid var(--border); }
+.un-rh-cal > li:first-child { border-top: 0; }
+.un-rh-cal > li > div { padding-top: 14px; line-height: 1.3; }
+.un-rh-cal > li > div b { display: block; font-size: 16px; font-weight: 600; color: var(--strong); }
+.un-rh-cal > li > div small { font-size: 13.5px; color: var(--muted); }
+.un .un-rh-mais { margin-top: 16px; }
+@media (max-width: 760px) { .un-rh-cal > li { grid-template-columns: 52px minmax(0, 1fr); column-gap: 8px; } }

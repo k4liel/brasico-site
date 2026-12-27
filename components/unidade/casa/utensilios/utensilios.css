@@ -1,0 +1,56 @@
+/* Utensílios e equipamentos (components/unidade/casa/Utensilios.tsx). Classes un-ut-*. */
+.un .un-ut-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 16px; }
+.un .un-ut-grade button { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: var(--raio); transition: border-color var(--mov); }
+.un .un-ut-grade button:hover { background: var(--panel); border-color: var(--gold); }
+.un-ut-img { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: var(--seg); color: var(--muted); }
+.un-ut-img img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+.un-ut-grade button:hover img { transform: scale(1.03); }
+.un-ut-img .un-ic { width: 30px; height: 30px; opacity: .6; }
+.un-ut-txt { display: flex; flex: 1; flex-direction: column; gap: 4px; width: 100%; padding: 12px 14px 14px; }
+.un-ut-txt b { font-weight: 600; line-height: 1.3; color: var(--strong); overflow-wrap: anywhere; }
+.un-ut-txt small { font-size: 14px; color: var(--muted); }
+.un-ut-txt .un-tag { margin-top: auto; }
+.un-ut-bts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.un .un-ut-erro { margin-bottom: 14px; }
+
+/* a foto na gaveta */
+.un-ut-quadro { display: grid; place-items: center; height: 250px; overflow: hidden; border-radius: 12px; background: var(--seg); color: var(--muted); font-size: 14px; }
+.un-ut-quadro span { display: grid; justify-items: center; gap: 8px; }
+.un-ut-quadro .un-ic { width: 34px; height: 34px; }
+.un-ut-quadro img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.un-form .un-ut-foto .un-botoes { align-items: center; margin-top: 10px; }
+.un-gaveta .un-ut-foto .un-bt { position: relative; margin: 0; color: var(--text); cursor: pointer; }
+.un-form .un-ut-foto input[type="file"] { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.un-ut-foto .un-bt:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.un-gaveta .un-ut-foto .un-liga { margin-block: 0; }
+@media (pointer: fine) { .un-gaveta .un-ut-foto .un-ut-camera { display: none; } } /* câmera na hora só em celular e tablet */
+.un-ut-qtd { display: grid; grid-template-columns: 52px 110px 52px; gap: 8px; }
+.un-gaveta .un-ut-qtd .un-bt { min-height: 48px; padding: 0; font-size: 21px; color: var(--strong); }
+.un-form .un-ut-qtd input { text-align: center; font-weight: 600 !important; }
+
+/* trazer das notas */
+.un-ut-notas label { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 48px; margin: 0; padding: 4px 2px; font-size: 15px; font-weight: 400; color: var(--text); cursor: pointer; }
+.un-ut-notas input { width: 22px; height: 22px; margin: 0; accent-color: var(--gold); }
+.un-ut-notas b { overflow-wrap: anywhere; }
+.un-linhas .un-ut-ja { color: var(--ouro-txt); }
+.un-gaveta .un-ut-conf { display: grid; gap: 18px; }
+.un-ut-conf li { gap: 12px; }
+.un-ut-conf li + li { padding-top: 18px; border-top: 1px solid var(--border); }
+.un-ut-3 { display: grid; grid-template-columns: 84px minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
+.un-ut-3 label { display: grid; align-content: start; gap: 7px; min-width: 0; margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
+.un-ut-3 input[aria-invalid] { border-color: var(--danger) !important; }
+/* o pé com o botão fica sempre à vista, com o erro junto dele */
+.un-ut-pe { position: sticky; z-index: 1; bottom: -28px; display: flex; flex-wrap: wrap; gap: 10px; margin: 6px -24px -28px; padding: 12px 24px 18px; border-top: 1px solid var(--border); background: var(--panel); }
+.un-gaveta .un-ut-pe .un-bt { min-height: 50px; }
+.un-gaveta .un-ut-pe .un-bt.p { flex: 1; font-size: 15.5px; }
+.un-ut-pe > p { width: 100%; }
+
+@media (max-width: 760px) {
+  .un .un-ut-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .un-ut-txt { padding: 10px 11px 12px; }
+  .un-ut-quadro { height: 210px; }
+  .un-gaveta .un-ut-foto .un-botoes .un-bt { flex: none; }
+  .un-ut-pe { bottom: calc(-20px - env(safe-area-inset-bottom)); margin: 6px -18px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 18px calc(14px + env(safe-area-inset-bottom)); }
+  .un-ut-3 { grid-template-columns: 84px minmax(0, 1fr); }
+  .un-ut-3 label:last-child { grid-column: 1 / -1; }
+}

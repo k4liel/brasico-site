@@ -1,0 +1,7 @@
+/* Equipe > Acessos (components/unidade/equipe/Acessos.tsx) */
+.un-ac-parte { padding-top: 18px; border-top: 1px solid var(--border); }
+.un-gaveta .un-form section > h3 { font-size: 15px; font-weight: 600; color: var(--strong); }
+.un-gaveta .un-form section > .un-nota { margin: 2px 0 12px; }
+.un-ac-usuario { color: var(--muted); }
+.un-ac-usuario b { margin-left: 6px; font-size: 17px; font-weight: 600; color: var(--strong); overflow-wrap: anywhere; }
+@media (max-width: 760px) { .un .un-ac-l > button { flex-direction: column; align-items: flex-start; gap: 8px; padding-block: 12px; } }
