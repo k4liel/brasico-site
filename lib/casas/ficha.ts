@@ -422,7 +422,7 @@ function equipe(f: Ficha, hoje: string, por: Por, pagina: Pagina) {
   if (e.total) {
     const sem = (e.pessoas ?? []).filter((p) => p.registrada === false).map((p) => nomeProprio(p.nome));
     por({
-      ...comum, id: "equipe:registro", rotulo: "Registro no eSocial", link: pagina("/esocial"), fonte: "Escala e eSocial", situacao: e.registro_lido && e.sem_registro === 0 ? "ok" : "info",
+      ...comum, id: "equipe:registro", rotulo: "Registro da equipe", link: pagina("/esocial"), fonte: "Escala, eSocial e o que foi registrado em Equipe", situacao: e.registro_lido && e.sem_registro === 0 ? "ok" : "info",
       valor: !e.registro_lido || e.sem_registro === null ? null : e.sem_registro ? `${pl(e.sem_registro, "pessoa", "pessoas")} da escala sem registro` : "Todos registrados", detalhe: sem.length ? `Sem registro: ${juntar(sem)}.` : null,
     });
     por({ ...comum, id: "equipe:escala_ate", rotulo: "Escala pronta até", valor: e.escala_ate ? dia(e.escala_ate) : "Nenhum dia montado", detalhe: e.escala_ate && frases(quando(e.escala_ate, hoje)) });

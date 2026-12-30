@@ -154,6 +154,7 @@ export default function Casas({ inicio, base = "/casas", previa }: { inicio?: In
     dado: (campo, d) => salvar(casa!, origem.dado(casa!, campo, d), (f) => comDado(f, campo, d)),
     licenca: (dados, id) => salvar(casa!, origem.licenca(casa!, dados, id), (f) => comLicenca(f, dados, id)),
   }), [origem, casa, salvar]);
+  const reler = useCallback(() => { if (casa && !previa) lerFicha(casa, true); }, [casa, previa, lerFicha]);
   const atualizar = () => { if (casa && !previa) { lerFicha(casa, true); lerLista(); } };
 
   if (lista.casas && !lista.casas.length && !ficha) return (
@@ -185,7 +186,7 @@ export default function Casas({ inicio, base = "/casas", previa }: { inicio?: In
         {!!ficha?.avisos.length && <NaoLidas avisos={ficha.avisos} />}
 
         {ficha ? (<>
-          <Conteudo key={ficha.unidade} ficha={ficha} linhas={linhas} ir={onde} link={(assunto) => endereco(base, montarOnde(casa, assunto))} aoAbrir={abrir} aoFiltrar={filtrar} podeEditar={ficha.papel === "administrador"} gravar={gravar}>
+          <Conteudo key={ficha.unidade} ficha={ficha} linhas={linhas} ir={onde} link={(assunto) => endereco(base, montarOnde(casa, assunto))} aoAbrir={abrir} aoFiltrar={filtrar} podeEditar={ficha.papel === "administrador"} gravar={gravar} reler={reler}>
             <span>{guardada?.lendo ? "Atualizando…" : textoLida(ficha.gerada_em)}</span>
             <button type="button" className="cs-link" onClick={atualizar} disabled={guardada?.lendo}>Atualizar</button>
             <button type="button" className="cs-link" onClick={() => print()}>Imprimir a ficha inteira</button>

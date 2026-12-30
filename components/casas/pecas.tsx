@@ -11,6 +11,7 @@ import { Etiqueta, type Ir } from "./ui";
 export type Casa = {
   ficha: Ficha; linhas: Linha[]; partes: Partes; podeEditar: boolean; abrir: (ir: Ir) => void;
   editar: (alvo: Alvo, linha: string | null) => void; editarLinha: (l: Linha) => (() => void) | undefined;
+  reler: () => void; avisar: (salvo: string) => void; // depois de gravar por fora do Editar: relê a ficha e mostra "Salvo"
 };
 export const DaCasa = createContext<Casa | null>(null);
 export const useCasa = () => useContext(DaCasa)!;

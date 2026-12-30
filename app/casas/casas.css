@@ -220,3 +220,33 @@ button.cs-copiar.feito { color: var(--ok); }
   }
   .casas > :not(.fc-papel) { display: none !important; }
 }
+
+/* ---------- registro da equipe (Registro.tsx) ---------- */
+.rg-frase { font-size: 14.5px; color: var(--cs-muted); }
+.rg-ferr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.rg-filtros { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.casas .rg-filtros button { min-height: 40px; padding: 0 13px; border: 1px solid var(--border); border-radius: 999px; background: none; color: var(--text); font-size: 14px; }
+.casas .rg-filtros button[aria-pressed="true"] { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); color: var(--strong); }
+.rg-filtros i, .rg-setor h3 i { font-style: normal; color: var(--cs-muted); font-variant-numeric: tabular-nums; }
+.rg-escolha { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; padding: 10px 14px; border: 1px solid var(--gold); border-radius: 12px; background: var(--cs-cartao); font-size: 14px; }
+.rg-escolha .cs-cheio { margin-left: auto; }
+.rg-setor { margin-top: 22px; }
+.rg-setor h3 { font-size: 14px; font-weight: 600; color: var(--strong); }
+.rg-setor li { border-bottom: 1px solid var(--border); }
+.casas .rg-setor li > :is(button, div) { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 9px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; }
+.casas .rg-setor li > button:hover { background: var(--seg); filter: none; }
+.rg-setor li span:not(.cs-etq) { display: grid; gap: 1px; min-width: 0; }
+.rg-setor li b { font-size: 15px; font-weight: 500; color: var(--strong); }
+.rg-setor li small { font-size: 13.5px; line-height: 1.45; color: var(--cs-muted); }
+.rg-setor .rg-lado { margin-left: auto; justify-items: end; text-align: right; }
+.rg-setor [data-apagada] { opacity: .45; }
+.rg-caixa { flex: none; width: 20px; height: 20px; border: 1.5px solid var(--line-strong); border-radius: 6px; }
+.rg-caixa[data-sim] { border-color: var(--gold); background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2314171e' stroke-width='2.2'%3E%3Cpath d='m3.5 8.3 3 3 6-6.6'/%3E%3C/svg%3E") center / 15px no-repeat; }
+.rg-nomes { font-size: 14.5px; line-height: 1.55; color: var(--text); }
+.rg-saida { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 18px; border-top: 1px solid var(--border); }
+.rg-saida p { flex: 1 0 100%; font-size: 14.5px; line-height: 1.5; }
+@media (max-width: 760px) {
+  .rg-ferr > .cs-botao { flex: 1; } .rg-filtros { flex: 1 0 100%; } .casas .rg-filtros button { min-height: 44px; }
+  .rg-escolha .cs-cheio { flex: 1 0 100%; margin: 0; }
+  .casas .rg-setor li > :is(button, div) { flex-wrap: wrap; gap: 6px 12px; } .rg-setor .rg-lado { flex: 1 0 100%; margin: 0; justify-items: start; text-align: left; } .rg-setor li:has(.rg-caixa) .rg-lado { padding-left: 32px; }
+}

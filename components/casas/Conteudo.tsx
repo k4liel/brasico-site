@@ -9,13 +9,14 @@ import Editar, { type Alvo } from "./Editar";
 import { idDaLinha, Termos } from "./ficha/Linha";
 import { DaCasa, Linhas, type Casa } from "./pecas";
 import Resumo from "./Resumo";
+import { abrirNoHistorico } from "./saida";
 import { aVista, cliqueComum, type Gravar, type Ir } from "./ui";
 
 // Dentro da casa: a busca e os assuntos à esquerda, e o assunto aberto (ou o que a busca achou) à direita.
 
-export default function Conteudo({ ficha, linhas, ir, link, aoAbrir, aoFiltrar, podeEditar, gravar, children }: {
+export default function Conteudo({ ficha, linhas, ir, link, aoAbrir, aoFiltrar, podeEditar, gravar, reler, children }: {
   ficha: Ficha; linhas: Linha[]; ir: Ir; link: (a: Assunto) => string; aoAbrir: (ir: Ir) => void; aoFiltrar: (quem: string | null) => void;
-  podeEditar: boolean; gravar: Gravar; children: ReactNode;
+  podeEditar: boolean; gravar: Gravar; reler: () => void; children: ReactNode;
 }) {
   const [busca, setBusca] = useState(""), [editando, setEditando] = useState<Alvo | null>(null), [salvo, setSalvo] = useState<string | null>(null);
   const folha = useRef<HTMLElement>(null), caixa = useRef<HTMLInputElement>(null), menu = useRef<HTMLUListElement>(null);
@@ -53,7 +54,7 @@ export default function Conteudo({ ficha, linhas, ir, link, aoAbrir, aoFiltrar, 
   const volta = useRef<{ botao: Element | null; linha: string | null }>({ botao: null, linha: null });
   // A gaveta entra no histórico: o Voltar do celular fecha só ela (ver Editar)
   const editar = useCallback((alvo: Alvo, linha: string | null) => {
-    history.pushState({ casasLinha: history.state?.casasLinha }, "");
+    abrirNoHistorico();
     volta.current = { botao: document.activeElement, linha };
     setSalvo(null);
     setEditando(alvo);
@@ -73,12 +74,12 @@ export default function Conteudo({ ficha, linhas, ir, link, aoAbrir, aoFiltrar, 
   }, [salvo]);
 
   const casa = useMemo<Casa>(() => ({
-    ficha, linhas, partes, podeEditar, abrir, editar,
+    ficha, linhas, partes, podeEditar, abrir, editar, reler, avisar: setSalvo,
     editarLinha: (l) => {
       const alvo = podeEditar ? alvoDa(ficha, l) : null;
       return alvo ? () => editar(alvo, l.id) : undefined;
     },
-  }), [ficha, linhas, partes, podeEditar, abrir, editar]);
+  }), [ficha, linhas, partes, podeEditar, abrir, editar, reler]);
 
   const temAssunto = (a: Assunto) => a === "resumo" || linhas.some((l) => assuntoDa(l) === a);
   const achadas = termos.length ? linhas.filter((l) => achou(l, termos)) : [];

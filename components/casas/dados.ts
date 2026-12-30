@@ -14,7 +14,7 @@ class ErroDeLeitura extends Error {
   constructor(texto: string, public acesso = false, public semResposta = false) { super(texto); }
 }
 
-async function pedir<T>(funcao: string, dados: object = {}): Promise<T> {
+export async function pedir<T>(funcao: string, dados: object = {}): Promise<T> {
   const { data, error } = await createClient().rpc(funcao, dados).abortSignal(AbortSignal.timeout(30_000));
   if (!error) return data as T;
   // O banco explica em português o que recusou; o resto (rede, tempo esgotado) vem em inglês
@@ -23,7 +23,7 @@ async function pedir<T>(funcao: string, dados: object = {}): Promise<T> {
   throw new ErroDeLeitura("Não deu para falar com o Brasico agora. Confira a internet e tente de novo.", false, !/^(PGRST\w+|[0-9A-Z]{5})$/.test(error.code ?? ""));
 }
 // Gravando, resposta que não chegou não quer dizer que não gravou
-const gravando = (funcao: string, dados: object) => pedir(funcao, dados).then(() => {}, (e) => {
+export const gravando = (funcao: string, dados: object) => pedir(funcao, dados).then(() => {}, (e) => {
   throw e instanceof ErroDeLeitura && e.semResposta ? new SemResposta("Não deu para confirmar se salvou. Atualize a ficha e confira antes de tentar de novo.") : e;
 });
 

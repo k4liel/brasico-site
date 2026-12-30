@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import Gaveta from "@/components/Gaveta";
 import { hojeDa } from "@/lib/casas/ficha";
 import type { Dado, Ficha, Licenca } from "@/lib/casas/tipos";
+import { useSaida } from "./saida";
 import { SemResposta, type Gravar, type LicencaNova } from "./ui";
 
 // A gaveta de editar um dado ou uma licença. Quem confere é o banco: a mensagem dele aparece aqui, sem perder o digitado.
@@ -40,10 +41,10 @@ export default function Editar({ ficha, nomeCasa, alvo, nomes, gravar, aoFechar 
   const [v, setV] = useState(antes);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<{ texto: string; naoSalvou: boolean } | null>(null);
-  const [saindo, setSaindo] = useState(false);
   const dataMexida = useRef(false);
   const hoje = hojeDa(ficha), dado = "dado" in alvo ? alvo.dado : null, licenca = "licenca" in alvo ? alvo.licenca : null;
   const mudou = Object.keys(antes).some((k) => antes[k] !== v[k]);
+  const { saindo, setSaindo, sair, fechar } = useSaida(mudou, salvando, aoFechar);
 
   const mudar = (k: string, valor: string) => {
     setErro(null);
@@ -61,29 +62,6 @@ export default function Editar({ ficha, nomeCasa, alvo, nomes, gravar, aoFechar 
       return b;
     });
   };
-
-  // Toda saída passa pelo histórico: o botão da tela faz o mesmo caminho do Voltar do navegador
-  const saida = useRef<{ nome?: string } | null>(null);
-  const sair = (nome?: string) => { saida.current = { nome }; history.back(); };
-  const fechar = () => { if (salvando) return; if (mudou) setSaindo(!saindo); else sair(); };
-  const aoVoltar = useRef(() => {});
-  aoVoltar.current = () => {
-    if (saida.current || !(mudou || salvando)) return aoFechar(saida.current?.nome);
-    history.pushState({ casasLinha: history.state?.casasLinha }, ""); // ainda há o que salvar: fica e pergunta
-    if (!salvando) setSaindo(true);
-  };
-  useEffect(() => {
-    // Antes de todos os outros: a página embaixo não mudou de lugar e não precisa reagir
-    const f = (e: PopStateEvent) => { e.stopImmediatePropagation(); aoVoltar.current(); };
-    addEventListener("popstate", f, true);
-    return () => removeEventListener("popstate", f, true);
-  }, []);
-  useEffect(() => {
-    if (!mudou) return;
-    const f = (e: BeforeUnloadEvent) => e.preventDefault();
-    addEventListener("beforeunload", f);
-    return () => removeEventListener("beforeunload", f);
-  }, [mudou]);
 
   const salvar = async () => {
     if (salvando) return;
@@ -180,12 +158,12 @@ export default function Editar({ ficha, nomeCasa, alvo, nomes, gravar, aoFechar 
   );
 }
 
-function Campo({ rotulo, id, dica, children }: { rotulo: string; id: string; dica?: string; children: ReactNode }) {
+export function Campo({ rotulo, id, dica, children }: { rotulo: string; id: string; dica?: string; children: ReactNode }) {
   return <div className="fc-campo"><label htmlFor={`fc-e-${id}`}>{rotulo}</label>{children}{dica && <small id={`fc-d-${id}`}>{dica}</small>}</div>;
 }
 
 // Ao abrir, o cursor vai para o primeiro campo, e o Tab não sai da gaveta
-function Foco() {
+export function Foco() {
   const marca = useRef<HTMLElement>(null);
   useEffect(() => {
     const caixa = marca.current!.closest<HTMLElement>("[role=dialog]")!;

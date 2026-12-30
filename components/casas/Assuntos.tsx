@@ -6,6 +6,7 @@ import { dia, diaCurto, juntar, numero, pl, reais } from "@/lib/casas/formato";
 import type { EmpresaFiscal, Linha } from "@/lib/casas/tipos";
 import { Gente } from "./ficha/Linha";
 import { Bloco, Linhas, Numeros, Pontos, Recolhido, useCasa } from "./pecas";
+import { Registro, useRegistro } from "./Registro";
 import { Seta } from "./ui";
 
 // Um assunto da casa: a resposta em uma frase, o desenho que ajuda a entender, o que resolver e, recolhido, tudo o que se sabe com a fonte.
@@ -66,6 +67,7 @@ function Meses({ meses }: { meses: MesDoGrafico[] }) {
 
 function Equipe() {
   const { ficha, linhas, partes } = useCasa(), e = ficha.equipe, feriado = ficha.feriados?.proximo;
+  const registro = useRegistro(ficha.unidade);
   const setores = [...(e?.setores ?? [])].sort((a, b) => b.pessoas - a.pessoas), maior = Math.max(1, ...setores.map((s) => s.pessoas));
   const daqui = linhas.filter((l) => assuntoDa(l) === "equipe"), convencao = daqui.filter((l) => l.capitulo === "convencao");
   return (<>
@@ -74,7 +76,7 @@ function Equipe() {
       ...(e.escala_ate ? [{ valor: diaCurto(e.escala_ate), rotulo: "escala montada até" }] : []), ...(feriado ? [{ valor: diaCurto(feriado.dia), rotulo: `próximo feriado: ${feriado.nome}` }] : []),
     ]} />}
     <Resolver itens={doAssunto(partes.casa, "equipe")} />
-    {setores.length > 0 && (
+    {registro.dados ? <Registro casa={ficha.unidade} r={registro.dados} reler={registro.reler} erro={registro.erro} /> : setores.length > 0 && (
       <Bloco titulo="Por setor">
         <ul className="ca-setores">
           {setores.map((s) => {
