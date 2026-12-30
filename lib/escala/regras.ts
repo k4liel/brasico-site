@@ -7,7 +7,10 @@
 //   a cada 2) e domingo trabalhado sem folga na semana pago em dobro · feriado trabalhado com folga em até
 //   60 dias depois (ou 30 antes) · férias sem período menor que 5 dias e sem começar nos 2 dias antes de
 //   feriado ou folga · 12x36 só com acordo escrito.
+// Os números acima são os de Pipa; Natal e João Pessoa têm os seus (lib/escala/convencoes.ts, 30/12/2026).
 // Tudo é calculado na tela, na hora em que a escala é montada; nada é gravado.
+
+import type { Convencao } from "./convencoes";
 
 export type Codigo = "" | "T" | "F" | "DM" | "FC" | "FE" | "AT" | "BH" | "LIC" | "FA" | "VN" | "HO" | "CC" | "FL" | "SV" | "FX" | "JP" | "TR" | "LP" | "OU";
 // posto: onde a pessoa fica no dia, nos grupos que revezam (ex.: Cozinha ou Produção na Cozinha do Sempre Vivo)
@@ -139,8 +142,19 @@ export function limitesDaSemana(segunda: string) {
 
 const segundaDe = (d: string) => somar(d, -((dow(d) + 6) % 7));
 
-// Confere a escala de uma pessoa nos dias carregados e devolve os avisos (feriados: os dela, lib/escala/feriados.ts)
-export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano>, feriados: { has: (dia: string) => boolean }): Aviso[] {
+// Os dias em que a folga compensada de um feriado vale, pela convenção da cidade onde a pessoa trabalhou nele
+export function prazoDoFeriado(d: string, f: Convencao["feriado"]) {
+  if (!f.noMes) return { de: somar(d, -f.antes), ate: somar(d, f.depois) };
+  const [a, m] = d.split("-").map(Number);
+  return { de: `${d.slice(0, 8)}01`, ate: new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10) };
+}
+
+// Confere a escala de uma pessoa nos dias carregados e devolve os avisos (feriados: os dela, lib/escala/feriados.ts).
+// Vale a convenção da casa dela (quem.casa); só o feriado segue a cidade onde ela trabalhou no dia
+export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano>, feriados: { has: (dia: string) => boolean },
+  quem: { casa: string; cargo?: string }, convencaoDe: (local: string) => Convencao): Aviso[] {
+  const cct = convencaoDe(quem.casa);
+  const portaria = /porteir|vigi/i.test(quem.cargo ?? "");
   const avisos: Aviso[] = [];
   const add = (nivel: Nivel, regra: string, titulo: string, texto: string, lei: string, dias: string[]) =>
     avisos.push({ chave, nome, nivel, regra, titulo, texto, lei, dias });
@@ -156,15 +170,18 @@ export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano
     // Jornada do dia (12x36: plantão de até 12 h com o dia antes e o depois livres)
     const livre = (x: string) => ["F", "DM", "FC", "BH"].includes(plano.get(x)?.codigo ?? "");
     const plantao = j.liquido > 600 && j.liquido <= 720 && livre(somar(d, -1)) && livre(somar(d, 1));
-    if (plantao) add("info", "12x36", "Plantão 12x36", `${br(d)}: ${horasTxt(j.liquido)} de trabalho com folga antes e depois. Só vale com acordo escrito com a pessoa.`, "CLT, art. 59-A; CCT 34ª", [d]);
-    else if (j.liquido > 600) add("erro", "jornada", "Mais de 10 h no dia", `${br(d)}: ${horasTxt(j.liquido)} de trabalho. O máximo é 8 h mais 2 extras.`, "CLT, art. 59; CCT 28ª", [d]);
+    if (plantao) add(cct.doze36.soPortaria && !portaria ? "erro" : "info", "12x36", "Plantão 12x36", `${br(d)}: ${horasTxt(j.liquido)} de trabalho com folga antes e depois. ${cct.doze36.texto}`, cct.doze36.lei, [d]);
+    else if (j.liquido > 600) add("erro", "jornada", "Mais de 10 h no dia", `${br(d)}: ${horasTxt(j.liquido)} de trabalho. O máximo é 8 h mais 2 extras.`, cct.jornada, [d]);
+    else if (cct.dia && d >= cct.dia.de && j.liquido > cct.dia.max) add("aviso", "jornada", `Mais de ${horasTxt(cct.dia.max)} no dia`, `${br(d)}: ${horasTxt(j.liquido)} de trabalho. A convenção de ${cct.cidade} limita o dia a ${horasTxt(cct.dia.max)}.`, cct.dia.lei, [d]);
     // Intervalo
+    const iv = cct.intervalo;
     if (j.bruto > 360) {
-      if (j.intervalo == null) add("aviso", "intervalo", "Sem intervalo", `${br(d)}: jornada de ${horasTxt(j.bruto)} sem intervalo marcado. Acima de 6 h, o intervalo é de 30 min a 2 h.`, "CLT, art. 71; CCT 29ª", [d]);
-      else if (j.intervalo < 30) add("erro", "intervalo", "Intervalo curto", `${br(d)}: intervalo de ${j.intervalo} min. Acima de 6 h de jornada, o mínimo é 30 min.`, "CLT, art. 71; CCT 29ª", [d]);
-      else if (j.intervalo > 120) add("aviso", "intervalo", "Intervalo longo", `${br(d)}: intervalo de ${horasTxt(j.intervalo)}. Acima de 2 h, a CCT manda pagar 5% do piso por mês.`, "CCT 29ª", [d]);
+      if (j.intervalo == null) add("aviso", "intervalo", "Sem intervalo", `${br(d)}: jornada de ${horasTxt(j.bruto)} sem intervalo marcado. Acima de 6 h, o intervalo é de ${iv.faixa}.`, iv.lei, [d]);
+      else if (j.intervalo < iv.min) add("erro", "intervalo", "Intervalo curto", `${br(d)}: intervalo de ${j.intervalo} min. Acima de 6 h de jornada, o mínimo é ${iv.minimo}.`, iv.lei, [d]);
+      else if (iv.max && j.intervalo > iv.max) add("erro", "intervalo", "Intervalo longo demais", `${br(d)}: intervalo de ${horasTxt(j.intervalo)}. O máximo é ${iv.max / 60} h.`, iv.leiLongo, [d]);
+      else if (j.intervalo > 120) add("aviso", "intervalo", "Intervalo longo", `${br(d)}: intervalo de ${horasTxt(j.intervalo)}. ${iv.longo}`, iv.leiLongo, [d]);
     } else if (j.bruto > 240 && (j.intervalo ?? 0) < 15) {
-      add("aviso", "intervalo", "Intervalo de 15 min", `${br(d)}: jornada de ${horasTxt(j.bruto)} pede 15 min de intervalo.`, "CLT, art. 71, § 1º; CCT 29ª", [d]);
+      add("aviso", "intervalo", "Intervalo de 15 min", `${br(d)}: jornada de ${horasTxt(j.bruto)} pede 15 min de intervalo.`, `CLT, art. 71, § 1º${iv.lei.replace("CLT, art. 71", "")}`, [d]);
     }
     // 11 h entre jornadas
     const prox = jornada(plano.get(somar(d, 1)));
@@ -172,10 +189,12 @@ export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano
       const descanso = 1440 + prox.inicio - j.fim;
       if (descanso < 660) add("erro", "interjornada", "Menos de 11 h de descanso", `Sai ${br(d)} às ${relogio(j.fim)} e volta ${br(somar(d, 1))} às ${plano.get(somar(d, 1))!.entrada}: só ${horasTxt(Math.max(0, descanso))} de descanso. O mínimo é 11 h.`, "CLT, art. 66", [d, somar(d, 1)]);
     }
-    // Feriado trabalhado: folga compensada em até 60 dias depois (ou 30 antes)
-    if (feriados.has(d)) {
-      const compensa = Array.from({ length: 91 }, (_, i) => somar(d, i - 30)).some((x) => plano.get(x)?.codigo === "FC");
-      if (!compensa) add("aviso", "feriado", "Feriado trabalhado", `${br(d)} é feriado e está na escala. Dê uma folga compensada (FC) em até 60 dias, ou ele é pago em dobro.`, "Lei 605/1949, art. 9º; Súmula 146 do TST; CCT 33ª", [d]);
+    // Feriado trabalhado: folga compensada no prazo da cidade onde trabalhou
+    const fer = convencaoDe(casaDoDia(plano.get(d)) ?? quem.casa).feriado;
+    if (feriados.has(d) && !(plantao && fer.plantaoJaInclui)) {
+      const { de, ate } = prazoDoFeriado(d, fer);
+      const compensa = dias.some((x) => x >= de && x <= ate && plano.get(x)?.codigo === "FC");
+      if (!compensa) add("aviso", "feriado", "Feriado trabalhado", `${br(d)} é feriado e está na escala. ${fer.folga}${fer.noMes ? ` (até ${br(ate)})` : ""}, ou ele é pago em dobro.`, fer.lei, [d]);
     }
   }
 
@@ -197,10 +216,10 @@ export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano
     const horas = ds.reduce((t, d) => t + (jornada(plano.get(d))?.liquido ?? 0), 0);
     const folgas = ds.filter((d) => !trab(d)).length;
     if (folgas < lim.folgas) add("erro", "folga-semana", folgas ? "Falta folga na semana" : "Semana sem folga", `Semana de ${br(seg)}: ${folgas} folga${folgas === 1 ? "" : "s"}. O mínimo é ${lim.folgas}.`, `CLT, art. 67; ${lim.base}`, ds.filter(trab));
-    if (horas > lim.horas) add("aviso", "horas-semana", "Horas da semana", `Semana de ${br(seg)}: ${horasTxt(horas)} planejadas, acima de ${horasTxt(lim.horas)}. O que passar vira hora extra (60%) ou banco de horas.`, `${lim.base}; CCT 27ª e 28ª`, ds.filter(trab));
+    if (horas > lim.horas) add("aviso", "horas-semana", "Horas da semana", `Semana de ${br(seg)}: ${horasTxt(horas)} planejadas, acima de ${horasTxt(lim.horas)}. O que passar vira hora extra (${cct.semana.extra}) ou banco de horas.`, `${lim.base}; ${cct.semana.lei}`, ds.filter(trab));
     // Domingo trabalhado sem outra folga na mesma semana: pago em dobro
     const dom = ds[6];
-    if (trab(dom) && folgas === 0) add("aviso", "domingo-dobro", "Domingo em dobro", `Domingo ${br(dom)} trabalhado sem folga na semana: é pago em dobro.`, "CCT 30ª; Lei 605/1949", [dom]);
+    if (trab(dom) && folgas === 0) add("aviso", "domingo-dobro", "Domingo em dobro", `Domingo ${br(dom)} trabalhado sem folga na semana: é pago em dobro.`, cct.domingo.dobro, [dom]);
   }
 
   // Domingos de folga: homens, 1 a cada 3 semanas; mulheres, 1 a cada 2 (o RHiD não diz o sexo: avisa os dois)
@@ -210,9 +229,16 @@ export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano
     if (corrida.length && somar(corrida[corrida.length - 1], 7) !== d) corrida = [];
     if (trab(d)) {
       corrida.push(d);
-      if (corrida.length === 3) add("erro", "domingo", "3 domingos seguidos", `Domingos ${corrida.map(br).join(", ")} trabalhados. A folga no domingo tem de vir pelo menos a cada 3 semanas.`, "CCT 30ª (aditivo RN000207/2026); CLT, art. 67", [...corrida]);
-      else if (corrida.length === 2) add("aviso", "domingo", "2 domingos seguidos", `Domingos ${corrida.map(br).join(" e ")} trabalhados. Se for mulher, a folga no domingo é a cada 2 semanas.`, "CLT, art. 386; CCT 30ª", [...corrida]);
+      const tres = cct.domingo.tres;
+      if (corrida.length === 3) add(tres.nivel, "domingo", "3 domingos seguidos", `Domingos ${corrida.map(br).join(", ")} trabalhados. ${tres.texto}`, tres.lei, [...corrida]);
+      else if (corrida.length === 2) add("aviso", "domingo", "2 domingos seguidos", `Domingos ${corrida.map(br).join(" e ")} trabalhados. Se for mulher, a folga no domingo é a cada 2 semanas.`, cct.domingo.dois, [...corrida]);
     } else corrida = [];
+  }
+  // Um domingo de folga por mês (João Pessoa): só com todos os domingos do mês na escala; plantão 12x36 fica fora
+  if (cct.domingo.umPorMes) for (const mes of new Set(domingos.map((d) => d.slice(0, 7)))) {
+    const doMes = Array.from({ length: 31 }, (_, i) => somar(`${mes}-01`, i)).filter((d) => d.startsWith(mes) && dow(d) === 0);
+    const de12h = doMes.some((d) => (jornada(plano.get(d))?.liquido ?? 0) > 600);
+    if (!de12h && doMes.every(trab)) add("erro", "domingo-mes", "Mês sem domingo de folga", `Todos os domingos de ${mes.slice(5)}/${mes.slice(0, 4)} trabalhados. A convenção pede ao menos 1 domingo de folga por mês.`, cct.domingo.umPorMes, doMes);
   }
 
   // Férias: nenhum período menor que 5 dias; não começar nos 2 dias antes de feriado ou folga
@@ -222,7 +248,7 @@ export function avaliar(chave: string, nome: string, plano: Map<string, DiaPlano
     const bloco = [d];
     while (plano.get(somar(bloco[bloco.length - 1], 1))?.codigo === "FE") bloco.push(somar(bloco[bloco.length - 1], 1));
     const fim = somar(bloco[bloco.length - 1], 1);
-    if (bloco.length < 5 && plano.get(fim) !== undefined) add("aviso", "ferias", "Férias curtas", `Férias de ${bloco.length} dia${bloco.length === 1 ? "" : "s"} (${br(d)}). Nenhum período pode ter menos de 5 dias.`, "CLT, art. 134, § 1º", bloco);
+    if (bloco.length < 5 && plano.get(fim) !== undefined) add("aviso", "ferias", "Férias curtas", `Férias de ${bloco.length} dia${bloco.length === 1 ? "" : "s"} (${br(d)}). Nenhum período pode ter menos de 5 dias.`, cct.ferias, bloco);
     const perto = [somar(d, 1), somar(d, 2)].find((x) => feriados.has(x) || ["F", "DM", "FC", "BH"].includes(plano.get(x)?.codigo ?? ""));
     if (perto) add("erro", "ferias-inicio", "Início das férias", `Férias começam em ${br(d)}, nos 2 dias antes de ${feriados.has(perto) ? "um feriado" : "uma folga"} (${br(perto)}).`, "CLT, art. 134, § 3º", [d]);
   }

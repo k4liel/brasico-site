@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { feriadosDaPessoa, juntarPorLocal, montarFeriados, tituloDoDia, type FeriadosPorLocal } from "../lib/escala/feriados.ts";
+import { convencaoDe } from "../lib/escala/convencoes.ts";
 import { avaliar, casaDoDia, type DiaPlano } from "../lib/escala/regras.ts";
 
 const PIPA = "Cicchetti Pipa", NATAL = "Cicchetti Ponta Negra", JP = "Cicchetti João Pessoa", LUA = "Filha da Lua";
@@ -42,7 +43,7 @@ test("sem empréstimo, ou emprestada na mesma cidade, usa a própria lista da ca
 });
 
 test("aviso de feriado trabalhado segue a cidade do dia", () => {
-  const avisa = (casa: string, p: Map<string, DiaPlano>) => avaliar("1:1", "Ana", p, feriadosDaPessoa(cal, casa, p, casaDoDia)).some((a) => a.regra === "feriado");
+  const avisa = (casa: string, p: Map<string, DiaPlano>) => avaliar("1:1", "Ana", p, feriadosDaPessoa(cal, casa, p, casaDoDia), { casa }, convencaoDe).some((a) => a.regra === "feriado");
   assert.equal(avisa(PIPA, plano({ "2027-04-04": T })), true);
   assert.equal(avisa(JP, plano({ "2027-04-04": T })), false);
   assert.equal(avisa(PIPA, plano({ "2027-06-24": T })), false);

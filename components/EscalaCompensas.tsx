@@ -1,7 +1,7 @@
 "use client";
 
 // Banco de compensas (09/11/2026; supabase/escala_compensas.sql). Uma compensa nasce quando se marca que a pessoa
-// trabalhou num feriado (vale 60 dias); a folga compensada (FC) da escala usa a mais antiga e só grava se houver
+// trabalhou num feriado (o prazo é o da convenção da cidade, lib/escala/convencoes.ts); a folga compensada (FC) da escala usa a mais antiga e só grava se houver
 // compensa em aberto. Na escala fica só um botão com o número (no canto da barra); ele abre um painel lateral com
 // os números, o saldo de cada pessoa (Em aberto), as já dadas e o "+ Adicionar compensa" (quem gerencia). Os feriados
 // a confirmar saíram do painel em 09/12/2026 (pedido do dono): marca-se no bloquinho do feriado.
@@ -10,8 +10,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import Gaveta from "./Gaveta";
 import { erroDoBanco } from "@/lib/erroDoBanco";
 import { montarFeriados, type FeriadosPorLocal } from "@/lib/escala/feriados";
+import { convencaoDe, convencoesDe } from "@/lib/escala/convencoes";
 
-export type Compensa = { id: number; origem: "feriado" | "ajuste"; feriado: string | null; motivo: string; vence_em: string | null; situacao: "aberta" | "usada" | "cancelada"; usada_dia: string | null; criado_em?: string };
+export type Compensa = { id: number; origem: "feriado" | "ajuste"; feriado: string | null; motivo: string; vale_de?: string | null; vence_em: string | null; situacao: "aberta" | "usada" | "cancelada"; usada_dia: string | null; criado_em?: string };
 // tambem: casas para onde a pessoa está emprestada (01/12/2026): o painel dessas casas mostra a pessoa também
 export type PessoaComp = { cliente_id: number; id: number; nome: string; local: string; setor: string; tambem?: string[]; compensas: Compensa[]; a_confirmar: { dia: string; entrada: string | null; saida: string | null }[] };
 export type CompDados = { hoje: string; socio: boolean; gerencia?: boolean; feriados: { dia: string; nome: string; origem: string }[];
@@ -53,6 +54,8 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
   const gerencia = dados.gerencia ?? dados.socio;
   const feriados = montarFeriados(dados.feriados, dados.feriados_por_local);
   const pessoas = dados.pessoas.filter((p) => !local || p.local === local || !!p.tambem?.includes(local));
+  const ccts = convencoesDe(local ? [local] : pessoas.map((p) => p.local));
+  const compensaTxt = ccts.length === 1 ? `uma compensa ${ccts[0].feriado.noMes ? "que vale" : "de"} ${ccts[0].feriado.vale}` : `uma compensa (${ccts.map((c) => `${c.cidade}: ${c.feriado.vale}`).join("; ")})`;
   const cuida = (p: PessoaComp) => gerencia && (!franquia || p.local === local);
   const nome = (p: PessoaComp) => nomeDe(p.cliente_id, p.id, p.nome);
   const chaveP = (p: PessoaComp) => `${p.cliente_id}:${p.id}`;
@@ -68,6 +71,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
       || (a.ab[0].vence_em ?? "9").localeCompare(b.ab[0].vence_em ?? "9"));
   const alerta = vencidas.length ? "erro" : vencendo.length ? "aviso" : "";
   const escolhida = pessoas.find((p) => chaveP(p) === novo.chave);
+  const ferReg = convencaoDe(escolhida?.local ?? local).feriado;
   // Feriado de um dia na casa da pessoa escolhida (ainda sem pessoa: na casa da aba)
   const feriadoNa = (dia: string, chave: string) => feriados.doLocal(pessoas.find((p) => chaveP(p) === chave)?.local ?? local).get(dia);
   const ferNovo = feriadoNa(novo.dia, novo.chave);
@@ -117,7 +121,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
       </button>
 
       {aberto && (
-        <Gaveta titulo="Banco de compensas" sub="Feriado trabalhado vira uma compensa de 60 dias; a folga compensada (FC) só sai com compensa em aberto." fechar={() => setAberto(false)}
+        <Gaveta titulo="Banco de compensas" sub={`Feriado trabalhado vira ${compensaTxt}; a folga compensada (FC) só sai com compensa em aberto.`} fechar={() => setAberto(false)}
           topo={
             <>
               <div className="cmp-numeros">
@@ -239,7 +243,7 @@ export default function EscalaCompensas({ supabase, dados, local, nomeDe, onMudo
               </div>
 
               <footer className="cmp-add-fim">
-                <small className="muted">Vale 60 dias a partir da data, como a do feriado.</small>
+                <small className="muted">Vale {ferReg.vale} {ferReg.noMes ? "da data" : "a partir da data"}, como a do feriado.</small>
                 <button disabled={!escolhida || !novo.dia || !novo.motivo.trim() || ocupado === "adicionar"} onClick={salvarNova}>
                   {ocupado === "adicionar" ? "Adicionando…" : !escolhida ? "Escolha a pessoa" : !novo.dia ? "Escolha a data" : !novo.motivo.trim() ? "Escreva o motivo" : `Adicionar compensa para ${nome(escolhida).split(" ")[0]}`}
                 </button>

@@ -12,6 +12,7 @@ import { useOcupacao } from "./EscalaOcupacao";
 import PontoEscala, { AFASTADOS, ordemDaGrade, type OrdemSetores, type Celula, type ColunaExtra, type Detalhe, type DiaEscala, type ModoEscala, type PessoaEscala } from "./PontoEscala";
 import { erroDoBanco } from "@/lib/erroDoBanco";
 import { ANTECEDENCIA, CODIGOS, SPLIT_PADRAO, casaDoDia, localDoCodigo, partesSplit, rotuloSplit, setorNoDestino, siglaDoLocal, VINDOS, type Split, avaliar, horasTxt, jornada, type Aviso, type Codigo, type DiaPlano } from "@/lib/escala/regras";
+import { convencaoDe, convencoesDe, rotuloConvencao } from "@/lib/escala/convencoes";
 import { feriadosDaPessoa, juntarPorLocal, montarFeriados, type FeriadosPorLocal } from "@/lib/escala/feriados";
 import { dataBR, hoje, somarDias } from "@/lib/esocial/rh";
 import { casaDoLocal, casaPorId } from "@/lib/escala/casas";
@@ -404,6 +405,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Feriados de cada linha: os da cidade da casa da pessoa (na linha de quem vem, a de origem) e, nos dias emprestados,
   // os da cidade onde ela trabalha
   const casaDe = new Map([...proprias.map((p) => [p.chave, p.local] as const), ...vindos.map((v) => [v.chave, v.origem_local] as const)]);
+  // Convenção de cada linha: a da casa da pessoa. Na franquia não se diz qual é a outra casa: vale a da casa onde está trabalhando
+  const casaDaRegra = (p: { chave: string; local: string }) => (franquia ? p.local : casaDe.get(p.chave) ?? p.local);
   const feriadosPessoa = new Map(pessoas.map((p) => [p.chave, feriadosDaPessoa(feriados, casaDe.get(p.chave) ?? p.local, planoTela.get(p.chave) ?? new Map(), casaDoDia)]));
 
   // Grupos criados à mão ainda sem ninguém (Reservas, Financeiro…): aparecem vazios, como no Ponto
@@ -413,7 +416,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
   // Avisos de lei de cada pessoa (só os que tocam o período da tela contam no painel)
   const avisos = useMemo(() => {
     const m = new Map<string, Aviso[]>();
-    for (const p of pessoas) m.set(p.chave, avaliar(p.chave, p.nome, planoTela.get(p.chave) ?? new Map(), feriadosPessoa.get(p.chave)!));
+    for (const p of pessoas) m.set(p.chave, avaliar(p.chave, p.nome, planoTela.get(p.chave) ?? new Map(), feriadosPessoa.get(p.chave)!, { casa: casaDaRegra(p), cargo: p.cargo }, convencaoDe));
     return m;
   }, [pessoas, planoTela, feriadosPessoa]);
   const diasTela = foco.length ? foco : periodo;
@@ -505,7 +508,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
   const compDe = useMemo(() => new Map((comp?.pessoas ?? []).map((x) => [chaveDe(x.cliente_id, x.id), x] as [string, PessoaComp])), [comp]);
   // FC só com compensa em aberto: quantas FC novas cada pessoa ganharia × quantas compensas ela tem
-  // Conta só as compensas que valem nos dias escolhidos (feriado até 30 dias depois do primeiro dia)
+  // Conta só as compensas que valem nos dias escolhidos
   function fcSemSaldo(celulas: Celula[]) {
     const novas = new Map<string, { n: number; dia: string }>();
     for (const c of celulas) if (plano.get(chaveReal(c.chave))?.get(c.dia)?.codigo !== "FC") {
@@ -515,16 +518,14 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
     const faltam = [...novas].filter(([k, x]) => x.n > abertasNoDia(k, x.dia).length);
     return faltam.map(([k]) => pessoas.find((p) => chaveReal(p.chave) === k)?.nome.split(" ")[0] ?? "");
   }
-  // Compensa que a FC deste dia usa, e as que a pessoa pode usar no dia: em aberto, de feriado até 30 dias depois do
-  // dia (a folga pode vir até 30 dias antes do feriado; 30/11/2026, caso da Camila) ou saldo lançado
+  // Compensa que a FC deste dia usa, e as que a pessoa pode usar no dia: em aberto, a partir de vale_de (30 dias antes
+  // do feriado; em João Pessoa, o dia 1 do mês dele) ou saldo lançado
   const usadaNoDia = (chave: string, dia: string) => compDe.get(chaveReal(chave))?.compensas.find((x) => x.situacao === "usada" && x.usada_dia === dia) ?? null;
-  const abertasNoDia = (chave: string, dia: string) => compDe.get(chaveReal(chave))?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || x.feriado <= somarDias(dia, 30))) ?? [];
+  const abertasNoDia = (chave: string, dia: string) => compDe.get(chaveReal(chave))?.compensas.filter((x) => x.situacao === "aberta" && (!x.feriado || dia >= (x.vale_de ?? somarDias(x.feriado, -30)))) ?? [];
   // Feriados entre os dias escolhidos: o que já se disse (trabalhou → compensa) de cada um
   function feriadosDe(celulas: Celula[]) {
-    const lancada = (c: Celula) => compDe.get(chaveReal(c.chave))?.compensas.find((k) => k.origem === "feriado" && k.feriado === c.dia);
-    // Compensa já lançada aparece mesmo se o dia mudou de cidade depois, para dar para desmarcar
-    return celulas.filter((c) => feriadosPessoa.get(c.chave)?.has(c.dia) || (lancada(c)?.situacao ?? "cancelada") !== "cancelada").map((c) => {
-      const x = lancada(c);
+    return celulas.filter((c) => feriadosPessoa.get(c.chave)?.has(c.dia)).map((c) => {
+      const x = compDe.get(chaveReal(c.chave))?.compensas.find((k) => k.origem === "feriado" && k.feriado === c.dia);
       return { celula: c, passou: c.dia <= agora, compensa: x && x.situacao !== "cancelada" ? x : null, naoTrabalhou: x?.situacao === "cancelada" };
     });
   }
@@ -537,7 +538,8 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       if (error) { avisar({ nivel: "erro", texto: erroDoBanco(error, "Não deu para salvar agora. Tente de novo.") }); break; }
     }
     await lerComp();
-    avisar({ nivel: "ok", texto: trabalhou ? `${celulas.length === 1 ? "Compensa lançada" : `${celulas.length} compensas lançadas`}: vale 60 dias` : "Marcado: não trabalhou no feriado" });
+    const vale = [...new Set(celulas.map((c) => convencaoDe(casaDoDia(planoTela.get(c.chave)?.get(c.dia)) ?? casaDe.get(c.chave) ?? "").feriado.vale))].join(" · ");
+    avisar({ nivel: "ok", texto: trabalhou ? `${celulas.length === 1 ? "Compensa lançada" : `${celulas.length} compensas lançadas`}: vale ${vale}` : "Marcado: não trabalhou no feriado" });
   }
 
   // Onde a pessoa fica no dia, nos grupos que revezam (escala_grupos.postos): só quando todos os escolhidos têm postos
@@ -629,7 +631,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
       const p = pessoas.find((x) => x.chave === k);
       if (!p) continue;
       const pl = novoPlano.get(chaveReal(k)) ?? new Map<string, DiaPlano>();
-      const agoraAv = avaliar(k, p.nome, pl, feriadosDaPessoa(feriados, casaDe.get(k) ?? p.local, pl, casaDoDia)).filter((a) => a.nivel !== "info");
+      const agoraAv = avaliar(k, p.nome, pl, feriadosDaPessoa(feriados, casaDe.get(k) ?? p.local, pl, casaDoDia), { casa: casaDaRegra(p), cargo: p.cargo }, convencaoDe).filter((a) => a.nivel !== "info");
       novos.push(...agoraAv.filter((a) => !velhos.some((v) => v.regra === a.regra && v.texto === a.texto)));
     }
     const curtos = itens.some((i) => i.dia >= agora && i.dia < somarDias(agora, ANTECEDENCIA.dias));
@@ -838,7 +840,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
 
 
       {barra && verAvisos && (
-        <PainelAvisos avisos={agrupados} franquia={franquia} onIr={(k) => {
+        <PainelAvisos avisos={agrupados} locais={pessoas.map(casaDaRegra)} hoje={agora} franquia={franquia} onIr={(k) => {
           const tr = document.querySelector(`tr[data-chave="${k}"]`) as HTMLElement | null;
           tr?.scrollIntoView({ block: "center", behavior: "smooth" });
           tr?.classList.add("ep-piscar");
@@ -906,7 +908,7 @@ export default function EscalaPlanejada({ supabase, modo, casa, sincronizar, onA
         <EditorDia franquia={franquia} celulas={editor.celulas} x={editor.x} y={editor.y} horarios={horariosDe(editor.celulas)} outro={outro}
           casaProntos={(() => { const cs = casasDe(editor.celulas); return cs.length === 1 ? { id: cs[0], nome: casaPorId(cs[0])?.nome ?? cs[0] } : null; })()}
           onCriarPronto={criarPronto} onExcluirPronto={excluirPronto} setOutro={setOutro} emprestimo={editor.emprestimo}
-          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} treino={treinoDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} feriadosDia={feriadosDe(editor.celulas)}
+          postos={editor.emprestimo ? [] : postosDe(editor.celulas)} split={splitDe(editor.celulas)} treino={treinoDe(editor.celulas)} fcSemSaldo={fcSemSaldo(editor.celulas)} janelaFC={convencaoDe(casaDe.get(editor.celulas[0].chave) ?? "").feriado.janela} feriadosDia={feriadosDe(editor.celulas)}
           nomeFeriado={(d) => nomeDoFeriado(editor.celulas[0].chave, d) ?? "Feriado"} onFeriado={(cs, t) => marcarFeriado(cs, t)}
           atual={editor.celulas.length === 1 ? (editor.emprestimo ? paraEstaCasa(planoTela.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) ?? { codigo: "" } : plano.get(editor.celulas[0].chave)?.get(editor.celulas[0].dia)) : undefined}
           compensas={editor.celulas.length === 1 ? abertasNoDia(editor.celulas[0].chave, editor.celulas[0].dia) : undefined}
@@ -996,7 +998,7 @@ function textoCompensa(c: Compensa, nomeFeriado?: (d: string) => string) {
   return { titulo, motivo, prazo: c.vence_em ? `vale até ${br(c.vence_em)}` : "sem prazo" };
 }
 
-function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, treino = false, fcSemSaldo = [], feriadosDia = [], nomeFeriado, onFeriado,
+function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEscolher, onFechar, postos = [], split = false, treino = false, fcSemSaldo = [], janelaFC = "", feriadosDia = [], nomeFeriado, onFeriado,
   compensas, compensaUsada = null, hojeComp, emprestimo, casaProntos = null, onCriarPronto, onExcluirPronto, franquia = false }: {
   // Na franquia ninguém vai daqui para outra casa: quem manda é a central
   franquia?: boolean;
@@ -1008,7 +1010,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
   // Dias de quem vem de outra casa (o nome da casa de origem): aqui se escolhe tudo, menos mandar para outra casa
   emprestimo?: string;
   compensas?: Compensa[]; compensaUsada?: Compensa | null; hojeComp?: string;
-  fcSemSaldo?: string[]; feriadosDia?: FeriadoDia[]; nomeFeriado?: (d: string) => string; onFeriado?: (cs: Celula[], trabalhou: boolean) => void;
+  fcSemSaldo?: string[]; janelaFC?: string; feriadosDia?: FeriadoDia[]; nomeFeriado?: (d: string) => string; onFeriado?: (cs: Celula[], trabalhou: boolean) => void;
   outro: { entrada: string; saida: string; intervalo: string }; setOutro: (o: { entrada: string; saida: string; intervalo: string }) => void;
   atual?: DiaPlano; nome: string; onEscolher: (p: Pincel) => void; onFechar: () => void;
 }) {
@@ -1295,7 +1297,7 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
                 <button key={c.codigo} className={`ep-ed-codigo c-${c.codigo}${atual?.codigo === c.codigo ? " on" : ""}`}
                   onClick={() => (c.codigo === "FC" && compensas?.length ? setEscolherFC(true) : onEscolher({ codigo: c.codigo, rotulo: c.nome }))}
                   disabled={bloqueado}
-                  title={c.codigo === "FC" && fcSemSaldo.length ? `Sem compensa que valha neste dia: ${fcSemSaldo.join(", ")}. A folga vale de até 30 dias antes do feriado a 60 dias depois; marque antes o feriado trabalhado.`
+                  title={c.codigo === "FC" && fcSemSaldo.length ? `Sem compensa que valha neste dia: ${fcSemSaldo.join(", ")}. A folga vale ${janelaFC}; marque antes o feriado trabalhado.`
                     : c.codigo === "DM" && !soDomingos ? "Domingo do mês só num domingo" : c.nome}>
                   <b>{c.curto}</b><span>{c.nome.replace(" (feriado)", "")}</span>
                   {bloqueado && <small>{c.codigo === "DM" ? "só em domingo" : "sem compensa"}</small>}
@@ -1314,13 +1316,15 @@ function EditorDia({ celulas, x, y, horarios, outro, setOutro, atual, nome, onEs
   );
 }
 
-function PainelAvisos({ avisos, franquia, onIr }: { avisos: Grupo_Aviso[]; franquia: boolean; onIr: (chave: string) => void }) {
+function PainelAvisos({ avisos, locais, hoje, franquia, onIr }: { avisos: Grupo_Aviso[]; locais: string[]; hoje: string; franquia: boolean; onIr: (chave: string) => void }) {
+  const ccts = convencoesDe(locais);
+  const faixas = ccts.map((c) => (ccts.length > 1 ? `${c.intervalo.faixa} em ${c.cidade}` : c.intervalo.faixa)).join(", ");
   const porPessoa = new Map<string, Grupo_Aviso[]>();
   for (const a of avisos) porPessoa.set(a.chave, [...(porPessoa.get(a.chave) ?? []), a]);
   const ordem = [...porPessoa.entries()].sort((a, b) => b[1].filter((x) => x.nivel === "erro").length - a[1].filter((x) => x.nivel === "erro").length || a[1][0].nome.localeCompare(b[1][0].nome));
   return (
     <div className="ep-painel">
-      {ordem.length === 0 ? <p className="muted">Nada fora do padrão no período da tela. As regras: até 10 h por dia, 11 h entre jornadas, intervalo de 30 min a 2 h, nunca 7 dias seguidos, folgas e horas da semana, domingos, feriados e férias.</p> : (
+      {ordem.length === 0 ? <p className="muted">Nada fora do padrão no período da tela. As regras: até 10 h por dia, 11 h entre jornadas, intervalo de {faixas}, nunca 7 dias seguidos, folgas e horas da semana, domingos, feriados e férias.</p> : (
         <ul>
           {ordem.map(([k, lista]) => (
             <li key={k}>
@@ -1334,9 +1338,7 @@ function PainelAvisos({ avisos, franquia, onIr }: { avisos: Grupo_Aviso[]; franq
           ))}
         </ul>
       )}
-      <p className="muted ep-painel-nota">{franquia
-        ? "Regras da CLT e da EC 141/2026. Onde aparece CCT, a referência é uma convenção do Rio Grande do Norte: confira com o seu contador o que vale na sua cidade. A regra do domingo das mulheres (a cada 2 semanas) aparece para todos como atenção."
-        : "Regras da CLT, da convenção de Pipa (RN000194/2026 e aditivo RN000207/2026) e da EC 141/2026, como no capítulo 16 do RH Inteligente. O RHiD não informa o sexo: a regra do domingo das mulheres (a cada 2 semanas) aparece como atenção."}</p>
+      <p className="muted ep-painel-nota">Regras da CLT, {ccts.length > 1 ? "das convenções" : "da convenção"} de {ccts.map((c) => rotuloConvencao(c, hoje)).join("; ")} e da EC 141/2026{franquia ? "" : ", como no capítulo 16 do RH Inteligente"}. {franquia ? "Confirme os casos de dúvida com o seu contador. " : "O RHiD não informa o sexo. "}A regra do domingo das mulheres (a cada 2 semanas) aparece para todos como atenção.</p>
     </div>
   );
 }
