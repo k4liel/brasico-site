@@ -16,7 +16,7 @@ export default function Ficha() {
   return (
     <>
       <Cabecalho titulo="Ficha e licenças" texto="Os papéis da casa, o que vence e o que falta.">
-        {porta === "brasico" && l.dados?.papel === "administrador" && <a className="un-bt" href={`/casas/${casa}?ver=ficha`}>Editar em Casas</a>}
+        {porta === "brasico" && l.dados?.papel === "administrador" && <a className="un-bt" href={`/casas/${casa}?assunto=casa`}>Editar em Casas</a>}
       </Cabecalho>
       <Estado l={l}>{(f) => {
         const linhas = montarLinhas(f).filter((x) => (porta === "brasico" || (!x.interno && !/brasico\d/i.test(x.valor ?? ""))) && !/^notas/.test(x.id)); // as notas têm a aba delas

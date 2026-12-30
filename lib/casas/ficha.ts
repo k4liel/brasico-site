@@ -1,8 +1,8 @@
-// A ficha de uma casa virada em linhas, prazos e números: a mesma conta para o Painel e a Ficha completa.
+// A ficha de uma casa virada em linhas, prazos e números: a mesma conta para todos os assuntos da página Casas, para o papel e para a área da unidade.
 // O que pede ação, vence ou falta vem só de ficha.pendencias (banco); aqui ninguém cria, reclassifica nem soma de novo.
 import type { Capitulo, Convencao, Dado, Divida, Empresa, EmpresaFiscal, Ficha, Grupo, Licenca, Linha, OutraCasa, Pendencia, Prazo } from "./tipos";
 // @ts-ignore o node dos testes exige o .ts no import e o tsc deste projeto reclama dele; os tipos valem do mesmo jeito
-import { cnpj, dia, diaCurto, diasEntre, hora, juntar, maiuscula, mesNome, numero, pl, mesCurto, quando, reais, reaisCurto, semAcento, soDia } from "./formato.ts";
+import { cnpj, dia, diaCurto, diasEntre, hora, juntar, maiuscula, mesNome, numero, pl, quando, reais, reaisCurto, semAcento, soDia } from "./formato.ts";
 
 export type Numero = {
   id: string; rotulo: string; valor: string;
@@ -68,7 +68,7 @@ function separarFonte(f: string | null): { fonte: string | null; resto: string |
 const soFonte = (f: string | null) => { const t = texto(f); return t && comNome(t.replace(/\.$/, "")); };
 
 // "Empresa Teste · dois motivos: …" numa linha que já diz o nome da empresa: ele não precisa repetir
-const semEmpresa = (s: string | null, linha = "") => texto(s?.replace(/^([^·]{2,40}?)\s*·\s*/, (tudo, nome: string) => (semAcento(linha).includes(semAcento(nome)) ? "" : tudo)));
+export const semEmpresa = (s: string | null, linha = "") => texto(s?.replace(/^([^·]{2,40}?)\s*·\s*/, (tudo, nome: string) => (semAcento(linha).includes(semAcento(nome)) ? "" : tudo)));
 
 // Sigla do fiscal leva a tradução na primeira vez que aparece; onde o texto já explica ("… (SPED)"), fica como está
 const SIGLAS: Record<string, string> = {
@@ -100,17 +100,7 @@ const oQueFalta = (novo: string | null, ja: string) => {
   return novo && !dito.includes(soLetras(novo)) ? emFrases(novo).filter((x) => soLetras(x).length < 12 || !dito.includes(soLetras(x))).join(" ") : null;
 };
 
-// O texto até onde cabe, sempre terminando numa frase inteira; o resto se lê na Ficha
-export function resumir(s: string, cabe = 150): { texto: string; tem_mais: boolean } {
-  if (s.length <= cabe) return { texto: s, tem_mais: false };
-  const cortes = [...s.matchAll(/(?<=[.!?])\s+(?=[\p{Lu}\d"“])|;\s+/gu)].map((m) => m.index).concat(s.length);
-  let n = Math.max(0, cortes.findLastIndex((i) => i <= cabe));
-  if (cortes[n] < 60 && cortes[n + 1] <= cabe * 1.8) n++; // "Só o cadastro está guardado." sozinho não diz nada: leva a frase seguinte
-  const corte = cortes[n];
-  return corte < s.length ? { texto: ponto(s.slice(0, corte)), tem_mais: true } : { texto: s, tem_mais: false };
-}
-
-function etiquetaDe(p: Pendencia, rotulo: string): string {
+export function etiquetaDe(p: Pendencia, rotulo: string): string {
   const a = feminina(rotulo) ? "a" : "o";
   if (p.tipo === "renovar") return "renovar";
   if (/^rescindido:/.test(p.chave)) return "rescindido";
@@ -453,7 +443,7 @@ const cargo = (c: string | null) => (c && /\p{L}/u.test(c) ? ` (${nomeProprio(c)
 
 // ---------- vendas: sempre por dia fechado, nunca mês pela metade contra mês cheio ----------
 
-export const POUCOS_DIAS = 7;
+const POUCOS_DIAS = 7;
 type Vendas = NonNullable<Ficha["vendas"]>;
 type Ritmo = { dias: number; media: number; aviso: string | null; variacao?: { pct: number; contra: string } };
 
@@ -580,20 +570,13 @@ function sistemas(f: Ficha, por: Por, pagina: Pagina) {
   }
 }
 
-// ---------- contas das duas visões ----------
+// ---------- contas e prazos ----------
 
 export function contar(f: Ficha, linhas: Linha[]): Record<Grupo | "ok", number> {
   const n = { acao: 0, vence: 0, falta: 0, ok: linhas.filter((l) => l.situacao === "ok").length };
   for (const p of f.pendencias ?? []) n[p.grupo]++;
   return n;
 }
-
-// "2 pedem ação, 1 vence, 5 a completar": a mesma frase na faixa das casas e nos blocos
-export const partesDaConta = (n: Record<Grupo, number>): string[] =>
-  [n.acao > 0 && pl(n.acao, "pede ação", "pedem ação"), n.vence > 0 && pl(n.vence, "vence", "vencem"), n.falta > 0 && `${n.falta} a completar`].filter((x): x is string => !!x);
-
-// O id de um prazo é o da linha na ficha; "renovar" e feriado levam um # a mais para não se repetirem
-export const linhaDoPrazo = (p: Pick<Prazo, "id">) => p.id.split("#")[0];
 
 export function prazosDaCasa(f: Ficha, comFeriados: boolean): Prazo[] {
   const hoje = hojeDa(f), prazos: Prazo[] = [];
@@ -644,21 +627,6 @@ export function veredito(f: Ficha, linhas: Linha[]): { frase: string; apoio: str
   return { frase, apoio: nomes.length ? `Quem ${nomes.length > 1 ? "mais " : ""}resolve: ${juntar(nomes.slice(0, 2).map(noMeio))}.` : "Ninguém está marcado para resolver." };
 }
 
-export function primeiros(f: Ficha, linhas: Linha[], n = 4): Pendencia[] {
-  const assunto = new Map(linhas.flatMap((l) => l.pendencias.map((p) => [p, l.capitulo] as const)));
-  // Nos empates vale a ordem do banco (data, depois título)
-  const ordem = (a: Pendencia, b: Pendencia) => GRAVIDADE[a.gravidade] - GRAVIDADE[b.gravidade] || PESO[a.grupo] - PESO[b.grupo];
-  const fila = [...(f.pendencias ?? [])].sort(ordem), escolhidas: Pendencia[] = [];
-  const repetido = (p: Pendencia) => escolhidas.some((x) => assunto.get(x) === assunto.get(p));
-  // Um de cada assunto primeiro, mas sem deixar um urgente de fora para mostrar algo mais leve
-  for (const g of ["urgente", "atencao", "info"]) {
-    for (const aceitaRepetido of [false, true]) {
-      for (const p of fila) if (p.gravidade === g && escolhidas.length < n && !escolhidas.includes(p) && (aceitaRepetido || !repetido(p))) escolhidas.push(p);
-    }
-  }
-  return escolhidas.sort(ordem);
-}
-
 export const SEM_DONO = "Responsável a definir";
 // "Contador da casa, na Prefeitura" → "Contador"; "Fulano fotografa o que está na parede; …" → "Fulano"
 export function nomeDeQuem(quem: string | null): string {
@@ -707,20 +675,7 @@ export function achou(l: Linha, termos: string[]): boolean {
   });
 }
 
-// ---------- os números do Painel ----------
-
-// A média por dia de cada mês, para o gráfico das vendas: mês cheio e mês pela metade ficam comparáveis
-export type MesDeVenda = { mes: string; nome: string; hotel: number | null; restaurante: number | null; total: number };
-const diasDoMes = (iso: string) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).getUTCDate();
-export function mesesComVenda(v: Vendas): MesDeVenda[] {
-  return (v.meses ?? []).flatMap((m) => {
-    if (!m.hotel && !m.restaurante) return [];
-    const atual = m.mes.slice(0, 7) === v.mes.slice(0, 7), ate = atual && v.hotel?.mes ? +v.hotel.mes.ate.slice(8, 10) : diasDoMes(m.mes);
-    // O restaurante conta os dias com venda; o hotel, todos os dias
-    const restaurante = (atual ? v.restaurante?.mes.media_dia : null) ?? (m.restaurante && m.dias ? m.restaurante / m.dias : null);
-    return [{ mes: m.mes, nome: mesCurto(m.mes), hotel: m.hotel ? m.hotel / ate : null, restaurante, total: (m.hotel ?? 0) + (m.restaurante ?? 0) }];
-  });
-}
+// ---------- os números do mês ----------
 
 export function numerosDoMes(f: Ficha): Numero[] {
   const v = f.vendas, hoje = hojeDa(f), numeros: Numero[] = [];

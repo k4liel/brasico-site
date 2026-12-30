@@ -33,11 +33,8 @@ export const hora = (iso: string) => HORA_LOCAL.format(new Date(iso));
 export const dia = (iso: string) => soDia(iso).split("-").reverse().join("/");
 export const diaCurto = (iso: string) => dia(iso).slice(0, 5);
 export const mesNome = (iso: string) => MESES[+soDia(iso).slice(5, 7) - 1] ?? "";
-export const mesCurto = (iso: string) => mesNome(iso).slice(0, 3);
 
 export const diasEntre = (de: string, ate: string) => Math.round((Date.parse(soDia(ate)) - Date.parse(soDia(de))) / 86_400_000);
-// 12 meses adiante, contados do mesmo jeito nas duas visões
-export const umAnoDepois = (iso: string) => { const d = new Date(`${soDia(iso)}T00:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() + 1); return d.toISOString().slice(0, 10); };
 export function quando(iso: string, hoje: string): string {
   const n = diasEntre(hoje, iso);
   if (n === 0) return "hoje";

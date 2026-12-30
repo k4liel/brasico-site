@@ -1,9 +1,10 @@
-// A ficha da casa (página Casas) com dados inventados: nenhuma pendência some nem se repete, e as contas das duas visões batem.
+// A ficha da casa (página Casas) com dados inventados: nenhuma pendência some nem se repete, e as contas batem.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Ficha, Linha, Pendencia } from "../lib/casas/tipos.ts";
-import { cnpj, dia, diaCurto, diasEntre, mesNome, pl, quando, reais, reaisCurto, soDia, umAnoDepois } from "../lib/casas/formato.ts";
-import { achou, contar, explicar, jaDito, linhaDoPrazo, montarLinhas, nomeDeQuem, nomeProprio, numerosDoMes, partesDaConta, prazosDaCasa, primeiros, quemResolve, resumir, termosDe, textoDaLista, veredito } from "../lib/casas/ficha.ts";
+import { cnpj, dia, diaCurto, diasEntre, mesNome, pl, quando, reais, reaisCurto, soDia } from "../lib/casas/formato.ts";
+import { achou, contar, explicar, jaDito, montarLinhas, nomeDeQuem, nomeProprio, numerosDoMes, prazosDaCasa, quemResolve, termosDe, textoDaLista, veredito } from "../lib/casas/ficha.ts";
+import { assuntoDa, ASSUNTOS, curto, frase, mesesDoGrafico, raizDe, repartir } from "../lib/casas/assuntos.ts";
 
 const CNPJ = "00000000000100", RAIZ = "00000000";
 const pend = (chave: string, grupo: Pendencia["grupo"], mais: Partial<Pendencia> = {}): Pendencia => ({
@@ -96,12 +97,12 @@ function conferir(f: Ficha) {
   assert.equal(n.ok, linhas.filter((l) => l.situacao === "ok").length);
   // Só pendência do banco pinta a linha
   for (const l of linhas) assert.equal(["acao", "vence", "falta"].includes(l.situacao), l.pendencias.length > 0, l.id);
-  for (const p of prazosDaCasa(f, true)) assert.ok(ids.includes(linhaDoPrazo(p)), p.id);
+  for (const p of prazosDaCasa(f, true)) assert.ok(ids.includes(p.id.split("#")[0]), p.id);
   for (const t of linhas.flatMap((l) => [l.rotulo, l.valor, l.detalhe, l.mais])) assert.doesNotMatch(t ?? "", / · |undefined|NaN|\bnull\b|—/);
   assert.equal(quemResolve(linhas).reduce((s, q) => s + q.linhas.length, 0), linhas.filter((l) => l.pendencias.length).length);
   assert.ok(numerosDoMes(f).length <= 5);
   for (const x of numerosDoMes(f)) assert.ok(x.valor && x.texto && x.fonte && !/undefined|NaN/.test(x.valor + x.texto), x.id);
-  veredito(f, montarLinhas(f)); primeiros(f, montarLinhas(f)); textoDaLista("Casa Teste", "2030-06-15", linhas);
+  veredito(f, montarLinhas(f)); textoDaLista("Casa Teste", "2030-06-15", linhas);
   return linhas;
 }
 
@@ -131,7 +132,6 @@ test("franqueado, gerente e funcionário recebem blocos a menos e nada quebra", 
   const f = { ...so("cadastro", "dados", "menus", "feriados"), papel: "funcionario" as const };
   assert.ok(conferir(f).some((l) => l.id === "dado:horario_funcionamento"));
   assert.deepEqual(veredito(f, montarLinhas(f)), { frase: "", apoio: "" });
-  assert.deepEqual(primeiros(f, montarLinhas(f)), []);
   // Página do Brasico que só o administrador abre não vira link para os outros
   assert.ok(montarLinhas(COMPLETA).some((l) => l.link === "/receita"));
   assert.ok(!conferir(com({ papel: "equipe_central" })).some((l) => l.link?.startsWith("/")));
@@ -194,16 +194,11 @@ test("quem resolve: o contador é um só, e cargo não se mistura com nome", () 
   assert.deepEqual([q[0].nome, q[0].linhas.length], ["Contador", 8]); // a linha com duas pendências conta uma vez
 });
 
-test("veredito e o que fazer primeiro", () => {
+test("veredito", () => {
   assert.equal(veredito(COMPLETA, montarLinhas(COMPLETA)).frase, "5 pontos pedem ação e 1 prazo acaba em 20 dias. 7 informações faltam ou precisam de confirmação.");
   const uma = com({ pendencias: PENDENCIAS.filter((p) => p.grupo === "falta").slice(0, 1) });
   assert.equal(veredito(uma, montarLinhas(uma)).frase, "1 informação falta ou precisa de confirmação.");
   assert.match(veredito(COMPLETA, montarLinhas(COMPLETA)).apoio, /^Quem mais resolve: contador e /);
-  const quatro = primeiros(COMPLETA, montarLinhas(COMPLETA));
-  assert.deepEqual(quatro.slice(0, 2).map((p) => p.gravidade), ["urgente", "urgente"]);
-  const capitulos = quatro.map((p) => montarLinhas(COMPLETA).find((l) => l.pendencias.includes(p))!.capitulo);
-  assert.equal(new Set(capitulos.slice(2)).size, 2); // outro assunto antes de repetir
-  assert.equal(primeiros(COMPLETA, montarLinhas(COMPLETA), 99).length, PENDENCIAS.length);
 });
 
 test("a dívida da empresa inteira diz com quem é dividida", () => {
@@ -249,7 +244,6 @@ test("dia de renovar que já passou não é documento vencido", () => {
   const p = prazosDaCasa(f, false).filter((x) => x.id.startsWith("licenca"));
   assert.deepEqual(p.map((x) => [x.id, x.vencido, x.nota]), [["licenca:1", false, "O prazo para pedir a renovação acabou em 01/06/2030"]]);
   assert.match(linha(f, "licenca:1").detalhe!, /acabou em 01\/06\/2030/);
-  assert.equal(umAnoDepois("2030-06-15"), "2031-06-15");
 });
 
 test("com uma parte sem ler, ninguém diz que está tudo em dia", () => {
@@ -257,15 +251,10 @@ test("com uma parte sem ler, ninguém diz que está tudo em dia", () => {
   assert.equal(veredito(f, montarLinhas(f)).frase, "Nada pendente no que foi lido.");
 });
 
-test("texto comprido para numa frase inteira, e a sigla se explica uma vez", () => {
-  assert.deepEqual(resumir("Frase curta."), { texto: "Frase curta.", tem_mais: false });
-  assert.deepEqual(resumir("Primeira frase do teste. Segunda frase, bem mais comprida que a outra.", 30), { texto: "Primeira frase do teste.", tem_mais: true });
-  assert.deepEqual(resumir("um motivo; outro motivo bem comprido", 14), { texto: "um motivo.", tem_mais: true });
-  assert.deepEqual(resumir("Só isto. A frase que diz o que fazer, um pouco mais comprida. E mais uma.", 40), { texto: "Só isto. A frase que diz o que fazer, um pouco mais comprida.", tem_mais: true });
+test("a sigla se explica uma vez", () => {
   assert.deepEqual(explicar("Fora do SPED", "O SPED de maio", null), ["Fora do SPED (arquivo mensal do ICMS)", "O SPED de maio", null]);
   assert.deepEqual(explicar("Dois motivos (NFC-e fora do SPED)"), ["Dois motivos (NFC-e, notas do caixa, fora do SPED, arquivo mensal do ICMS)"]);
   assert.deepEqual(explicar("Arquivo mensal do ICMS (SPED)"), ["Arquivo mensal do ICMS (SPED)"]);
-  assert.deepEqual(partesDaConta({ acao: 1, vence: 2, falta: 3 }), ["1 pede ação", "2 vencem", "3 a completar"]);
 });
 
 test("busca por CNPJ com e sem pontos, sem acento e com mais de uma palavra", () => {
@@ -297,4 +286,32 @@ test("números e nomes em português", () => {
   assert.equal(cnpj(CNPJ), "00.000.000/0001-00");
   assert.equal(nomeProprio("JOAO TESTE DA SILVA", "João"), "João Teste da Silva");
   assert.equal(linha(COMPLETA, "equipe:setor:Cozinha").detalhe, "Ana Teste (Cozinheiro III), Bia Teste.");
+});
+
+test("por assunto: cada pendência cai em uma parte só, e o que é da empresa não se mistura com o da casa", () => {
+  const linhas = montarLinhas(COMPLETA), partes = repartir(COMPLETA, linhas), todas = Object.values(partes).flat();
+  assert.equal(todas.length, PENDENCIAS.length);
+  assert.equal(new Set(todas.map((x) => x.p)).size, PENDENCIAS.length);
+  assert.deepEqual(partes.empresa.map((x) => x.p.chave), [`certidao:federal:${RAIZ}`, `federal:${RAIZ}`]);
+  assert.deepEqual(partes.sistemas.map((x) => x.p.chave), ["sistema:caixa"]);
+  assert.deepEqual(partes.casa.map((x) => x.p.chave), ["licenca:1", `divida:${CNPJ}:Estado`, "dado:inscricao_municipal"]);
+  assert.ok(partes.falta.every((x) => x.p.grupo === "falta"));
+  assert.ok(todas.every((x) => x.titulo && x.etiqueta && x.assunto !== "resumo"));
+  assert.equal(partes.casa[0].etiqueta, "vence em 20 dias");
+});
+
+test("toda linha tem um assunto, e menu e frase saem para qualquer papel", () => {
+  const ids = new Set(ASSUNTOS.map((a) => a.id));
+  for (const f of [COMPLETA, { unidade: "nova", papel: "gerente", gerada_em: COMPLETA.gerada_em, blocos: [], avisos: [] } as Ficha, com({ vendas: undefined, fiscal: undefined, equipe: undefined, pendencias: undefined })]) {
+    const linhas = montarLinhas(f), partes = repartir(f, linhas);
+    assert.ok(linhas.every((l) => ids.has(assuntoDa(l)) && assuntoDa(l) !== "resumo"));
+    for (const a of ids) for (const t of [curto(a, f, linhas, partes), frase(a, f, linhas)]) assert.ok(t && !/undefined|NaN|null/.test(t), `${a}: ${t}`);
+  }
+  assert.equal(assuntoDa(linha(COMPLETA, "dado:inscricao_municipal")), "impostos");
+});
+
+test("a empresa da pendência sai da chave, e o mês que corre fica marcado como incompleto", () => {
+  assert.deepEqual([`federal:${RAIZ}`, `certidao:federal:${RAIZ}`, `divida:${CNPJ}:Estado`, `mensagem:${RAIZ}:12345678`, "certidao:2", "licenca:1"].map((chave) => raizDe(pend(chave, "acao"))), [RAIZ, RAIZ, RAIZ, RAIZ, null, null]);
+  const meses = mesesDoGrafico({ ...COMPLETA.vendas!, mes: "2030-06-01", meses: [{ mes: "2030-05-01", restaurante: 100, hotel: 50, dias: 30, parcial: false }, { mes: "2030-06-01", restaurante: 40, hotel: null, dias: 14, parcial: false }, { mes: "2030-04-01", restaurante: null, hotel: null, dias: null, parcial: false }] });
+  assert.deepEqual(meses.map((m) => [m.total, m.incompleto]), [[150, false], [40, true]]);
 });

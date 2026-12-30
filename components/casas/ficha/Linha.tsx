@@ -35,9 +35,9 @@ const PAGINA: Record<string, string> = {
   "/receita": "Fiscal do grupo", "/notas": "Notas fiscais", "/certificados": "Certificados digitais", "/escala": "Escala", "/esocial": "RH",
   "/vendas": "Vendas", "/cardapios": "Menus", "/integracoes": "Integrações",
 };
-export const nomeDaPagina = (caminho: string) => PAGINA[caminho] ?? "Abrir a página";
+const nomeDaPagina = (caminho: string) => PAGINA[caminho] ?? "Abrir a página";
 
-export function Pessoa() {
+function Pessoa() {
   return <svg className="fc-pessoa" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="5.3" r="2.6" /><path d="M3 13.6c.4-2.7 2.4-4.2 5-4.2s4.6 1.5 5 4.2" /></svg>;
 }
 
@@ -46,10 +46,20 @@ export function Destino({ para, className, children }: { para: string; className
   return <a href={para} className={className} target="_blank" rel="noreferrer">{children}<span className="cs-oculto"> (abre em outra aba)</span></a>;
 }
 
-export default function LinhaDaFicha({ l, ficha, aoEditar }: { l: Linha; ficha: Ficha; aoEditar?: () => void }) {
-  const sistema = l.capitulo === "sistemas", aberta = l.pendencias.length > 0;
+// As linhas seguidas da mesma seção, juntas
+export function porSecao(linhas: Linha[]): [string, Linha[]][] {
+  const secoes: [string, Linha[]][] = [];
+  for (const l of linhas) {
+    const s = l.secao ?? "", ultima = secoes.at(-1);
+    if (ultima && ultima[0] === s) ultima[1].push(l); else secoes.push([s, [l]]);
+  }
+  return secoes;
+}
+
+export default function LinhaDaFicha({ l, ficha, aoEditar, noPapel }: { l: Linha; ficha: Ficha; aoEditar?: () => void; noPapel?: boolean }) {
+  const buscando = useContext(Termos).length > 0, sistema = l.capitulo === "sistemas", aberta = l.pendencias.length > 0;
   return (
-    <div className={`fc-linha${sistema ? " fc-sistema" : ""}`} id={idDaLinha(l.id)} tabIndex={-1}>
+    <div className={`fc-linha${sistema ? " fc-sistema" : ""}`} id={noPapel ? undefined : idDaLinha(l.id)} tabIndex={-1}>
       <dt>
         {(aberta || sistema) && <Ponto s={l.situacao} />}
         <T>{l.rotulo}</T>
@@ -58,7 +68,7 @@ export default function LinhaDaFicha({ l, ficha, aoEditar }: { l: Linha; ficha: 
       <dd className="fc-valor">
         <Valor l={l} ficha={ficha} />
         {l.quem && <p className="fc-quem"><Pessoa /><span><span className="cs-oculto">{aberta ? "Quem resolve: " : "Responsável: "}</span><T>{l.quem}</T></span></p>}
-        {l.mais && <p className="fc-mais"><T>{l.mais}</T></p>}
+        {l.mais && (noPapel || buscando ? <p className="fc-mais"><T>{l.mais}</T></p> : <details className="fc-saber"><summary>Saber mais<span className="cs-oculto"> sobre {l.rotulo}</span></summary><p className="fc-mais">{l.mais}</p></details>)}
       </dd>
       <dd className="fc-fonte"><Fonte l={l} />{aoEditar && !l.valor && <button type="button" className="fc-preencher" onClick={aoEditar}>Preencher<span className="cs-oculto"> {l.rotulo}</span></button>}</dd>
       {aoEditar && l.valor && (
@@ -107,7 +117,7 @@ function Valor({ l, ficha }: { l: Linha; ficha: Ficha }) {
 }
 
 // "Fulana de Tal (Garçom), Beltrano (Vigia, porta)." em colunas
-function Gente({ texto }: { texto: string }) {
+export function Gente({ texto }: { texto: string }) {
   return (
     <ul className="fc-gente">
       {texto.replace(/\.$/, "").split(/, (?![^(]*\))/).map((p, i) => {

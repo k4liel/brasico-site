@@ -1,4 +1,4 @@
-// O que a página Casas (/casas) recebe do banco e como as duas visões, Painel e Ficha completa, enxergam a casa.
+// O que a página Casas (/casas) recebe do banco e como a tela enxerga a casa.
 // Os dados vêm prontos e já cortados pelo papel de quem pede: unidade_ficha('<casa>') e unidades_fichas_lista()
 // (supabase/unidades_ficha.sql). Bloco que a pessoa não pode ver nem chega: por isso quase tudo aqui é opcional.
 
@@ -128,7 +128,7 @@ export type Ficha = {
   pendencias?: Pendencia[];
 };
 
-// Uma casa na faixa do topo (unidades_fichas_lista)
+// Uma casa nas abas do topo (unidades_fichas_lista)
 export type CasaResumo = {
   id: string; nome: string; nome_curto: string; cidade: string; uf: string; partes: string[]; situacao: string; papel: string;
   equipe?: number; pendencias?: number; urgentes?: number; contagem?: Record<Grupo, number>;
@@ -138,7 +138,7 @@ export type CasaResumo = {
 
 // ---------- o que as telas usam ----------
 
-// Os mesmos capítulos nas duas visões: clicar num bloco do Painel abre o capítulo de mesmo nome na Ficha completa
+// Os capítulos da ficha; a página Casas os junta em assuntos (assuntos.ts) e o papel os mostra todos
 export type Capitulo = "identidade" | "empresa" | "fiscal" | "licencas" | "equipe" | "vendas" | "funciona" | "convencao" | "presenca" | "sistemas";
 export const CAPITULOS: { id: Capitulo; nome: string }[] = [
   { id: "identidade", nome: "Identidade" },

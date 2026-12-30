@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import type { Capitulo, Dado, Grupo, Licenca, SituacaoLinha } from "@/lib/casas/tipos";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import type { Assunto } from "@/lib/casas/assuntos";
+import type { Dado, Licenca, SituacaoLinha } from "@/lib/casas/tipos";
 
-// Aonde ir na Ficha completa: um capítulo, uma linha, um grupo da contagem ou quem resolve
-export type Ir = { capitulo?: Capitulo; linha?: string; grupo?: Grupo | "ok"; quem?: string };
+// Aonde ir dentro da casa: um assunto, com uma linha para mostrar ou o nome de quem resolve (no Resumo)
+export type Ir = { assunto: Assunto; linha?: string; quem?: string };
 
 export type DadoNovo = Pick<Dado, "valor" | "situacao" | "fonte" | "conferido_em" | "quem_resolve" | "interno">;
 // Só os campos que unidade_licenca_salvar aceita: qualquer outro o banco recusa. Vazio ("") limpa o campo.
@@ -42,18 +43,12 @@ export function Copiar({ texto, rotulo = "Copiar" }: { texto: string; rotulo?: s
   return <button type="button" className={`cs-copiar${deu ? " feito" : ""}`} onClick={copiar} aria-live="polite">{deu === null ? rotulo : deu ? "Copiado" : "Não copiou"}</button>;
 }
 
-// Largura do elemento, acompanhando a tela: os gráficos se desenham no tamanho certo em vez de esticar o texto.
-// Medida antes de a tela aparecer: senão o Painel, que espera a largura para repartir os blocos, piscava vazio
-export function useLargura<T extends Element>(ref: RefObject<T | null>): number {
-  const [largura, setLargura] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const medir = () => setLargura(Math.round(el.getBoundingClientRect().width));
-    medir();
-    const obs = new ResizeObserver(medir);
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [ref]);
-  return largura;
+// Ctrl, Shift ou Alt no clique: abrir em outra aba continua funcionando
+export const cliqueComum = (e: MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+
+// Numa faixa que rola de lado, traz o item escolhido para o meio
+export function aVista(ul: HTMLElement | null) {
+  const li = ul?.querySelector<HTMLElement>("[aria-current]")?.parentElement;
+  if (!ul || !li || ul.scrollWidth <= ul.clientWidth) return;
+  ul.scrollTo({ left: li.offsetLeft - (ul.clientWidth - li.offsetWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 }
